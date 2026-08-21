@@ -2,9 +2,13 @@
 # dev machine, so a local `postgresql@16` (Homebrew) install is the actual
 # day-to-day database; see ARCHITECTURE.md "Development Procedures". This
 # file is kept as the PostGIS-enabled path for whoever has Docker available,
-# or for eventually standardizing on it. Run `docker compose up -d` and it
-# should work as-is; nothing else in the repo assumes one setup or the other
-# beyond the connection details in `.env.example`.
+# or for eventually standardizing on it.
+#
+# `db`'s 5432 is published to the host — if the local Homebrew Postgres is
+# also running, `docker compose up` will fail on that port already being in
+# use. Stop it first (`pg_ctl ... stop`) or drop the `ports:` mapping below
+# if you only need `backend` to reach `db` over the compose network, not the
+# host to reach it directly.
 services:
   db:
     image: postgis/postgis:16-3.4
@@ -21,6 +25,22 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  backend:
+    build: .
+    environment:
+      # Only DATABASE_URL is overridden — it's the one Settings default
+      # that's actually wrong in this context (localhost doesn't resolve
+      # to the db service from inside the backend container). Everything
+      # else (ENVIRONMENT, JWT_SECRET_KEY, ...) uses the same dev default
+      # as running the app directly, on purpose — this compose file is a
+      # dev convenience, not a production deployment.
+      DATABASE_URL: postgresql+psycopg://sahayog:sahayog@db:5432/sahayog
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:
