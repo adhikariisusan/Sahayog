@@ -12,6 +12,7 @@ class JobRead(BaseModel):
     title: str
     description: str
     status: JobStatus
+    accepted_bid_id: int | None = None
 
 
 class JobCreate(BaseModel):

@@ -75,6 +75,24 @@ def list_jobs(
     return list(db.scalars(select(Job)))
 
 
+@app.get("/jobs/{job_id}/bids", response_model=list[BidRead])
+def list_job_bids(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Bid]:
+    _get_job_or_404(db, job_id)
+    return list(db.scalars(select(Bid).where(Bid.job_id == job_id)))
+
+
+@app.get("/users/me/jobs", response_model=list[JobRead])
+def list_my_jobs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Job]:
+    return list(db.scalars(select(Job).where(Job.client_id == current_user.id)))
+
+
 @app.post("/jobs", response_model=JobRead, status_code=status.HTTP_201_CREATED)
 def create_job(
     payload: JobCreate,

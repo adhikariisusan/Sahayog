@@ -49,13 +49,21 @@ class Job(Base):
     description: Mapped[str]
     status: Mapped[JobStatus] = mapped_column(default=JobStatus.DRAFT)
     client_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Which bid was accepted, if any. Nothing sets this yet — no endpoint
+    # currently performs "accept this bid"; the column exists so that
+    # feature can be added without another migration later.
+    accepted_bid_id: Mapped[int | None] = mapped_column(ForeignKey("bids.id"), default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime.datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
     )
 
     client: Mapped["User"] = relationship(back_populates="jobs", foreign_keys=[client_id])
-    bids: Mapped[list["Bid"]] = relationship(back_populates="job")
+    # Two FK paths now link Job and Bid (bids.job_id, jobs.accepted_bid_id),
+    # so every relationship between them needs an explicit foreign_keys to
+    # disambiguate which column it follows.
+    bids: Mapped[list["Bid"]] = relationship(back_populates="job", foreign_keys="Bid.job_id")
+    accepted_bid: Mapped["Bid | None"] = relationship(foreign_keys=[accepted_bid_id])
 
 
 class Bid(Base):
@@ -67,5 +75,5 @@ class Bid(Base):
     amount: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    job: Mapped["Job"] = relationship(back_populates="bids")
+    job: Mapped["Job"] = relationship(back_populates="bids", foreign_keys=[job_id])
     provider: Mapped["User"] = relationship(back_populates="bids")

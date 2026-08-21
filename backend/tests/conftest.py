@@ -44,8 +44,14 @@ def pg_engine():
 
 @pytest.fixture(autouse=True)
 def _clean_tables(pg_engine):
-    """Truncate all tables before every test so tests are order-independent."""
-    table_names = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    """Truncate all tables before every test so tests are order-independent.
+
+    Uses `.tables` (unordered), not `.sorted_tables`: TRUNCATE ... CASCADE
+    is one atomic statement and doesn't need dependency order, and jobs/bids
+    have a genuine FK cycle (bids.job_id, jobs.accepted_bid_id) that makes
+    `.sorted_tables` emit a SAWarning on every call.
+    """
+    table_names = ", ".join(t.name for t in Base.metadata.tables.values())
     with pg_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE TABLE {table_names} RESTART IDENTITY CASCADE"))
     yield
