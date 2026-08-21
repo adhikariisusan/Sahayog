@@ -19,3 +19,15 @@ def test_allows_the_dev_secret_in_development() -> None:
     settings = Settings(environment="development", jwt_secret_key=DEV_JWT_SECRET_KEY)
 
     assert settings.jwt_secret_key == DEV_JWT_SECRET_KEY
+
+
+def test_cors_allowed_origins_list_parses_comma_separated_values() -> None:
+    settings = Settings(cors_allowed_origins=" https://a.example.com ,https://b.example.com,")
+
+    assert settings.cors_allowed_origins_list == ["https://a.example.com", "https://b.example.com"]
+
+
+def test_cors_allowed_origins_list_is_empty_by_default() -> None:
+    settings = Settings()
+
+    assert settings.cors_allowed_origins_list == []

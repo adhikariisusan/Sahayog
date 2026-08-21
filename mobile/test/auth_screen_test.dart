@@ -11,6 +11,7 @@ import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
+import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
 
 import 'fakes.dart';
 
@@ -19,6 +20,7 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
     ProviderScope(
       overrides: [
         tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
+        modeStorageProvider.overrideWithValue(InMemoryModeStorage()),
         authRemoteDataSourceProvider.overrideWithValue(AuthRemoteDataSource(client: authClient)),
         jobRemoteDataSourceProvider.overrideWithValue(
           JobRemoteDataSource(
@@ -34,7 +36,7 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
 }
 
 void main() {
-  testWidgets('logs in successfully and shows the home screen', (WidgetTester tester) async {
+  testWidgets('logs in successfully and shows the mode picker', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       expect(request.url.path, '/login');
       return http.Response(jsonEncode({'access_token': 'fake-token'}), 200);
@@ -48,7 +50,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sahayog'), findsOneWidget);
+    expect(find.text('What do you want to do?'), findsOneWidget);
   });
 
   testWidgets('shows an error message when login fails', (WidgetTester tester) async {
@@ -66,7 +68,7 @@ void main() {
     expect(find.textContaining('Incorrect email or password'), findsOneWidget);
   });
 
-  testWidgets('toggling to register shows the full name field and role selector', (WidgetTester tester) async {
+  testWidgets('toggling to register shows the full name field and no role selector', (WidgetTester tester) async {
     final mockClient = MockClient((request) async => http.Response('{}', 200));
 
     await _pumpApp(tester, mockClient);
@@ -75,11 +77,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(TextFormField, 'Full name'), findsOneWidget);
-    expect(find.text('Client'), findsOneWidget);
-    expect(find.text('Provider'), findsOneWidget);
+    expect(find.text('Client'), findsNothing);
+    expect(find.text('Provider'), findsNothing);
   });
 
-  testWidgets('registers successfully and shows the home screen', (WidgetTester tester) async {
+  testWidgets('registers successfully and shows the mode picker', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       expect(request.url.path, '/register');
       return http.Response(jsonEncode({'access_token': 'fake-token'}), 201);
@@ -89,14 +91,13 @@ void main() {
     await tester.tap(find.text("Don't have an account? Register"));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'provider@example.com');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), 'Pat Provider');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'new@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), 'Newly Registered');
     await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'password123');
-    await tester.tap(find.text('Provider'));
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sahayog'), findsOneWidget);
+    expect(find.text('What do you want to do?'), findsOneWidget);
   });
 
   testWidgets('short password fails validation without calling the API', (WidgetTester tester) async {

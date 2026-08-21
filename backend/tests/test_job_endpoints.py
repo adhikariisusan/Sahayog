@@ -13,12 +13,12 @@ class TestCreateJob:
         assert body["title"] == "Fix leaking sink"
         assert body["status"] == "DRAFT"
 
-    def test_provider_cannot_create_a_job(self, client, register) -> None:
+    def test_a_provider_role_account_can_also_create_a_job(self, client, register) -> None:
         headers = register("provider@example.com", role="PROVIDER")
 
         response = _create_job(client, headers)
 
-        assert response.status_code == 403
+        assert response.status_code == 201
 
     def test_unauthenticated_cannot_create_a_job(self, client) -> None:
         response = client.post("/jobs", json={"title": "t", "description": "d"})
@@ -67,15 +67,33 @@ class TestCreateBid:
 
         assert response.status_code == 201
 
-    def test_client_cannot_bid(self, client, register) -> None:
+    def test_cannot_bid_on_your_own_job(self, client, register) -> None:
         client_headers = register("client@example.com", role="CLIENT")
         job_id = _create_job(client, client_headers).json()["id"]
+        client.post(
+            f"/jobs/{job_id}/transitions", json={"target_status": "PUBLISHED"}, headers=client_headers
+        )
 
         response = client.post(
             f"/jobs/{job_id}/bids", json={"amount": "100.00"}, headers=client_headers
         )
 
-        assert response.status_code == 403
+        assert response.status_code == 400
+        assert response.json()["detail"] == "You cannot bid on your own job"
+
+    def test_a_client_role_account_can_also_bid_on_someone_elses_job(self, client, register) -> None:
+        owner_headers = register("owner2@example.com", role="CLIENT")
+        bidder_headers = register("bidder@example.com", role="CLIENT")
+        job_id = _create_job(client, owner_headers).json()["id"]
+        client.post(
+            f"/jobs/{job_id}/transitions", json={"target_status": "PUBLISHED"}, headers=owner_headers
+        )
+
+        response = client.post(
+            f"/jobs/{job_id}/bids", json={"amount": "100.00"}, headers=bidder_headers
+        )
+
+        assert response.status_code == 201
 
     def test_bid_on_draft_job_is_rejected(self, client, register) -> None:
         client_headers = register("client@example.com", role="CLIENT")
@@ -129,7 +147,7 @@ class TestTransitionJob:
 
         assert response.status_code == 403
 
-    def test_provider_cannot_transition_a_job_even_the_accepted_to_in_progress_edge(
+    def test_non_owning_bidder_cannot_transition_a_job_even_the_accepted_to_in_progress_edge(
         self, client, register
     ) -> None:
         client_headers = register("client@example.com", role="CLIENT")

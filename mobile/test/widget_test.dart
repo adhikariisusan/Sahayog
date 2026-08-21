@@ -4,12 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
-import 'package:sahayog_mobile/domain/entities/user_role.dart';
+import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/create_job_screen.dart';
 import 'package:sahayog_mobile/presentation/jobs/submit_bid_screen.dart';
+import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
 
 import 'fakes.dart';
 
@@ -27,7 +28,7 @@ void main() {
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
-          currentRoleProvider.overrideWith((ref) async => UserRole.client),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
@@ -50,7 +51,7 @@ void main() {
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
-          currentRoleProvider.overrideWith((ref) async => UserRole.client),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
@@ -63,14 +64,14 @@ void main() {
     expect(find.textContaining('Failed to load jobs'), findsOneWidget);
   });
 
-  testWidgets('a client sees the create-job FAB', (WidgetTester tester) async {
+  testWidgets('buy mode shows the create-job FAB', (WidgetTester tester) async {
     final mockClient = MockClient((request) async => http.Response('[]', 200));
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
-          currentRoleProvider.overrideWith((ref) async => UserRole.client),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
@@ -87,14 +88,14 @@ void main() {
     expect(find.byType(CreateJobScreen), findsOneWidget);
   });
 
-  testWidgets('a provider does not see the create-job FAB', (WidgetTester tester) async {
+  testWidgets('sell mode does not show the create-job FAB', (WidgetTester tester) async {
     final mockClient = MockClient((request) async => http.Response('[]', 200));
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
-          currentRoleProvider.overrideWith((ref) async => UserRole.provider),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.sell)),
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
@@ -107,7 +108,7 @@ void main() {
     expect(find.byIcon(Icons.add), findsNothing);
   });
 
-  testWidgets('a provider tapping a job opens the submit bid screen for it', (WidgetTester tester) async {
+  testWidgets('sell mode tapping a job opens the submit bid screen for it', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       return http.Response(
         '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "status": "PUBLISHED"}]',
@@ -119,7 +120,7 @@ void main() {
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
-          currentRoleProvider.overrideWith((ref) async => UserRole.provider),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.sell)),
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
@@ -136,7 +137,7 @@ void main() {
     expect(find.text('Bid on Fix leaking sink'), findsOneWidget);
   });
 
-  testWidgets('a client tapping a job does not open the submit bid screen', (WidgetTester tester) async {
+  testWidgets('buy mode tapping a job does not open the submit bid screen', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       return http.Response(
         '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "status": "PUBLISHED"}]',
@@ -148,7 +149,7 @@ void main() {
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
-          currentRoleProvider.overrideWith((ref) async => UserRole.client),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
@@ -162,5 +163,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SubmitBidScreen), findsNothing);
+  });
+
+  testWidgets('no stored mode shows the mode picker instead of the home screen', (WidgetTester tester) async {
+    final mockClient = MockClient((request) async => http.Response('[]', 200));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          isLoggedInProvider.overrideWith((ref) async => true),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage()),
+          jobRemoteDataSourceProvider.overrideWithValue(
+            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
+          ),
+        ],
+        child: const SahayogApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('What do you want to do?'), findsOneWidget);
+
+    await tester.tap(find.text('Buy — post a job'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('What do you want to do?'), findsNothing);
   });
 }

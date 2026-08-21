@@ -41,7 +41,9 @@ class RegisterRequest(BaseModel):
     email: str
     full_name: str
     password: str
-    role: UserRole
+    # Vestigial: no longer used for authorization (see main.py) — kept so the
+    # `role` column/JWT claim don't need a migration. New callers can omit it.
+    role: UserRole = UserRole.CLIENT
 
 
 class LoginRequest(BaseModel):

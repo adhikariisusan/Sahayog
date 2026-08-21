@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
+import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
 
 import 'fakes.dart';
 
@@ -27,6 +29,7 @@ void main() {
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(tokenStorage),
+          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
           baseHttpClientProvider.overrideWithValue(mockClient),
         ],
         child: const SahayogApp(),

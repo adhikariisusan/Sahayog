@@ -1,9 +1,11 @@
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
-from app.models import Bid, Job, JobStatus, User, UserRole
+from app.models import Bid, Job, JobStatus, User
 from app.schemas import (
     BidCreate,
     BidRead,
@@ -19,13 +21,18 @@ from app.services.job_service import InvalidJobTransitionError, transition_job_s
 
 app = FastAPI(title="Sahayog API")
 
-
-def _require_role(user: User, role: UserRole) -> None:
-    if user.role != role:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Only {role.value.lower()}s can do this",
-        )
+# Flutter web (flutter run -d chrome) calls this API from a browser origin, which is
+# subject to CORS unlike native/mobile clients. flutter run picks a random localhost
+# port each time, so dev origins are matched by regex; production origins must be set
+# explicitly via CORS_ALLOWED_ORIGINS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_allowed_origins_list,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?" if settings.environment == "development" else None,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 def _get_job_or_404(db: Session, job_id: int) -> Job:
@@ -99,8 +106,6 @@ def create_job(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Job:
-    _require_role(current_user, UserRole.CLIENT)
-
     job = Job(title=payload.title, description=payload.description, client_id=current_user.id)
     db.add(job)
     db.commit()
@@ -115,8 +120,10 @@ def create_bid(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Bid:
-    _require_role(current_user, UserRole.PROVIDER)
     job = _get_job_or_404(db, job_id)
+
+    if job.client_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot bid on your own job")
 
     if job.status not in (JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Job is not open for bids")
@@ -141,7 +148,7 @@ def transition_job(
 ) -> Job:
     job = _get_job_or_404(db, job_id)
 
-    if current_user.role != UserRole.CLIENT or job.client_id != current_user.id:
+    if job.client_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the job's client can change its status",

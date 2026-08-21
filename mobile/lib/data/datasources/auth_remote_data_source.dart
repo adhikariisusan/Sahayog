@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:sahayog_mobile/core/app_config.dart';
 import 'package:sahayog_mobile/data/datasources/api_error.dart';
-import 'package:sahayog_mobile/domain/entities/user_role.dart';
 
 /// Talks to the backend `/register` and `/login` endpoints. Only place in
 /// the app allowed to make auth network calls, per the Clean Architecture
@@ -16,18 +15,8 @@ class AuthRemoteDataSource {
   final http.Client _client;
   final String _baseUrl;
 
-  Future<String> register({
-    required String email,
-    required String fullName,
-    required String password,
-    required UserRole role,
-  }) {
-    return _postForToken('/register', {
-      'email': email,
-      'full_name': fullName,
-      'password': password,
-      'role': role.wireValue,
-    });
+  Future<String> register({required String email, required String fullName, required String password}) {
+    return _postForToken('/register', {'email': email, 'full_name': fullName, 'password': password});
   }
 
   Future<String> login({required String email, required String password}) {

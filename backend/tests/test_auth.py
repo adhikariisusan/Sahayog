@@ -29,6 +29,18 @@ def test_register_returns_a_usable_token(client) -> None:
     assert jobs_response.status_code == 200
 
 
+def test_register_without_a_role_defaults_to_client(client) -> None:
+    response = client.post(
+        "/register",
+        json={"email": "no-role@example.com", "full_name": "New User", "password": "s3cret-pass"},
+    )
+
+    assert response.status_code == 201
+    token = response.json()["access_token"]
+    payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    assert payload["role"] == "CLIENT"
+
+
 def test_register_rejects_duplicate_email(client) -> None:
     _register(client, email="dupe@example.com")
 

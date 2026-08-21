@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sahayog_mobile/domain/entities/user_role.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -17,7 +16,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _passwordController = TextEditingController();
 
   bool _isRegistering = false;
-  UserRole _role = UserRole.client;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -44,7 +42,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           email: _emailController.text.trim(),
           fullName: _fullNameController.text.trim(),
           password: _passwordController.text,
-          role: _role,
         );
       } else {
         await authRepository.login(
@@ -53,7 +50,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         );
       }
       ref.invalidate(isLoggedInProvider);
-      ref.invalidate(currentRoleProvider);
     } catch (error) {
       setState(() => _errorMessage = error.toString());
     } finally {
@@ -94,17 +90,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   validator: (value) =>
                       (value == null || value.length < 8) ? 'Password must be at least 8 characters' : null,
                 ),
-                if (_isRegistering) ...[
-                  const SizedBox(height: 16),
-                  SegmentedButton<UserRole>(
-                    segments: const [
-                      ButtonSegment(value: UserRole.client, label: Text('Client')),
-                      ButtonSegment(value: UserRole.provider, label: Text('Provider')),
-                    ],
-                    selected: {_role},
-                    onSelectionChanged: (selection) => setState(() => _role = selection.first),
-                  ),
-                ],
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 12),
                   Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),

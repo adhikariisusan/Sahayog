@@ -1,7 +1,5 @@
 import 'package:sahayog_mobile/data/datasources/auth_remote_data_source.dart';
-import 'package:sahayog_mobile/data/datasources/jwt_payload.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
-import 'package:sahayog_mobile/domain/entities/user_role.dart';
 import 'package:sahayog_mobile/domain/repositories/auth_repository.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
@@ -11,18 +9,8 @@ class AuthRepositoryImpl implements AuthRepository {
   final TokenStorage _tokenStorage;
 
   @override
-  Future<void> register({
-    required String email,
-    required String fullName,
-    required String password,
-    required UserRole role,
-  }) async {
-    final token = await _remoteDataSource.register(
-      email: email,
-      fullName: fullName,
-      password: password,
-      role: role,
-    );
+  Future<void> register({required String email, required String fullName, required String password}) async {
+    final token = await _remoteDataSource.register(email: email, fullName: fullName, password: password);
     await _tokenStorage.save(token);
   }
 
@@ -37,16 +25,4 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<bool> isLoggedIn() async => (await _tokenStorage.read()) != null;
-
-  @override
-  Future<UserRole?> currentRole() async {
-    final token = await _tokenStorage.read();
-    if (token == null) return null;
-    try {
-      final payload = decodeJwtPayload(token);
-      return UserRole.fromWireValue(payload['role'] as String?);
-    } on FormatException {
-      return null;
-    }
-  }
 }
