@@ -20,12 +20,19 @@ class JobStatus(str, enum.Enum):
     COMPLETED = "COMPLETED"
 
 
+class UserRole(str, enum.Enum):
+    CLIENT = "CLIENT"
+    PROVIDER = "PROVIDER"
+
+
 class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(unique=True, index=True)
     full_name: Mapped[str]
+    hashed_password: Mapped[str]
+    role: Mapped[UserRole]
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     jobs: Mapped[list["Job"]] = relationship(

@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/presentation/home/job_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
+
+class SubmitBidScreen extends ConsumerStatefulWidget {
+  const SubmitBidScreen({super.key, required this.job});
+
+  final Job job;
+
+  @override
+  ConsumerState<SubmitBidScreen> createState() => _SubmitBidScreenState();
+}
+
+class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _amountController = TextEditingController();
+
+  bool _isSubmitting = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await ref
+          .read(bidRepositoryProvider)
+          .submitBid(jobId: widget.job.id, amount: _amountController.text.trim());
+      ref.invalidate(jobsProvider);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      setState(() => _errorMessage = error.toString());
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Bid on ${widget.job.title}')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              children: [
+                Text(widget.job.description),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _amountController,
+                  decoration: const InputDecoration(labelText: 'Bid amount'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: (value) {
+                    final parsed = value == null ? null : double.tryParse(value);
+                    if (parsed == null || parsed <= 0) return 'Enter a valid amount greater than 0';
+                    return null;
+                  },
+                ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Submit bid'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

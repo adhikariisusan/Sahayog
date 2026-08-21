@@ -1,3 +1,10 @@
+# Not currently used for local dev — Docker isn't installed on the primary
+# dev machine, so a local `postgresql@16` (Homebrew) install is the actual
+# day-to-day database; see ARCHITECTURE.md "Development Procedures". This
+# file is kept as the PostGIS-enabled path for whoever has Docker available,
+# or for eventually standardizing on it. Run `docker compose up -d` and it
+# should work as-is; nothing else in the repo assumes one setup or the other
+# beyond the connection details in `.env.example`.
 services:
   db:
     image: postgis/postgis:16-3.4

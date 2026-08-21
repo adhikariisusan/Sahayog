@@ -9,4 +9,8 @@ class JobRepositoryImpl implements JobRepository {
 
   @override
   Future<List<Job>> getJobs() => _remoteDataSource.fetchJobs();
+
+  @override
+  Future<Job> createJob({required String title, required String description}) =>
+      _remoteDataSource.createJob(title: title, description: description);
 }

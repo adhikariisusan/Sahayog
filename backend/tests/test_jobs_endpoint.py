@@ -1,53 +1,61 @@
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+import pytest
 
-from app.database import Base, get_db
-from app.main import app
 from app.models import Job, JobStatus, User
-
-engine = create_engine(
-    "sqlite:///:memory:",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
-TestingSessionLocal = sessionmaker(bind=engine)
-Base.metadata.create_all(engine)
+from app.security import hash_password
 
 
-def _override_get_db():
-    db = TestingSessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+@pytest.fixture
+def auth_headers(client):
+    response = client.post(
+        "/register",
+        json={
+            "email": "caller@example.com",
+            "full_name": "Cal Caller",
+            "password": "s3cret-pass",
+            "role": "CLIENT",
+        },
+    )
+    assert response.status_code == 201
+    token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
 
 
-app.dependency_overrides[get_db] = _override_get_db
-client = TestClient(app)
+def test_list_jobs_requires_authentication(client) -> None:
+    response = client.get("/jobs")
+
+    assert response.status_code == 401
 
 
-def test_list_jobs_returns_seeded_jobs() -> None:
-    db = TestingSessionLocal()
-    user = User(email="client@example.com", full_name="Ana Client")
-    db.add(user)
-    db.flush()
-    db.add(
+def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None:
+    owner = User(
+        email="owner@example.com",
+        full_name="Ana Owner",
+        role="CLIENT",
+        hashed_password=hash_password("owner-pass"),
+    )
+    db_session.add(owner)
+    db_session.flush()
+    db_session.add(
         Job(
             title="Fix leaking sink",
             description="Pipe under the sink is dripping",
             status=JobStatus.PUBLISHED,
-            client_id=user.id,
+            client_id=owner.id,
         )
     )
-    db.commit()
-    db.close()
+    db_session.commit()
 
-    response = client.get("/jobs")
+    response = client.get("/jobs", headers=auth_headers)
 
     assert response.status_code == 200
     body = response.json()
     assert len(body) == 1
     assert body[0]["title"] == "Fix leaking sink"
     assert body[0]["status"] == "PUBLISHED"
+
+
+def test_list_jobs_returns_empty_list_when_none_exist(client, auth_headers) -> None:
+    response = client.get("/jobs", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == []

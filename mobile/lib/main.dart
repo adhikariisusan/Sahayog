@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sahayog_mobile/presentation/home/home_screen.dart';
+import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 
 void main() {
   runApp(const ProviderScope(child: SahayogApp()));
@@ -14,7 +14,7 @@ class SahayogApp extends StatelessWidget {
     return MaterialApp(
       title: 'Sahayog',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple)),
-      home: const HomeScreen(),
+      home: const AuthGate(),
     );
   }
 }

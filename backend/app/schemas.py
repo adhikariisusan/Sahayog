@@ -1,6 +1,8 @@
-from pydantic import BaseModel, ConfigDict
+import decimal
 
-from app.models import JobStatus
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models import JobStatus, UserRole
 
 
 class JobRead(BaseModel):
@@ -10,3 +12,42 @@ class JobRead(BaseModel):
     title: str
     description: str
     status: JobStatus
+
+
+class JobCreate(BaseModel):
+    title: str
+    description: str
+
+
+class JobTransitionRequest(BaseModel):
+    target_status: JobStatus
+
+
+class BidCreate(BaseModel):
+    amount: decimal.Decimal = Field(gt=0)
+
+
+class BidRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_id: int
+    provider_id: int
+    amount: decimal.Decimal
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    full_name: str
+    password: str
+    role: UserRole
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
