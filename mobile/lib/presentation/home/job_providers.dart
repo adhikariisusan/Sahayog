@@ -1,0 +1,17 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
+import 'package:sahayog_mobile/data/repositories/job_repository_impl.dart';
+import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/repositories/job_repository.dart';
+
+final jobRemoteDataSourceProvider = Provider<JobRemoteDataSource>((ref) {
+  return JobRemoteDataSource();
+});
+
+final jobRepositoryProvider = Provider<JobRepository>((ref) {
+  return JobRepositoryImpl(ref.watch(jobRemoteDataSourceProvider));
+});
+
+final jobsProvider = FutureProvider<List<Job>>((ref) {
+  return ref.watch(jobRepositoryProvider).getJobs();
+});
