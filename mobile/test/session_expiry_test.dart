@@ -25,7 +25,8 @@ void main() {
       return http.Response('{"detail": "Could not validate credentials"}', 401);
     });
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(tokenStorage),
@@ -35,7 +36,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.text('Log in'), findsWidgets);
     expect(await tokenStorage.read(), isNull);

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/theme/app_colors.dart';
+import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
@@ -21,6 +23,7 @@ class HomeScreen extends ConsumerWidget {
     final mode = ref.watch(activeModeProvider).value ?? MarketplaceMode.buy;
 
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: const Text('Sahayog'),
         actions: [
@@ -45,14 +48,29 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: jobsAsync.when(
-        data: (jobs) => _JobList(jobs: jobs, canBid: mode == MarketplaceMode.sell),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => Center(child: Text('Failed to load jobs: $error')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: AppTheme.screenPadding.copyWith(top: 16, bottom: 8),
+            child: Text(
+              mode == MarketplaceMode.buy ? 'My Jobs' : 'Available Jobs',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          Expanded(
+            child: jobsAsync.when(
+              data: (jobs) => _JobList(jobs: jobs, canBid: mode == MarketplaceMode.sell),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, stackTrace) => Center(child: Text('Failed to load jobs: $error')),
+            ),
+          ),
+        ],
       ),
       floatingActionButton: mode == MarketplaceMode.buy
           ? FloatingActionButton(
               tooltip: 'Create job',
+              backgroundColor: AppColors.accentBlue,
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreateJobScreen())),
               child: const Icon(Icons.add),
@@ -71,21 +89,36 @@ class _JobList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (jobs.isEmpty) {
-      return const Center(child: Text('No jobs yet.'));
+      return const Center(child: Text('No jobs yet.', style: TextStyle(color: AppColors.textMuted)));
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: AppTheme.screenPadding.copyWith(top: 4, bottom: 96),
       itemCount: jobs.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final job = jobs[index];
         return Card(
+          margin: EdgeInsets.zero,
           child: ListTile(
-            title: Text(job.title),
-            subtitle: Text('${job.description}\n${job.category} · \$${job.askingPrice}'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            title: Text(job.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${job.description}\n${job.category} · \$${job.askingPrice}',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             isThreeLine: true,
-            trailing: Chip(label: Text(job.status)),
+            trailing: Chip(
+              label: Text(job.status, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              backgroundColor: _statusColor(job.status).withValues(alpha: 0.12),
+              labelStyle: TextStyle(color: _statusColor(job.status)),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+            ),
             onTap: canBid
                 ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SubmitBidScreen(job: job)))
                 : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => JobBidsScreen(job: job))),
@@ -93,5 +126,18 @@ class _JobList extends StatelessWidget {
         );
       },
     );
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toUpperCase()) {
+      case 'DRAFT':
+        return AppColors.textMuted;
+      case 'PUBLISHED':
+        return AppColors.accentBlue;
+      case 'COMPLETED':
+        return const Color(0xFF2E9E5B);
+      default:
+        return AppColors.gold;
+    }
   }
 }

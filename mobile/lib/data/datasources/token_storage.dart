@@ -10,7 +10,16 @@ abstract class TokenStorage {
 }
 
 class SecureTokenStorage implements TokenStorage {
-  SecureTokenStorage({FlutterSecureStorage? storage}) : _storage = storage ?? const FlutterSecureStorage();
+  SecureTokenStorage({FlutterSecureStorage? storage})
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            // The Data Protection Keychain requires a keychain-access-groups
+            // entitlement tied to a real Apple Developer Team ID; this app is
+            // unsigned for local dev, so it always fails with -34018. Fall
+            // back to the legacy keychain, which doesn't need that entitlement.
+            mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+          );
 
   static const _tokenKey = 'auth_token';
 

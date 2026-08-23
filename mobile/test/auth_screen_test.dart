@@ -16,7 +16,8 @@ import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
 import 'fakes.dart';
 
 Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
-  await tester.pumpWidget(
+  await pumpAppPastSplash(
+    tester,
     ProviderScope(
       overrides: [
         tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
@@ -32,7 +33,14 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
       child: const SahayogApp(),
     ),
   );
-  await tester.pumpAndSettle();
+
+  // A logged-out user lands on the onboarding screen after the splash;
+  // skip past it to reach AuthScreen, same as tapping "Get Started" would.
+  final getStarted = find.text('Get Started');
+  if (getStarted.evaluate().isNotEmpty) {
+    await tester.tap(getStarted);
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -94,6 +102,8 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'new@example.com');
     await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), 'Newly Registered');
     await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'password123');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Confirm password'), 'password123');
+    await tester.tap(find.byType(Checkbox));
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
 
