@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.models import Bid, Job, JobStatus, User, UserRole
+from app.models import Bid, Job, JobCategory, JobStatus, User, UserRole
 from app.security import hash_password
 
 
@@ -19,6 +19,8 @@ def _seed_job(db_session) -> Job:
     job = Job(
         title="Fix leaking sink",
         description="Pipe under the sink is dripping",
+        category=JobCategory.PLUMBING,
+        asking_price=decimal.Decimal("100.00"),
         status=JobStatus.PUBLISHED,
         client_id=user.id,
     )
@@ -38,8 +40,8 @@ def test_job_status_rejects_value_outside_the_enum(db_session) -> None:
     with pytest.raises(DBAPIError):
         db_session.execute(
             text(
-                "INSERT INTO jobs (title, description, status, client_id) "
-                "VALUES ('t', 'd', 'NOT_A_REAL_STATUS', :client_id)"
+                "INSERT INTO jobs (title, description, category, asking_price, status, client_id) "
+                "VALUES ('t', 'd', 'PLUMBING', 100.00, 'NOT_A_REAL_STATUS', :client_id)"
             ),
             {"client_id": user.id},
         )

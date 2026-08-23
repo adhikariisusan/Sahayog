@@ -1,5 +1,21 @@
-def _create_job(client, headers, title="Fix leaking sink", description="Kitchen tap"):
-    return client.post("/jobs", json={"title": title, "description": description}, headers=headers)
+def _create_job(
+    client,
+    headers,
+    title="Fix leaking sink",
+    description="Kitchen tap",
+    category="PLUMBING",
+    asking_price="100.00",
+):
+    return client.post(
+        "/jobs",
+        json={
+            "title": title,
+            "description": description,
+            "category": category,
+            "asking_price": asking_price,
+        },
+        headers=headers,
+    )
 
 
 class TestCreateJob:

@@ -1,6 +1,8 @@
+import decimal
+
 import pytest
 
-from app.models import Job, JobStatus, User
+from app.models import Job, JobCategory, JobStatus, User
 from app.security import hash_password
 
 
@@ -39,6 +41,8 @@ def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None
         Job(
             title="Fix leaking sink",
             description="Pipe under the sink is dripping",
+            category=JobCategory.PLUMBING,
+            asking_price=decimal.Decimal("100.00"),
             status=JobStatus.PUBLISHED,
             client_id=owner.id,
         )

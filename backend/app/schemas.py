@@ -2,7 +2,7 @@ import decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import JobStatus, UserRole
+from app.models import BidStatus, JobCategory, JobStatus, UserRole
 
 
 class JobRead(BaseModel):
@@ -11,6 +11,8 @@ class JobRead(BaseModel):
     id: int
     title: str
     description: str
+    category: JobCategory
+    asking_price: decimal.Decimal
     status: JobStatus
     accepted_bid_id: int | None = None
 
@@ -18,6 +20,8 @@ class JobRead(BaseModel):
 class JobCreate(BaseModel):
     title: str
     description: str
+    category: JobCategory
+    asking_price: decimal.Decimal = Field(gt=0)
 
 
 class JobTransitionRequest(BaseModel):
@@ -35,6 +39,7 @@ class BidRead(BaseModel):
     job_id: int
     provider_id: int
     amount: decimal.Decimal
+    status: BidStatus
 
 
 class RegisterRequest(BaseModel):

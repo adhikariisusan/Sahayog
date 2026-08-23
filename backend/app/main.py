@@ -17,6 +17,7 @@ from app.schemas import (
     TokenResponse,
 )
 from app.security import create_access_token, get_current_user, hash_password, verify_password
+from app.services.bid_service import BidAlreadyDecidedError, BidNotFoundError, accept_bid
 from app.services.job_service import InvalidJobTransitionError, transition_job_status
 
 app = FastAPI(title="Sahayog API")
@@ -106,7 +107,13 @@ def create_job(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Job:
-    job = Job(title=payload.title, description=payload.description, client_id=current_user.id)
+    job = Job(
+        title=payload.title,
+        description=payload.description,
+        category=payload.category,
+        asking_price=payload.asking_price,
+        client_id=current_user.id,
+    )
     db.add(job)
     db.commit()
     db.refresh(job)
@@ -137,6 +144,35 @@ def create_bid(
     db.commit()
     db.refresh(bid)
     return bid
+
+
+@app.post("/jobs/{job_id}/bids/{bid_id}/accept", response_model=BidRead)
+def accept_job_bid(
+    job_id: int,
+    bid_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Bid:
+    job = _get_job_or_404(db, job_id)
+
+    if job.client_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the job's client can accept a bid",
+        )
+
+    bids = list(db.scalars(select(Bid).where(Bid.job_id == job_id)))
+
+    try:
+        accepted = accept_bid(bids, job, bid_id)
+    except BidNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BidAlreadyDecidedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    db.commit()
+    db.refresh(accepted)
+    return accepted
 
 
 @app.post("/jobs/{job_id}/transitions", response_model=JobRead)

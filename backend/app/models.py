@@ -25,6 +25,24 @@ class UserRole(str, enum.Enum):
     PROVIDER = "PROVIDER"
 
 
+class JobCategory(str, enum.Enum):
+    PLUMBING = "PLUMBING"
+    ELECTRICAL = "ELECTRICAL"
+    CLEANING = "CLEANING"
+    CARPENTRY = "CARPENTRY"
+    PAINTING = "PAINTING"
+    MOVING = "MOVING"
+    GARDENING = "GARDENING"
+    APPLIANCE_REPAIR = "APPLIANCE_REPAIR"
+    OTHER = "OTHER"
+
+
+class BidStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -47,6 +65,8 @@ class Job(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str]
     description: Mapped[str]
+    category: Mapped[JobCategory]
+    asking_price: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
     status: Mapped[JobStatus] = mapped_column(default=JobStatus.DRAFT)
     client_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # Which bid was accepted, if any. Nothing sets this yet — no endpoint
@@ -73,6 +93,7 @@ class Bid(Base):
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
     provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     amount: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
+    status: Mapped[BidStatus] = mapped_column(default=BidStatus.PENDING)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     job: Mapped["Job"] = relationship(back_populates="bids", foreign_keys=[job_id])

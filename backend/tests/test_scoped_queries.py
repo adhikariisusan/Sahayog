@@ -1,5 +1,21 @@
-def _create_job(client, headers, title="Fix leaking sink", description="Kitchen tap"):
-    return client.post("/jobs", json={"title": title, "description": description}, headers=headers)
+def _create_job(
+    client,
+    headers,
+    title="Fix leaking sink",
+    description="Kitchen tap",
+    category="PLUMBING",
+    asking_price="100.00",
+):
+    return client.post(
+        "/jobs",
+        json={
+            "title": title,
+            "description": description,
+            "category": category,
+            "asking_price": asking_price,
+        },
+        headers=headers,
+    )
 
 
 def test_created_job_includes_accepted_bid_id_defaulting_to_null(client, register) -> None:
@@ -8,6 +24,8 @@ def test_created_job_includes_accepted_bid_id_defaulting_to_null(client, registe
     job = _create_job(client, headers).json()
 
     assert job["accepted_bid_id"] is None
+    assert job["category"] == "PLUMBING"
+    assert job["asking_price"] == "100.00"
 
 
 class TestListJobBids:
