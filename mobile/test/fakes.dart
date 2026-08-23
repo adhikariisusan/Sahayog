@@ -1,6 +1,18 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:sahayog_mobile/data/datasources/mode_storage.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
 import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
+
+/// Pumps [widget] and flushes [SplashScreen]'s fixed startup delay.
+/// `pumpAndSettle` alone won't fire that `Future.delayed` timer, since
+/// nothing schedules a new frame while the splash is just waiting — an
+/// explicit `pump(duration)` is required to advance the fake clock past it.
+Future<void> pumpAppPastSplash(WidgetTester tester, Widget widget) async {
+  await tester.pumpWidget(widget);
+  await tester.pump(const Duration(seconds: 2));
+  await tester.pumpAndSettle();
+}
 
 class InMemoryTokenStorage implements TokenStorage {
   String? _token;

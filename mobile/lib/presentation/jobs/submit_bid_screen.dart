@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/theme/app_colors.dart';
+import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 
@@ -50,19 +54,27 @@ class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(title: Text('Bid on ${widget.job.title}')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          padding: AppTheme.screenPadding.add(const EdgeInsets.symmetric(vertical: 16)),
           child: Form(
             key: _formKey,
-            child: ListView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(widget.job.description),
-                const SizedBox(height: 16),
-                TextFormField(
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(widget.job.description),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SahayogTextField(
+                  labelText: 'Bid amount',
                   controller: _amountController,
-                  decoration: const InputDecoration(labelText: 'Bid amount'),
+                  icon: Icons.payments_outlined,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
                     final parsed = value == null ? null : double.tryParse(value);
@@ -71,20 +83,11 @@ class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
                   },
                 ),
                 if (_errorMessage != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  const SizedBox(height: 14),
+                  Text(_errorMessage!, style: const TextStyle(color: AppColors.error)),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _isSubmitting ? null : _submit,
-                  child: _isSubmitting
-                      ? const SizedBox(
-                          height: 16,
-                          width: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Submit bid'),
-                ),
+                const SizedBox(height: 24),
+                SahayogPrimaryButton(label: 'Submit bid', isLoading: _isSubmitting, onPressed: _submit),
               ],
             ),
           ),

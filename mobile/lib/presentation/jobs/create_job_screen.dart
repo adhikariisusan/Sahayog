@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/theme/app_colors.dart';
+import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 
 class CreateJobScreen extends ConsumerStatefulWidget {
@@ -48,41 +52,36 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(title: const Text('Create job')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          padding: AppTheme.screenPadding.add(const EdgeInsets.symmetric(vertical: 16)),
           child: Form(
             key: _formKey,
-            child: ListView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
+                SahayogTextField(
+                  labelText: 'Title',
                   controller: _titleController,
-                  decoration: const InputDecoration(labelText: 'Title'),
+                  icon: Icons.title_outlined,
                   validator: (value) => (value == null || value.isEmpty) ? 'Title is required' : null,
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
+                const SizedBox(height: 14),
+                SahayogTextField(
+                  labelText: 'Description',
                   controller: _descriptionController,
-                  decoration: const InputDecoration(labelText: 'Description'),
+                  icon: Icons.notes_outlined,
                   maxLines: 3,
                   validator: (value) => (value == null || value.isEmpty) ? 'Description is required' : null,
                 ),
                 if (_errorMessage != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  const SizedBox(height: 14),
+                  Text(_errorMessage!, style: const TextStyle(color: AppColors.error)),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _isSubmitting ? null : _submit,
-                  child: _isSubmitting
-                      ? const SizedBox(
-                          height: 16,
-                          width: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Create job'),
-                ),
+                const SizedBox(height: 24),
+                SahayogPrimaryButton(label: 'Create job', isLoading: _isSubmitting, onPressed: _submit),
               ],
             ),
           ),

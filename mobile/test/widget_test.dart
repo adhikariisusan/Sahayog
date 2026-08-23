@@ -24,7 +24,8 @@ void main() {
       );
     });
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -36,7 +37,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.text('Fix leaking sink'), findsOneWidget);
     expect(find.text('PUBLISHED'), findsOneWidget);
@@ -47,7 +47,8 @@ void main() {
       return http.Response('Internal Server Error', 500);
     });
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -59,7 +60,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.textContaining('Failed to load jobs'), findsOneWidget);
   });
@@ -67,7 +67,8 @@ void main() {
   testWidgets('buy mode shows the create-job FAB', (WidgetTester tester) async {
     final mockClient = MockClient((request) async => http.Response('[]', 200));
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -79,7 +80,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.add), findsOneWidget);
     await tester.tap(find.byIcon(Icons.add));
@@ -91,7 +91,8 @@ void main() {
   testWidgets('sell mode does not show the create-job FAB', (WidgetTester tester) async {
     final mockClient = MockClient((request) async => http.Response('[]', 200));
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -103,7 +104,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.add), findsNothing);
   });
@@ -116,7 +116,8 @@ void main() {
       );
     });
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -128,7 +129,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Fix leaking sink'));
     await tester.pumpAndSettle();
@@ -145,7 +145,8 @@ void main() {
       );
     });
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -157,7 +158,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Fix leaking sink'));
     await tester.pumpAndSettle();
@@ -168,7 +168,8 @@ void main() {
   testWidgets('no stored mode shows the mode picker instead of the home screen', (WidgetTester tester) async {
     final mockClient = MockClient((request) async => http.Response('[]', 200));
 
-    await tester.pumpWidget(
+    await pumpAppPastSplash(
+      tester,
       ProviderScope(
         overrides: [
           isLoggedInProvider.overrideWith((ref) async => true),
@@ -180,7 +181,6 @@ void main() {
         child: const SahayogApp(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.text('What do you want to do?'), findsOneWidget);
 
