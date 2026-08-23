@@ -26,18 +26,14 @@ class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-
+  Future<void> _submitAmount(String amount) async {
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
     });
 
     try {
-      await ref
-          .read(bidRepositoryProvider)
-          .submitBid(jobId: widget.job.id, amount: _amountController.text.trim());
+      await ref.read(bidRepositoryProvider).submitBid(jobId: widget.job.id, amount: amount);
       ref.invalidate(jobsProvider);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
@@ -45,6 +41,11 @@ class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    await _submitAmount(_amountController.text.trim());
   }
 
   @override
@@ -60,6 +61,13 @@ class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
               children: [
                 Text(widget.job.description),
                 const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _isSubmitting ? null : () => _submitAmount(widget.job.askingPrice),
+                  child: Text('Accept asking price (${widget.job.askingPrice})'),
+                ),
+                const SizedBox(height: 12),
+                const Text('— or make a counter offer —'),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _amountController,
                   decoration: const InputDecoration(labelText: 'Bid amount'),
@@ -83,7 +91,7 @@ class _SubmitBidScreenState extends ConsumerState<SubmitBidScreen> {
                           width: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Submit bid'),
+                      : const Text('Submit counter offer'),
                 ),
               ],
             ),

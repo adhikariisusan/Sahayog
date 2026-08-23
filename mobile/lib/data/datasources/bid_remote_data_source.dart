@@ -33,4 +33,29 @@ class BidRemoteDataSource {
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
+
+  Future<List<BidModel>> fetchBids({required String jobId}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/jobs/$jobId/bids'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception(extractErrorDetail(response));
+    }
+    final body = jsonDecode(response.body) as List<dynamic>;
+    return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
+  }
+
+  Future<BidModel> acceptBid({required String jobId, required String bidId}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/bids/$bidId/accept'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception(extractErrorDetail(response));
+    }
+    return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
 }

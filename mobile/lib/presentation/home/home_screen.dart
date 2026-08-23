@@ -5,6 +5,7 @@ import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/create_job_screen.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_bids_screen.dart';
 import 'package:sahayog_mobile/presentation/jobs/submit_bid_screen.dart';
 import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
 
@@ -82,11 +83,12 @@ class _JobList extends StatelessWidget {
         return Card(
           child: ListTile(
             title: Text(job.title),
-            subtitle: Text(job.description),
+            subtitle: Text('${job.description}\n${job.category} · \$${job.askingPrice}'),
+            isThreeLine: true,
             trailing: Chip(label: Text(job.status)),
             onTap: canBid
                 ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SubmitBidScreen(job: job)))
-                : null,
+                : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => JobBidsScreen(job: job))),
           ),
         );
       },

@@ -11,7 +11,14 @@ import 'package:sahayog_mobile/presentation/jobs/submit_bid_screen.dart';
 
 import 'fakes.dart';
 
-const _job = Job(id: '1', title: 'Fix leaking sink', description: 'Kitchen tap', status: 'PUBLISHED');
+const _job = Job(
+  id: '1',
+  title: 'Fix leaking sink',
+  description: 'Kitchen tap',
+  category: 'PLUMBING',
+  askingPrice: '150.00',
+  status: 'PUBLISHED',
+);
 
 Future<void> _pumpFromOpenButton(WidgetTester tester, http.Client bidsClient) async {
   await tester.pumpWidget(
@@ -37,20 +44,45 @@ Future<void> _pumpFromOpenButton(WidgetTester tester, http.Client bidsClient) as
 }
 
 void main() {
-  testWidgets('submits a bid and pops back on success', (WidgetTester tester) async {
+  testWidgets('submits a counter offer and pops back on success', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       expect(request.method, 'POST');
       expect(request.url.path, '/jobs/1/bids');
-      return http.Response('{"id": 1, "job_id": 1, "provider_id": 2, "amount": "150.00"}', 201);
+      return http.Response(
+        '{"id": 1, "job_id": 1, "provider_id": 2, "amount": "140.00", "status": "PENDING"}',
+        201,
+      );
     });
 
     await _pumpFromOpenButton(tester, mockClient);
 
     expect(find.text('Bid on Fix leaking sink'), findsOneWidget);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Bid amount'), '150.00');
-    await tester.tap(find.widgetWithText(FilledButton, 'Submit bid'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Bid amount'), '140.00');
+    await tester.tap(find.widgetWithText(FilledButton, 'Submit counter offer'));
     await tester.pumpAndSettle();
 
+    expect(find.text('open'), findsOneWidget);
+    expect(find.byType(SubmitBidScreen), findsNothing);
+  });
+
+  testWidgets('accept asking price button submits the job asking price without the amount field', (
+    WidgetTester tester,
+  ) async {
+    String? sentBody;
+    final mockClient = MockClient((request) async {
+      sentBody = request.body;
+      return http.Response(
+        '{"id": 1, "job_id": 1, "provider_id": 2, "amount": "150.00", "status": "PENDING"}',
+        201,
+      );
+    });
+
+    await _pumpFromOpenButton(tester, mockClient);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Accept asking price (150.00)'));
+    await tester.pumpAndSettle();
+
+    expect(sentBody, '{"amount":"150.00"}');
     expect(find.text('open'), findsOneWidget);
     expect(find.byType(SubmitBidScreen), findsNothing);
   });
@@ -63,7 +95,7 @@ void main() {
     await _pumpFromOpenButton(tester, mockClient);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Bid amount'), '150.00');
-    await tester.tap(find.widgetWithText(FilledButton, 'Submit bid'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Submit counter offer'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Job is not open for bids'), findsOneWidget);
@@ -80,7 +112,7 @@ void main() {
     await _pumpFromOpenButton(tester, mockClient);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Bid amount'), '0');
-    await tester.tap(find.widgetWithText(FilledButton, 'Submit bid'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Submit counter offer'));
     await tester.pumpAndSettle();
 
     expect(wasCalled, isFalse);

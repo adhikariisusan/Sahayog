@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/domain/entities/job_category.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 
 class CreateJobScreen extends ConsumerStatefulWidget {
@@ -13,7 +14,9 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _askingPriceController = TextEditingController();
 
+  String? _selectedCategory;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -21,6 +24,7 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _askingPriceController.dispose();
     super.dispose();
   }
 
@@ -35,7 +39,12 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
     try {
       await ref
           .read(jobRepositoryProvider)
-          .createJob(title: _titleController.text.trim(), description: _descriptionController.text.trim());
+          .createJob(
+            title: _titleController.text.trim(),
+            description: _descriptionController.text.trim(),
+            category: _selectedCategory!,
+            askingPrice: _askingPriceController.text.trim(),
+          );
       ref.invalidate(jobsProvider);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
@@ -67,6 +76,25 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
                   decoration: const InputDecoration(labelText: 'Description'),
                   maxLines: 3,
                   validator: (value) => (value == null || value.isEmpty) ? 'Description is required' : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedCategory,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: jobCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                  onChanged: (value) => setState(() => _selectedCategory = value),
+                  validator: (value) => value == null ? 'Category is required' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _askingPriceController,
+                  decoration: const InputDecoration(labelText: 'Asking price'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: (value) {
+                    final parsed = value == null ? null : double.tryParse(value);
+                    if (parsed == null || parsed <= 0) return 'Enter a valid amount greater than 0';
+                    return null;
+                  },
                 ),
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 12),

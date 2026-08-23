@@ -30,7 +30,12 @@ class JobRemoteDataSource {
     return body.map((json) => JobModel.fromJson(json as Map<String, dynamic>)).toList();
   }
 
-  Future<JobModel> createJob({required String title, required String description}) async {
+  Future<JobModel> createJob({
+    required String title,
+    required String description,
+    required String category,
+    required String askingPrice,
+  }) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(
       Uri.parse('$_baseUrl/jobs'),
@@ -38,7 +43,12 @@ class JobRemoteDataSource {
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
       },
-      body: jsonEncode({'title': title, 'description': description}),
+      body: jsonEncode({
+        'title': title,
+        'description': description,
+        'category': category,
+        'asking_price': askingPrice,
+      }),
     );
     if (response.statusCode != 201) {
       throw Exception(extractErrorDetail(response));
