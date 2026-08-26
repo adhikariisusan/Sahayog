@@ -20,3 +20,14 @@ final jobRepositoryProvider = Provider<JobRepository>((ref) {
 final jobsProvider = FutureProvider<List<Job>>((ref) {
   return ref.watch(jobRepositoryProvider).getJobs();
 });
+
+/// The current CLIENT's own requests — backs the My Requests screen.
+final myJobsProvider = FutureProvider<List<Job>>((ref) {
+  return ref.watch(jobRepositoryProvider).getMyJobs();
+});
+
+/// Jobs matching a PROVIDER's selected categories — backs the Provider job
+/// feed. `null`/empty category ids returns every open job.
+final providerFeedJobsProvider = FutureProvider.family<List<Job>, List<String>?>((ref, categoryIds) {
+  return ref.watch(jobRepositoryProvider).getJobs(categoryIds: categoryIds);
+});

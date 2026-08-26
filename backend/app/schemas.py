@@ -5,6 +5,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.models import BidStatus, JobStatus, UserRole
 
 
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    full_name: str
+    role: UserRole
+
+
 class CategoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

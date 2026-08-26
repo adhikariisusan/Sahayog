@@ -34,6 +34,32 @@ class BidRemoteDataSource {
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
+  Future<List<BidModel>> fetchJobBids(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/jobs/$jobId/bids'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load offers (${response.statusCode})');
+    }
+    final body = jsonDecode(response.body) as List<dynamic>;
+    return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<BidModel>> fetchMyBids() async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/users/me/bids'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load your offers (${response.statusCode})');
+    }
+    final body = jsonDecode(response.body) as List<dynamic>;
+    return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
+  }
+
   /// A provider agreeing to the job's `offered_amount` directly, without
   /// submitting a counter-offer first.
   Future<BidModel> acceptOffer(String jobId) async {
