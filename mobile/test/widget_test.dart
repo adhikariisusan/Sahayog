@@ -7,6 +7,7 @@ import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
 import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/create_job_screen.dart';
 import 'package:sahayog_mobile/presentation/jobs/submit_bid_screen.dart';
@@ -19,7 +20,7 @@ void main() {
     final mockClient = MockClient((request) async {
       expect(request.url.path, '/jobs');
       return http.Response(
-        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "status": "PUBLISHED"}]',
+        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "category_id": 1, "offered_amount": "1000.00", "status": "PUBLISHED"}]',
         200,
       );
     });
@@ -76,6 +77,7 @@ void main() {
           jobRemoteDataSourceProvider.overrideWithValue(
             JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
           ),
+          categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
         ],
         child: const SahayogApp(),
       ),
@@ -111,7 +113,7 @@ void main() {
   testWidgets('sell mode tapping a job opens the submit bid screen for it', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       return http.Response(
-        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "status": "PUBLISHED"}]',
+        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "category_id": 1, "offered_amount": "1000.00", "status": "PUBLISHED"}]',
         200,
       );
     });
@@ -140,7 +142,7 @@ void main() {
   testWidgets('buy mode tapping a job does not open the submit bid screen', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       return http.Response(
-        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "status": "PUBLISHED"}]',
+        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "category_id": 1, "offered_amount": "1000.00", "status": "PUBLISHED"}]',
         200,
       );
     });

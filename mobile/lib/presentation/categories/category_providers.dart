@@ -1,0 +1,22 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/data/datasources/category_remote_data_source.dart';
+import 'package:sahayog_mobile/data/repositories/category_repository_impl.dart';
+import 'package:sahayog_mobile/domain/entities/category.dart';
+import 'package:sahayog_mobile/domain/repositories/category_repository.dart';
+import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
+
+final categoryRemoteDataSourceProvider = Provider<CategoryRemoteDataSource>((ref) {
+  return CategoryRemoteDataSource(
+    client: ref.watch(sessionHttpClientProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+  );
+});
+
+final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
+  return CategoryRepositoryImpl(ref.watch(categoryRemoteDataSourceProvider));
+});
+
+final categoriesProvider = FutureProvider<List<Category>>((ref) {
+  return ref.watch(categoryRepositoryProvider).getCategories();
+});

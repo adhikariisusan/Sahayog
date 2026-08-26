@@ -1,3 +1,5 @@
+import decimal
+
 import pytest
 
 from app.models import Job, JobStatus, User
@@ -41,6 +43,8 @@ def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None
             description="Pipe under the sink is dripping",
             status=JobStatus.PUBLISHED,
             client_id=owner.id,
+            category_id=1,
+            offered_amount=decimal.Decimal("1000.00"),
         )
     )
     db_session.commit()

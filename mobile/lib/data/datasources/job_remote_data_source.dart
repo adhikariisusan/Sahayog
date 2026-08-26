@@ -17,10 +17,13 @@ class JobRemoteDataSource {
   final String _baseUrl;
   final TokenStorage _tokenStorage;
 
-  Future<List<JobModel>> fetchJobs() async {
+  Future<List<JobModel>> fetchJobs({List<String>? categoryIds}) async {
     final token = await _tokenStorage.read();
+    final uri = Uri.parse(
+      '$_baseUrl/jobs',
+    ).replace(queryParameters: categoryIds == null || categoryIds.isEmpty ? null : {'category_id': categoryIds});
     final response = await _client.get(
-      Uri.parse('$_baseUrl/jobs'),
+      uri,
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
@@ -30,7 +33,12 @@ class JobRemoteDataSource {
     return body.map((json) => JobModel.fromJson(json as Map<String, dynamic>)).toList();
   }
 
-  Future<JobModel> createJob({required String title, required String description}) async {
+  Future<JobModel> createJob({
+    required String title,
+    required String description,
+    required String categoryId,
+    required String offeredAmount,
+  }) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(
       Uri.parse('$_baseUrl/jobs'),
@@ -38,7 +46,12 @@ class JobRemoteDataSource {
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
       },
-      body: jsonEncode({'title': title, 'description': description}),
+      body: jsonEncode({
+        'title': title,
+        'description': description,
+        'category_id': int.parse(categoryId),
+        'offered_amount': offeredAmount,
+      }),
     );
     if (response.statusCode != 201) {
       throw Exception(extractErrorDetail(response));

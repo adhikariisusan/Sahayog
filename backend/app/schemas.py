@@ -2,7 +2,42 @@ import decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import JobStatus, UserRole
+from app.models import BidStatus, JobStatus, UserRole
+
+
+class CategoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    slug: str
+    description: str | None = None
+    parent_category_id: int | None = None
+    is_active: bool
+    sort_order: int
+
+
+class ProviderCategoriesUpdate(BaseModel):
+    category_ids: list[int]
+
+
+class JobAttachmentCreate(BaseModel):
+    storage_key: str
+    original_file_name: str
+    mime_type: str
+    file_size_bytes: int = Field(gt=0)
+
+
+class JobAttachmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_id: int
+    storage_key: str
+    original_file_name: str
+    mime_type: str
+    file_size_bytes: int
+    sort_order: int
 
 
 class JobRead(BaseModel):
@@ -11,6 +46,8 @@ class JobRead(BaseModel):
     id: int
     title: str
     description: str
+    category_id: int
+    offered_amount: decimal.Decimal
     status: JobStatus
     accepted_bid_id: int | None = None
 
@@ -18,6 +55,8 @@ class JobRead(BaseModel):
 class JobCreate(BaseModel):
     title: str
     description: str
+    category_id: int
+    offered_amount: decimal.Decimal = Field(gt=0)
 
 
 class JobTransitionRequest(BaseModel):
@@ -35,6 +74,7 @@ class BidRead(BaseModel):
     job_id: int
     provider_id: int
     amount: decimal.Decimal
+    status: BidStatus
 
 
 class RegisterRequest(BaseModel):

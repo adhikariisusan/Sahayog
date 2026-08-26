@@ -57,6 +57,27 @@ def _clean_tables(pg_engine):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _seed_default_category(_clean_tables, pg_engine):
+    """Guarantees category id 1 ("Cooking") exists for every test.
+
+    Tests build their schema via `Base.metadata.create_all`, not the real
+    seed migration, so nothing else populates `categories`. Jobs require a
+    valid `category_id`; rather than threading a `category_id` fixture
+    through every job-creation call site, tests that don't care which
+    category just hardcode `1` — safe because `_clean_tables` restarts the
+    id sequence before this runs, so this is always the first (and only)
+    row inserted.
+    """
+    with pg_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO categories (name, slug, is_active, sort_order) "
+                "VALUES ('Cooking', 'cooking', true, 0)"
+            )
+        )
+
+
 @pytest.fixture
 def db_session(pg_engine):
     session_factory = sessionmaker(bind=pg_engine)

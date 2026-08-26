@@ -11,7 +11,14 @@ import 'package:sahayog_mobile/presentation/jobs/submit_bid_screen.dart';
 
 import 'fakes.dart';
 
-const _job = Job(id: '1', title: 'Fix leaking sink', description: 'Kitchen tap', status: 'PUBLISHED');
+const _job = Job(
+  id: '1',
+  title: 'Fix leaking sink',
+  description: 'Kitchen tap',
+  categoryId: '1',
+  offeredAmount: '100.00',
+  status: 'PUBLISHED',
+);
 
 Future<void> _pumpFromOpenButton(WidgetTester tester, http.Client bidsClient) async {
   await tester.pumpWidget(
@@ -41,7 +48,10 @@ void main() {
     final mockClient = MockClient((request) async {
       expect(request.method, 'POST');
       expect(request.url.path, '/jobs/1/bids');
-      return http.Response('{"id": 1, "job_id": 1, "provider_id": 2, "amount": "150.00"}', 201);
+      return http.Response(
+        '{"id": 1, "job_id": 1, "provider_id": 2, "amount": "150.00", "status": "PENDING"}',
+        201,
+      );
     });
 
     await _pumpFromOpenButton(tester, mockClient);

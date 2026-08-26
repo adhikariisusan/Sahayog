@@ -5,6 +5,8 @@ class JobModel extends Job {
     required super.id,
     required super.title,
     required super.description,
+    required super.categoryId,
+    required super.offeredAmount,
     required super.status,
   });
 
@@ -13,6 +15,8 @@ class JobModel extends Job {
       id: json['id'].toString(),
       title: json['title'] as String,
       description: json['description'] as String,
+      categoryId: json['category_id'].toString(),
+      offeredAmount: json['offered_amount'] as String,
       status: json['status'] as String,
     );
   }
