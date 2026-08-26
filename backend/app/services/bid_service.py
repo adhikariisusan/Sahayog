@@ -1,41 +1,103 @@
-from app.models import Bid, BidStatus, Job, JobStatus
-from app.services.job_service import transition_job_status
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
+from app.models import Bid, BidStatus, Job, JobStatus, NotificationType
+from app.services.chat_service import create_conversation_for_job
+from app.services.notification_service import notify
 
 
-class BidNotFoundError(Exception):
-    def __init__(self, bid_id: int) -> None:
-        self.bid_id = bid_id
-        super().__init__(f"Bid {bid_id} not found on this job")
+class InvalidBidTransitionError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
 
 
-class BidAlreadyDecidedError(Exception):
-    def __init__(self, bid_id: int, current_status: BidStatus) -> None:
-        self.bid_id = bid_id
-        self.current_status = current_status
-        super().__init__(f"Bid {bid_id} has already been decided ({current_status.value})")
+class JobAlreadyDecidedError(Exception):
+    """Raised when a job already has an accepted bid — at most one bid per
+    job may ever be accepted."""
 
 
-def accept_bid(db_bids: list[Bid], job: Job, bid_id: int) -> Bid:
-    """Accept one bid on `job`, rejecting every other still-pending bid.
+def accept_bid(db: Session, job: Job, bid: Bid) -> Bid:
+    """Accept `bid` on `job`: the client's counterpart to a provider's offer.
 
-    `db_bids` must be all Bid rows for `job` (caller loads them). Raises
-    BidNotFoundError if bid_id isn't among them, BidAlreadyDecidedError if
-    the target bid isn't PENDING. Moves the job BIDS_RECEIVED -> ACCEPTED
-    via the existing state machine (job.status is guaranteed BIDS_RECEIVED
-    by the time any bid exists — create_bid transitions PUBLISHED ->
-    BIDS_RECEIVED the moment the first bid is created).
+    Sets `job.accepted_bid_id`/`job.status` and `bid.status` atomically via
+    conditional UPDATEs (`WHERE ... IS NULL` / `WHERE status = PENDING`)
+    rather than a read-modify-write, so two concurrent accept attempts on
+    the same job can't both succeed — Postgres re-evaluates each UPDATE's
+    WHERE clause against the committed row, so the loser always affects 0
+    rows instead of racing past a Python-level `if` check.
     """
-    target = next((b for b in db_bids if b.id == bid_id), None)
-    if target is None:
-        raise BidNotFoundError(bid_id)
-    if target.status != BidStatus.PENDING:
-        raise BidAlreadyDecidedError(bid_id, target.status)
+    if job.status != JobStatus.BIDS_RECEIVED:
+        raise InvalidBidTransitionError(
+            f"Cannot accept a bid while the job is {job.status.value}"
+        )
+    if bid.status != BidStatus.PENDING:
+        raise InvalidBidTransitionError(f"Bid is {bid.status.value}, not PENDING")
 
-    target.status = BidStatus.ACCEPTED
-    for other in db_bids:
-        if other.id != target.id and other.status == BidStatus.PENDING:
-            other.status = BidStatus.REJECTED
+    job_result = db.execute(
+        update(Job)
+        .where(Job.id == job.id, Job.accepted_bid_id.is_(None))
+        .values(accepted_bid_id=bid.id, status=JobStatus.ACCEPTED)
+    )
+    if job_result.rowcount == 0:
+        raise JobAlreadyDecidedError(f"Job {job.id} already has an accepted bid")
 
-    job.accepted_bid_id = target.id
-    transition_job_status(job, JobStatus.ACCEPTED)
-    return target
+    bid_result = db.execute(
+        update(Bid)
+        .where(Bid.id == bid.id, Bid.status == BidStatus.PENDING)
+        .values(status=BidStatus.ACCEPTED)
+    )
+    if bid_result.rowcount == 0:
+        # Bid changed underneath us between the check above and this UPDATE
+        # (e.g. withdrawn) — leave nothing half-applied.
+        raise InvalidBidTransitionError("Bid was no longer PENDING when it was accepted")
+
+    # Chat only ever exists for a legitimate accepted-job relationship —
+    # created here, in the same transaction as the acceptance, never via a
+    # standalone "start a conversation" endpoint.
+    create_conversation_for_job(db, job, bid.provider_id)
+    notify(
+        db,
+        user_id=bid.provider_id,
+        type=NotificationType.OFFER_ACCEPTED,
+        title="Your offer was accepted",
+        body=f"Your offer of {bid.amount} on \"{job.title}\" was accepted.",
+        reference_id=job.id,
+    )
+
+    db.commit()
+    db.refresh(job)
+    db.refresh(bid)
+    return bid
+
+
+def reject_bid(db: Session, bid: Bid) -> Bid:
+    """Reject a single pending bid. Doesn't touch the job or any other bid
+    on it — the client can keep considering the rest."""
+    result = db.execute(
+        update(Bid).where(Bid.id == bid.id, Bid.status == BidStatus.PENDING).values(status=BidStatus.REJECTED)
+    )
+    if result.rowcount == 0:
+        raise InvalidBidTransitionError(f"Bid is {bid.status.value}, not PENDING")
+
+    db.commit()
+    db.refresh(bid)
+    return bid
+
+
+def accept_client_offer(db: Session, job: Job, provider_id: int) -> Bid:
+    """A provider agreeing to the client's original `offered_amount`,
+    without going through a counter-offer round trip. Modeled as creating a
+    bid at that exact amount and immediately accepting it, so it reuses
+    `accept_bid`'s atomicity rather than duplicating it."""
+    if job.status not in (JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED):
+        raise InvalidBidTransitionError(f"Cannot accept the offer while the job is {job.status.value}")
+
+    bid = Bid(job_id=job.id, provider_id=provider_id, amount=job.offered_amount, status=BidStatus.PENDING)
+    db.add(bid)
+    db.flush()
+
+    if job.status == JobStatus.PUBLISHED:
+        job.status = JobStatus.BIDS_RECEIVED
+        db.flush()
+
+    return accept_bid(db, job, bid)

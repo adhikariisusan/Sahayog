@@ -1,0 +1,15 @@
+import 'package:sahayog_mobile/data/datasources/job_lifecycle_remote_data_source.dart';
+import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/repositories/job_lifecycle_repository.dart';
+
+class JobLifecycleRepositoryImpl implements JobLifecycleRepository {
+  JobLifecycleRepositoryImpl(this._remoteDataSource);
+
+  final JobLifecycleRemoteDataSource _remoteDataSource;
+
+  @override
+  Future<Job> startWork(String jobId) => _remoteDataSource.startWork(jobId);
+
+  @override
+  Future<Job> completeWork(String jobId) => _remoteDataSource.completeWork(jobId);
+}

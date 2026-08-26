@@ -1,205 +1,103 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sahayog_mobile/data/datasources/bid_remote_data_source.dart';
 import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
-import 'package:sahayog_mobile/domain/entities/marketplace_mode.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
-import 'package:sahayog_mobile/presentation/home/job_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
+import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
+import 'package:sahayog_mobile/presentation/client/client_home_screen.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
-import 'package:sahayog_mobile/presentation/jobs/create_job_screen.dart';
-import 'package:sahayog_mobile/presentation/jobs/job_bids_screen.dart';
-import 'package:sahayog_mobile/presentation/jobs/submit_bid_screen.dart';
-import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/provider/provider_home_screen.dart';
 
 import 'fakes.dart';
 
+Future<void> _pumpAuthenticated(
+  WidgetTester tester, {
+  required FakeUserRepository userRepository,
+  http.Client? jobsClient,
+  List<dynamic>? providerCategories,
+}) async {
+  final mockClient = jobsClient ?? MockClient((request) async => http.Response('[]', 200));
+  await pumpAppPastSplash(
+    tester,
+    ProviderScope(
+      overrides: [
+        isLoggedInProvider.overrideWith((ref) async => true),
+        userRepositoryProvider.overrideWithValue(userRepository),
+        categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
+        providerCategoryRepositoryProvider.overrideWithValue(
+          FakeProviderCategoryRepository(providerCategories?.cast() ?? const []),
+        ),
+        bidRepositoryProvider.overrideWithValue(FakeBidRepository()),
+        jobRemoteDataSourceProvider.overrideWithValue(
+          JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
+        ),
+      ],
+      child: const SahayogApp(),
+    ),
+  );
+}
+
 void main() {
-  testWidgets('shows jobs returned by the API', (WidgetTester tester) async {
-    final mockClient = MockClient((request) async {
-      expect(request.url.path, '/jobs');
-      return http.Response(
-        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", '
-        '"category": "PLUMBING", "asking_price": "100.00", "status": "PUBLISHED"}]',
-        200,
-      );
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Fix leaking sink'), findsOneWidget);
-    expect(find.text('PUBLISHED'), findsOneWidget);
-  });
-
-  testWidgets('shows an error message when the API call fails', (WidgetTester tester) async {
-    final mockClient = MockClient((request) async {
-      return http.Response('Internal Server Error', 500);
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Failed to load jobs'), findsOneWidget);
-  });
-
-  testWidgets('buy mode shows the create-job FAB', (WidgetTester tester) async {
-    final mockClient = MockClient((request) async => http.Response('[]', 200));
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byIcon(Icons.add), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CreateJobScreen), findsOneWidget);
-  });
-
-  testWidgets('sell mode does not show the create-job FAB', (WidgetTester tester) async {
-    final mockClient = MockClient((request) async => http.Response('[]', 200));
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.sell)),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byIcon(Icons.add), findsNothing);
-  });
-
-  testWidgets('sell mode tapping a job opens the submit bid screen for it', (WidgetTester tester) async {
-    final mockClient = MockClient((request) async {
-      return http.Response(
-        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", '
-        '"category": "PLUMBING", "asking_price": "100.00", "status": "PUBLISHED"}]',
-        200,
-      );
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.sell)),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Fix leaking sink'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SubmitBidScreen), findsOneWidget);
-    expect(find.text('Bid on Fix leaking sink'), findsOneWidget);
-  });
-
-  testWidgets('buy mode tapping a job opens the bids screen instead of the submit bid screen', (
+  testWidgets('a logged-in client lands on the Client Home screen with categories', (
     WidgetTester tester,
   ) async {
+    await _pumpAuthenticated(tester, userRepository: FakeUserRepository(fakeClientUser));
+
+    expect(find.byType(ClientHomeScreen), findsOneWidget);
+    expect(find.text('Categories'), findsWidgets);
+    expect(find.text(fakeCategory.name), findsWidgets);
+  });
+
+  testWidgets('a logged-in provider lands on the Provider Home job feed', (WidgetTester tester) async {
+    await _pumpAuthenticated(
+      tester,
+      userRepository: FakeUserRepository(fakeProviderUser),
+      providerCategories: [fakeCategory],
+    );
+
+    expect(find.byType(ProviderHomeScreen), findsOneWidget);
+    expect(find.text('Find work near you'), findsOneWidget);
+  });
+
+  testWidgets('provider job feed shows jobs returned by the API', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       return http.Response(
-        '[{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", '
-        '"category": "PLUMBING", "asking_price": "100.00", "status": "PUBLISHED"}]',
+        '[{"id": 1, "title": "Cook lunch", "description": "For 15 people", "category_id": 1, "offered_amount": "3000.00", "status": "PUBLISHED"}]',
         200,
       );
     });
-    final bidsClient = MockClient((request) async => http.Response('[]', 200));
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage(initial: MarketplaceMode.buy)),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-          bidRemoteDataSourceProvider.overrideWithValue(
-            BidRemoteDataSource(client: bidsClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
+    await _pumpAuthenticated(
+      tester,
+      userRepository: FakeUserRepository(fakeProviderUser),
+      providerCategories: [fakeCategory],
+      jobsClient: mockClient,
     );
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Fix leaking sink'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SubmitBidScreen), findsNothing);
-    expect(find.byType(JobBidsScreen), findsOneWidget);
+    expect(find.text('Cook lunch'), findsOneWidget);
+    expect(find.text('Accept'), findsOneWidget);
+    expect(find.text('Suggest Price'), findsOneWidget);
   });
 
-  testWidgets('no stored mode shows the mode picker instead of the home screen', (WidgetTester tester) async {
-    final mockClient = MockClient((request) async => http.Response('[]', 200));
+  testWidgets('provider with no selected services sees an empty-state prompt instead of a job list', (
+    WidgetTester tester,
+  ) async {
+    await _pumpAuthenticated(tester, userRepository: FakeUserRepository(fakeProviderUser));
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          isLoggedInProvider.overrideWith((ref) async => true),
-          modeStorageProvider.overrideWithValue(InMemoryModeStorage()),
-          jobRemoteDataSourceProvider.overrideWithValue(
-            JobRemoteDataSource(client: mockClient, tokenStorage: InMemoryTokenStorage()),
-          ),
-        ],
-        child: const SahayogApp(),
-      ),
-    );
+    expect(find.text('No services selected'), findsOneWidget);
+  });
+
+  testWidgets('client bottom navigation switches to the Categories tab', (WidgetTester tester) async {
+    await _pumpAuthenticated(tester, userRepository: FakeUserRepository(fakeClientUser));
+
+    await tester.tap(find.text('Categories').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('What do you want to do?'), findsOneWidget);
-
-    await tester.tap(find.text('Buy — post a job'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('What do you want to do?'), findsNothing);
+    expect(find.text('All Services'), findsOneWidget);
   });
 }

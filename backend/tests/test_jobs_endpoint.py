@@ -2,7 +2,7 @@ import decimal
 
 import pytest
 
-from app.models import Job, JobCategory, JobStatus, User
+from app.models import Job, JobStatus, User
 from app.security import hash_password
 
 
@@ -13,6 +13,7 @@ def auth_headers(client):
         json={
             "email": "caller@example.com",
             "full_name": "Cal Caller",
+            "phone_number": "+9779800000000",
             "password": "s3cret-pass",
             "role": "CLIENT",
         },
@@ -32,6 +33,7 @@ def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None
     owner = User(
         email="owner@example.com",
         full_name="Ana Owner",
+        phone_number="+9779800000000",
         role="CLIENT",
         hashed_password=hash_password("owner-pass"),
     )
@@ -41,10 +43,10 @@ def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None
         Job(
             title="Fix leaking sink",
             description="Pipe under the sink is dripping",
-            category=JobCategory.PLUMBING,
-            asking_price=decimal.Decimal("100.00"),
             status=JobStatus.PUBLISHED,
             client_id=owner.id,
+            category_id=1,
+            offered_amount=decimal.Decimal("1000.00"),
         )
     )
     db_session.commit()

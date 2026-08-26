@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     # Not needed for native/mobile clients, only for Flutter web (flutter run -d chrome).
     cors_allowed_origins: str = ""
 
+    # Job attachment limits. No object storage is wired up yet (see
+    # app/services/job_attachment_service.py), but validation is real so the
+    # API contract doesn't change once one is.
+    max_attachments_per_job: int = 6
+    max_attachment_size_bytes: int = 8 * 1024 * 1024
+    allowed_attachment_mime_types: str = "image/jpeg,image/png,image/webp"
+
+    @property
+    def allowed_attachment_mime_types_list(self) -> list[str]:
+        return [t.strip() for t in self.allowed_attachment_mime_types.split(",") if t.strip()]
+
     @property
     def cors_allowed_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
