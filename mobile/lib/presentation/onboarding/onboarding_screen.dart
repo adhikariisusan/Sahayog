@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
-import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
+import 'package:sahayog_mobile/presentation/onboarding/role_selection_screen.dart';
 
 /// The "Get Started" screen shown once per logged-out session, right after
 /// the splash. Static marketing content; "Get Started" is the only exit.
@@ -56,7 +56,7 @@ class OnboardingScreen extends StatelessWidget {
                   label: 'Get Started',
                   onPressed: () => Navigator.of(
                     context,
-                  ).pushReplacement(MaterialPageRoute(builder: (_) => const AuthGate())),
+                  ).pushReplacement(MaterialPageRoute(builder: (_) => const RoleSelectionScreen())),
                 ),
               ),
               const SizedBox(height: 16),

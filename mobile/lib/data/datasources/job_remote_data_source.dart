@@ -51,6 +51,9 @@ class JobRemoteDataSource {
     required String description,
     required String categoryId,
     required String offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
   }) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(
@@ -64,6 +67,9 @@ class JobRemoteDataSource {
         'description': description,
         'category_id': int.parse(categoryId),
         'offered_amount': offeredAmount,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        if (address != null) 'address': address,
       }),
     );
     if (response.statusCode != 201) {

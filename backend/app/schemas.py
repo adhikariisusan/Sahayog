@@ -2,7 +2,7 @@ import decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import BidStatus, JobStatus, UserRole
+from app.models import BidStatus, CoinTransactionType, JobStatus, NotificationType, UserRole
 
 
 class UserRead(BaseModel):
@@ -12,6 +12,13 @@ class UserRead(BaseModel):
     email: str
     full_name: str
     role: UserRole
+    # Deliberately no phone_number here — see app/services/contact_service.py
+    # for the only path that ever returns it.
+
+
+class UserLocationUpdate(BaseModel):
+    latitude: float
+    longitude: float
 
 
 class CategoryRead(BaseModel):
@@ -57,6 +64,9 @@ class JobRead(BaseModel):
     description: str
     category_id: int
     offered_amount: decimal.Decimal
+    latitude: float | None = None
+    longitude: float | None = None
+    address: str | None = None
     status: JobStatus
     accepted_bid_id: int | None = None
 
@@ -66,10 +76,27 @@ class JobCreate(BaseModel):
     description: str
     category_id: int
     offered_amount: decimal.Decimal = Field(gt=0)
+    latitude: float | None = None
+    longitude: float | None = None
+    address: str | None = None
 
 
 class JobTransitionRequest(BaseModel):
     target_status: JobStatus
+
+
+class JobLocationRead(BaseModel):
+    latitude: float | None
+    longitude: float | None
+    address: str | None
+
+
+class JobRouteRead(BaseModel):
+    distance_km: float
+    # A straight-line-distance-based estimate, not a routed travel time —
+    # no routing service (OSRM/OpenRouteService/Google) is configured. See
+    # app/services/location_service.py.
+    estimated_travel_time_minutes: int
 
 
 class BidCreate(BaseModel):
@@ -89,9 +116,8 @@ class BidRead(BaseModel):
 class RegisterRequest(BaseModel):
     email: str
     full_name: str
+    phone_number: str
     password: str
-    # Vestigial: no longer used for authorization (see main.py) — kept so the
-    # `role` column/JWT claim don't need a migration. New callers can omit it.
     role: UserRole = UserRole.CLIENT
 
 
@@ -103,3 +129,67 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class ContactRead(BaseModel):
+    phone_number: str
+
+
+class ConversationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_id: int
+    client_id: int
+    provider_id: int
+
+
+class MessageCreate(BaseModel):
+    body: str = Field(min_length=1)
+
+
+class MessageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    conversation_id: int
+    sender_id: int
+    body: str
+
+
+class CoinWalletRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    balance: int
+
+
+class CoinTransactionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    amount: int
+    type: CoinTransactionType
+    reference_type: str | None = None
+    reference_id: int | None = None
+    description: str
+
+
+class RewardRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    description: str | None = None
+    cost: int
+    is_active: bool
+
+
+class NotificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    type: NotificationType
+    title: str
+    body: str
+    reference_id: int | None = None
+    is_read: bool

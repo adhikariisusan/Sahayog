@@ -27,6 +27,10 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   final Map<String, TextEditingController> _textControllers = {};
   final Map<String, String> _choiceAnswers = {};
 
+  double? _latitude;
+  double? _longitude;
+  String? _address;
+
   @override
   void initState() {
     super.initState();
@@ -67,9 +71,66 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           title: widget.category.name,
           description: lines.join('\n'),
           offeredAmount: _offeredAmountController.text.trim(),
+          latitude: _latitude,
+          longitude: _longitude,
+          address: _address,
         ),
       ),
     );
+  }
+
+  Future<void> _setLocation() async {
+    final addressController = TextEditingController(text: _address ?? '');
+    final latController = TextEditingController(text: _latitude?.toString() ?? '');
+    final lngController = TextEditingController(text: _longitude?.toString() ?? '');
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Set Location'),
+        content: Form(
+          key: dialogFormKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SahayogTextField(labelText: 'Address (optional)', controller: addressController),
+              const SizedBox(height: 12),
+              SahayogTextField(
+                labelText: 'Latitude',
+                controller: latController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
+              ),
+              const SizedBox(height: 12),
+              SahayogTextField(
+                labelText: 'Longitude',
+                controller: lngController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          SahayogPrimaryButton(
+            label: 'Save',
+            onPressed: () {
+              if (dialogFormKey.currentState!.validate()) Navigator.of(context).pop(true);
+            },
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      setState(() {
+        _latitude = double.parse(latController.text);
+        _longitude = double.parse(lngController.text);
+        _address = addressController.text.trim().isEmpty ? null : addressController.text.trim();
+      });
+    }
   }
 
   @override
@@ -106,6 +167,18 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _setLocation,
+                  icon: const Icon(Icons.location_on_outlined),
+                  label: Text(
+                    _latitude == null
+                        ? 'Set Location'
+                        : (_address?.isNotEmpty ?? false)
+                        ? _address!
+                        : '${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Photo uploads aren\'t available yet.')),

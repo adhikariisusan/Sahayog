@@ -1,5 +1,11 @@
 abstract class AuthRepository {
-  Future<void> register({required String email, required String fullName, required String password});
+  Future<void> register({
+    required String email,
+    required String fullName,
+    required String phoneNumber,
+    required String password,
+    required String role,
+  });
 
   Future<void> login({required String email, required String password});
 

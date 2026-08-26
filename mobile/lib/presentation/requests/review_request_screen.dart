@@ -16,12 +16,18 @@ class ReviewRequestScreen extends ConsumerStatefulWidget {
     required this.title,
     required this.description,
     required this.offeredAmount,
+    this.latitude,
+    this.longitude,
+    this.address,
   });
 
   final Category category;
   final String title;
   final String description;
   final String offeredAmount;
+  final double? latitude;
+  final double? longitude;
+  final String? address;
 
   @override
   ConsumerState<ReviewRequestScreen> createState() => _ReviewRequestScreenState();
@@ -44,6 +50,9 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
         description: widget.description.isEmpty ? widget.title : widget.description,
         categoryId: widget.category.id,
         offeredAmount: widget.offeredAmount,
+        latitude: widget.latitude,
+        longitude: widget.longitude,
+        address: widget.address,
       );
       // Immediately publish — a request the client just reviewed and
       // confirmed should be visible to providers right away, not sit as an
@@ -104,6 +113,17 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                 'Rs. ${widget.offeredAmount}',
                 style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700, fontSize: 18),
               ),
+              if (widget.latitude != null) ...[
+                const SizedBox(height: 16),
+                const Text('Location', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(
+                  widget.address?.isNotEmpty ?? false
+                      ? widget.address!
+                      : '${widget.latitude!.toStringAsFixed(4)}, ${widget.longitude!.toStringAsFixed(4)}',
+                  style: const TextStyle(color: AppColors.textMuted),
+                ),
+              ],
               if (_errorMessage != null) ...[
                 const SizedBox(height: 16),
                 Text(_errorMessage!, style: const TextStyle(color: AppColors.error)),

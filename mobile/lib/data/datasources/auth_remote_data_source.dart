@@ -15,8 +15,20 @@ class AuthRemoteDataSource {
   final http.Client _client;
   final String _baseUrl;
 
-  Future<String> register({required String email, required String fullName, required String password}) {
-    return _postForToken('/register', {'email': email, 'full_name': fullName, 'password': password});
+  Future<String> register({
+    required String email,
+    required String fullName,
+    required String phoneNumber,
+    required String password,
+    required String role,
+  }) {
+    return _postForToken('/register', {
+      'email': email,
+      'full_name': fullName,
+      'phone_number': phoneNumber,
+      'password': password,
+      'role': role,
+    });
   }
 
   Future<String> login({required String email, required String password}) {

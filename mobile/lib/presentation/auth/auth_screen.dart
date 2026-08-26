@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/widgets/auth_tabs.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
@@ -9,8 +10,15 @@ import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/common/social_login_buttons.dart';
 
+/// [role] is "CLIENT" or "PROVIDER", established by [RoleSelectionScreen]
+/// before this screen is ever shown — there is no in-form role picker.
+/// Login doesn't need it (the account's role is already fixed server-side)
+/// but register sends it, and both use it for the "I Need a Service" /
+/// "I'm a Service Provider" wording.
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key});
+  const AuthScreen({super.key, required this.role});
+
+  final String role;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -20,6 +28,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _fullNameController = TextEditingController();
+  final _phoneNumberController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -28,10 +37,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _acceptedTerms = false;
   String? _errorMessage;
 
+  bool get _isProvider => widget.role == 'PROVIDER';
+  String get _roleLabel => _isProvider ? "I'm a Service Provider" : 'I Need a Service';
+
   @override
   void dispose() {
     _emailController.dispose();
     _fullNameController.dispose();
+    _phoneNumberController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -63,7 +76,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         await authRepository.register(
           email: _emailController.text.trim(),
           fullName: _fullNameController.text.trim(),
+          phoneNumber: _phoneNumberController.text.trim(),
           password: _passwordController.text,
+          role: widget.role,
         );
       } else {
         await authRepository.login(
@@ -72,6 +87,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         );
       }
       ref.invalidate(isLoggedInProvider);
+      // AuthScreen is pushed on top of RoleSelectionScreen — a standalone
+      // route, not nested inside AuthGate's reactive tree — so success
+      // needs an explicit hand-off to AuthGate rather than relying on an
+      // ancestor rebuilding in place.
+      if (mounted) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const AuthGate()));
+      }
     } catch (error) {
       setState(() => _errorMessage = error.toString());
     } finally {
@@ -104,7 +126,25 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               children: [
                 const SizedBox(height: 8),
                 const Center(child: SahayogLogo(size: 68)),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceTint,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      _roleLabel,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.accentBlue,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
                 AuthTabs(isRegistering: _isRegistering, onChanged: _setRegistering),
                 const SizedBox(height: 24),
                 if (_isRegistering) ...[
@@ -113,6 +153,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     controller: _fullNameController,
                     icon: Icons.person_outline,
                     validator: (value) => (value == null || value.isEmpty) ? 'Full name is required' : null,
+                  ),
+                  const SizedBox(height: 14),
+                  SahayogTextField(
+                    labelText: 'Phone number',
+                    controller: _phoneNumberController,
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    validator: (value) =>
+                        (value == null || value.isEmpty) ? 'Phone number is required' : null,
                   ),
                   const SizedBox(height: 14),
                 ],

@@ -8,6 +8,9 @@ class JobModel extends Job {
     required super.categoryId,
     required super.offeredAmount,
     required super.status,
+    super.latitude,
+    super.longitude,
+    super.address,
   });
 
   factory JobModel.fromJson(Map<String, dynamic> json) {
@@ -18,6 +21,9 @@ class JobModel extends Job {
       categoryId: json['category_id'].toString(),
       offeredAmount: json['offered_amount'] as String,
       status: json['status'] as String,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      address: json['address'] as String?,
     );
   }
 }

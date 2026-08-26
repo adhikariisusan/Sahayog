@@ -9,8 +9,20 @@ class AuthRepositoryImpl implements AuthRepository {
   final TokenStorage _tokenStorage;
 
   @override
-  Future<void> register({required String email, required String fullName, required String password}) async {
-    final token = await _remoteDataSource.register(email: email, fullName: fullName, password: password);
+  Future<void> register({
+    required String email,
+    required String fullName,
+    required String phoneNumber,
+    required String password,
+    required String role,
+  }) async {
+    final token = await _remoteDataSource.register(
+      email: email,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      password: password,
+      role: role,
+    );
     await _tokenStorage.save(token);
   }
 
