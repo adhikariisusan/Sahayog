@@ -23,6 +23,8 @@ def _seed_job(db_session) -> Job:
         asking_price=decimal.Decimal("100.00"),
         status=JobStatus.PUBLISHED,
         client_id=user.id,
+        category_id=1,
+        offered_amount=decimal.Decimal("1000.00"),
     )
     db_session.add(job)
     db_session.commit()

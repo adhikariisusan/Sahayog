@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
 import 'package:sahayog_mobile/data/repositories/job_repository_impl.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/create_job_screen.dart';
 
@@ -17,6 +18,7 @@ Future<void> _pumpFromOpenButton(WidgetTester tester, http.Client jobsClient) as
         jobRepositoryProvider.overrideWithValue(
           JobRepositoryImpl(JobRemoteDataSource(client: jobsClient, tokenStorage: InMemoryTokenStorage())),
         ),
+        categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
       ],
       child: MaterialApp(
         home: Builder(
@@ -33,11 +35,10 @@ Future<void> _pumpFromOpenButton(WidgetTester tester, http.Client jobsClient) as
   await tester.pumpAndSettle();
 }
 
-Future<void> _selectCategory(WidgetTester tester, String category) async {
-  await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Category'));
+Future<void> _selectFakeCategory(WidgetTester tester) async {
+  await tester.tap(find.byType(DropdownButtonFormField<String>));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(category).last);
-  await tester.pumpAndSettle();
+  await tester.tap(find.text('Cooking').last);  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -46,9 +47,7 @@ void main() {
       expect(request.method, 'POST');
       expect(request.url.path, '/jobs');
       return http.Response(
-        '{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", '
-        '"category": "PLUMBING", "asking_price": "100.00", "status": "DRAFT"}',
-        201,
+        '{"id": 1, "title": "Fix leaking sink", "description": "Kitchen tap", "category_id": 1, "offered_amount": "1000.00", "status": "DRAFT"}',        201,
       );
     });
 
@@ -56,9 +55,8 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'Fix leaking sink');
     await tester.enterText(find.widgetWithText(TextFormField, 'Description'), 'Kitchen tap');
-    await _selectCategory(tester, 'PLUMBING');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Asking price'), '100.00');
-    await tester.tap(find.widgetWithText(FilledButton, 'Create job'));
+    await _selectFakeCategory(tester);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Offered amount'), '1000.00');    await tester.tap(find.widgetWithText(FilledButton, 'Create job'));
     await tester.pumpAndSettle();
 
     expect(find.text('open'), findsOneWidget);
@@ -74,9 +72,8 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'Fix leaking sink');
     await tester.enterText(find.widgetWithText(TextFormField, 'Description'), 'Kitchen tap');
-    await _selectCategory(tester, 'PLUMBING');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Asking price'), '100.00');
-    await tester.tap(find.widgetWithText(FilledButton, 'Create job'));
+    await _selectFakeCategory(tester);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Offered amount'), '1000.00');    await tester.tap(find.widgetWithText(FilledButton, 'Create job'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Only clients can do this'), findsOneWidget);

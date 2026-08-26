@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
-import 'package:sahayog_mobile/domain/entities/job_category.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/home/job_providers.dart';
@@ -18,9 +18,10 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _askingPriceController = TextEditingController();
+  final _offeredAmountController = TextEditingController();
 
-  String? _selectedCategory;
+  String? _selectedCategoryId;
+
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -28,12 +29,16 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
-    _askingPriceController.dispose();
+    _offeredAmountController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedCategoryId == null) {
+      setState(() => _errorMessage = 'Please select a category.');
+      return;
+    }
 
     setState(() {
       _isSubmitting = true;
@@ -46,8 +51,8 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
           .createJob(
             title: _titleController.text.trim(),
             description: _descriptionController.text.trim(),
-            category: _selectedCategory!,
-            askingPrice: _askingPriceController.text.trim(),
+            categoryId: _selectedCategoryId!,
+            offeredAmount: _offeredAmountController.text.trim(),
           );
       ref.invalidate(jobsProvider);
       if (mounted) Navigator.of(context).pop();
@@ -60,6 +65,8 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(title: const Text('Create job')),
@@ -85,18 +92,29 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
                   maxLines: 3,
                   validator: (value) => (value == null || value.isEmpty) ? 'Description is required' : null,
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedCategory,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: jobCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (value) => setState(() => _selectedCategory = value),
-                  validator: (value) => value == null ? 'Category is required' : null,
+                const SizedBox(height: 14),
+                categoriesAsync.when(
+                  data: (categories) => DropdownButtonFormField<String>(
+                    initialValue: _selectedCategoryId,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: [
+                      for (final category in categories)
+                        DropdownMenuItem(value: category.id, child: Text(category.name)),
+                    ],
+                    onChanged: (value) => setState(() => _selectedCategoryId = value),
+                    validator: (value) => value == null ? 'Category is required' : null,
+                  ),
+                  loading: () => const LinearProgressIndicator(),
+                  error: (error, stackTrace) => Text(
+                    'Failed to load categories: $error',
+                    style: const TextStyle(color: AppColors.error),
+                  ),
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _askingPriceController,
-                  decoration: const InputDecoration(labelText: 'Asking price'),
+                const SizedBox(height: 14),
+                SahayogTextField(
+                  labelText: 'Offered amount',
+                  controller: _offeredAmountController,
+                  icon: Icons.payments_outlined,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
                     final parsed = value == null ? null : double.tryParse(value);

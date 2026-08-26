@@ -15,8 +15,8 @@ const _job = Job(
   id: '1',
   title: 'Fix leaking sink',
   description: 'Kitchen tap',
-  category: 'PLUMBING',
-  askingPrice: '150.00',
+  categoryId: '1',
+  offeredAmount: '100.00',
   status: 'PUBLISHED',
 );
 

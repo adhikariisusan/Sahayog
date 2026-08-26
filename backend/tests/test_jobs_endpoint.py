@@ -45,6 +45,8 @@ def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None
             asking_price=decimal.Decimal("100.00"),
             status=JobStatus.PUBLISHED,
             client_id=owner.id,
+            category_id=1,
+            offered_amount=decimal.Decimal("1000.00"),
         )
     )
     db_session.commit()

@@ -47,10 +47,36 @@ class BidRemoteDataSource {
     return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
   }
 
+  /// A provider agreeing to the job's `offered_amount` directly, without
+  /// submitting a counter-offer first.
+  Future<BidModel> acceptOffer(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/bids/accept-offer'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 201) {
+      throw Exception(extractErrorDetail(response));
+    }
+    return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
   Future<BidModel> acceptBid({required String jobId, required String bidId}) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(
       Uri.parse('$_baseUrl/jobs/$jobId/bids/$bidId/accept'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception(extractErrorDetail(response));
+    }
+    return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Future<BidModel> rejectBid({required String jobId, required String bidId}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/bids/$bidId/reject'),
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {

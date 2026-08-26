@@ -16,6 +16,8 @@ class Bid {
   /// money value — mirrors the backend's own `Numeric(10, 2)` handling.
   final String amount;
 
-  /// PENDING, ACCEPTED, or REJECTED — raw String, mirrors Job.status.
+  /// Raw backend value ("PENDING", "ACCEPTED", "REJECTED", "WITHDRAWN") —
+  /// kept as a String rather than a Dart enum, mirroring how [Job.status]
+  /// is already handled in this codebase.
   final String status;
 }

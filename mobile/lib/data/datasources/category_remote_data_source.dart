@@ -1,0 +1,45 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:sahayog_mobile/core/app_config.dart';
+import 'package:sahayog_mobile/data/datasources/api_error.dart';
+import 'package:sahayog_mobile/data/datasources/token_storage.dart';
+import 'package:sahayog_mobile/data/models/category_model.dart';
+
+/// Talks to the backend `/categories` API. All network calls live here per
+/// the Clean Architecture rule that API access is confined to the data
+/// layer.
+class CategoryRemoteDataSource {
+  CategoryRemoteDataSource({http.Client? client, String? baseUrl, required this._tokenStorage})
+    : _client = client ?? http.Client(),
+      _baseUrl = baseUrl ?? AppConfig.apiBaseUrl;
+
+  final http.Client _client;
+  final String _baseUrl;
+  final TokenStorage _tokenStorage;
+
+  Future<List<CategoryModel>> fetchCategories() async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/categories'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load categories (${response.statusCode})');
+    }
+    final body = jsonDecode(response.body) as List<dynamic>;
+    return body.map((json) => CategoryModel.fromJson(json as Map<String, dynamic>)).toList();
+  }
+
+  Future<CategoryModel> fetchCategory(String categoryId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/categories/$categoryId'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception(extractErrorDetail(response));
+    }
+    return CategoryModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+}

@@ -5,5 +5,11 @@ abstract class BidRepository {
 
   Future<List<Bid>> getBids({required String jobId});
 
+  /// A provider agreeing to the job's offered amount directly, without
+  /// submitting a counter-offer first.
+  Future<Bid> acceptOffer(String jobId);
+
   Future<Bid> acceptBid({required String jobId, required String bidId});
+
+  Future<Bid> rejectBid({required String jobId, required String bidId});
 }
