@@ -6,12 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sahayog_mobile/data/datasources/auth_remote_data_source.dart';
-import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
+import 'package:sahayog_mobile/presentation/client/client_home_screen.dart';
 import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
-import 'package:sahayog_mobile/presentation/home/job_providers.dart';
-import 'package:sahayog_mobile/presentation/mode/mode_providers.dart';
 
 import 'fakes.dart';
 
@@ -21,14 +21,9 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
     ProviderScope(
       overrides: [
         tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
-        modeStorageProvider.overrideWithValue(InMemoryModeStorage()),
         authRemoteDataSourceProvider.overrideWithValue(AuthRemoteDataSource(client: authClient)),
-        jobRemoteDataSourceProvider.overrideWithValue(
-          JobRemoteDataSource(
-            client: MockClient((request) async => http.Response('[]', 200)),
-            tokenStorage: InMemoryTokenStorage(),
-          ),
-        ),
+        userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeClientUser)),
+        categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
       ],
       child: const SahayogApp(),
     ),
@@ -44,7 +39,7 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
 }
 
 void main() {
-  testWidgets('logs in successfully and shows the mode picker', (WidgetTester tester) async {
+  testWidgets('logs in successfully and lands on the Client Home screen', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       expect(request.url.path, '/login');
       return http.Response(jsonEncode({'access_token': 'fake-token'}), 200);
@@ -58,7 +53,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 
-    expect(find.text('What do you want to do?'), findsOneWidget);
+    expect(find.byType(ClientHomeScreen), findsOneWidget);
   });
 
   testWidgets('shows an error message when login fails', (WidgetTester tester) async {
@@ -89,7 +84,7 @@ void main() {
     expect(find.text('Provider'), findsNothing);
   });
 
-  testWidgets('registers successfully and shows the mode picker', (WidgetTester tester) async {
+  testWidgets('registers successfully and lands on the Client Home screen', (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       expect(request.url.path, '/register');
       return http.Response(jsonEncode({'access_token': 'fake-token'}), 201);
@@ -107,7 +102,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('What do you want to do?'), findsOneWidget);
+    expect(find.byType(ClientHomeScreen), findsOneWidget);
   });
 
   testWidgets('short password fails validation without calling the API', (WidgetTester tester) async {

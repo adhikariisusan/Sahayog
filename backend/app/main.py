@@ -19,6 +19,7 @@ from app.schemas import (
     ProviderCategoriesUpdate,
     RegisterRequest,
     TokenResponse,
+    UserRead,
 )
 from app.security import create_access_token, get_current_user, hash_password, verify_password
 from app.services.bid_service import InvalidBidTransitionError, JobAlreadyDecidedError, accept_bid, accept_client_offer, reject_bid
@@ -92,6 +93,11 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
 
     return TokenResponse(access_token=create_access_token(user.email, user.role))
+
+
+@app.get("/users/me", response_model=UserRead)
+def get_me(current_user: User = Depends(get_current_user)) -> User:
+    return current_user
 
 
 @app.get("/categories", response_model=list[CategoryRead])
@@ -255,6 +261,17 @@ def list_my_jobs(
     current_user: User = Depends(get_current_user),
 ) -> list[Job]:
     return list(db.scalars(select(Job).where(Job.client_id == current_user.id)))
+
+
+@app.get("/users/me/bids", response_model=list[BidRead])
+def list_my_bids(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Bid]:
+    """Every bid the current user has submitted as a provider — the basis
+    for the Pending/Accepted/Completed provider tabs, which group by this
+    bid's status/job status rather than a dedicated backend concept."""
+    return list(db.scalars(select(Bid).where(Bid.provider_id == current_user.id)))
 
 
 @app.post("/jobs", response_model=JobRead, status_code=status.HTTP_201_CREATED)
