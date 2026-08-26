@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sahayog_mobile/data/datasources/bid_remote_data_source.dart';
 import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';

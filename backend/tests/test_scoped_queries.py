@@ -12,8 +12,8 @@ def test_created_job_includes_accepted_bid_id_defaulting_to_null(client, registe
     job = _create_job(client, headers).json()
 
     assert job["accepted_bid_id"] is None
-    assert job["category"] == "PLUMBING"
-    assert job["asking_price"] == "100.00"
+    assert job["category_id"] == 1
+    assert job["offered_amount"] == "1000.00"
 
 
 class TestListJobBids:

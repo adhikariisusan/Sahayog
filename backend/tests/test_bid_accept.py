@@ -3,16 +3,16 @@ def _create_job(
     headers,
     title="Fix leaking sink",
     description="Kitchen tap",
-    category="PLUMBING",
-    asking_price="100.00",
+    category_id=1,
+    offered_amount="100.00",
 ):
     return client.post(
         "/jobs",
         json={
             "title": title,
             "description": description,
-            "category": category,
-            "asking_price": asking_price,
+            "category_id": category_id,
+            "offered_amount": offered_amount,
         },
         headers=headers,
     )
@@ -43,7 +43,9 @@ class TestAcceptBid:
         assert job["status"] == "ACCEPTED"
         assert job["accepted_bid_id"] == bid_id
 
-    def test_accepting_one_bid_rejects_all_other_pending_bids_on_the_job(self, client, register) -> None:
+    def test_accepting_one_bid_leaves_other_pending_bids_unaffected_but_unacceptable(
+        self, client, register
+    ) -> None:
         client_headers = register("client@example.com", role="CLIENT")
         provider_headers = register("provider@example.com", role="PROVIDER")
         job_id = _create_job(client, client_headers).json()["id"]
@@ -52,15 +54,17 @@ class TestAcceptBid:
         bid_b = _bid(client, provider_headers, job_id, "95.00").json()["id"]
 
         client.post(f"/jobs/{job_id}/bids/{bid_a}/accept", headers=client_headers)
+        second_accept = client.post(f"/jobs/{job_id}/bids/{bid_b}/accept", headers=client_headers)
 
+        assert second_accept.status_code == 400
         bids = {b["id"]: b["status"] for b in client.get(f"/jobs/{job_id}/bids", headers=client_headers).json()}
         assert bids[bid_a] == "ACCEPTED"
-        assert bids[bid_b] == "REJECTED"
+        assert bids[bid_b] == "PENDING"
 
     def test_accept_at_asking_price_is_just_a_bid_equal_to_asking_price(self, client, register) -> None:
         client_headers = register("client@example.com", role="CLIENT")
         provider_headers = register("provider@example.com", role="PROVIDER")
-        job_id = _create_job(client, client_headers, asking_price="100.00").json()["id"]
+        job_id = _create_job(client, client_headers, offered_amount="100.00").json()["id"]
         _publish(client, client_headers, job_id)
         bid_id = _bid(client, provider_headers, job_id, "100.00").json()["id"]
 
