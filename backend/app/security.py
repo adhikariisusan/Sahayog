@@ -41,6 +41,24 @@ def create_access_token(subject: str, role: UserRole) -> str:
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
+def decode_access_token(token: str, db: Session) -> User | None:
+    """Shared by `get_current_user` (HTTP, via the Bearer header) and the
+    WebSocket chat endpoint (which has no header, only a query param) —
+    one place decides what makes a token valid. Returns None rather than
+    raising, since the two callers need different error handling (an HTTP
+    401 vs. closing a WebSocket)."""
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    except jwt.InvalidTokenError:
+        return None
+
+    email = payload.get("sub")
+    if email is None:
+        return None
+
+    return db.scalar(select(User).where(User.email == email))
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
@@ -50,18 +68,7 @@ def get_current_user(
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    try:
-        payload = jwt.decode(
-            credentials.credentials, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
-        )
-    except jwt.InvalidTokenError:
-        raise credentials_error
-
-    email = payload.get("sub")
-    if email is None:
-        raise credentials_error
-
-    user = db.scalar(select(User).where(User.email == email))
+    user = decode_access_token(credentials.credentials, db)
     if user is None:
         raise credentials_error
     return user

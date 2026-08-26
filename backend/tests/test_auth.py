@@ -6,7 +6,13 @@ from app.config import settings
 def _register(client, email="new@example.com", password="s3cret-pass", role="CLIENT"):
     return client.post(
         "/register",
-        json={"email": email, "full_name": "New User", "password": password, "role": role},
+        json={
+            "email": email,
+            "full_name": "New User",
+            "phone_number": "+9779800000000",
+            "password": password,
+            "role": role,
+        },
     )
 
 
@@ -32,7 +38,12 @@ def test_register_returns_a_usable_token(client) -> None:
 def test_register_without_a_role_defaults_to_client(client) -> None:
     response = client.post(
         "/register",
-        json={"email": "no-role@example.com", "full_name": "New User", "password": "s3cret-pass"},
+        json={
+            "email": "no-role@example.com",
+            "full_name": "New User",
+            "phone_number": "+9779800000000",
+            "password": "s3cret-pass",
+        },
     )
 
     assert response.status_code == 201

@@ -1,7 +1,9 @@
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.models import Bid, BidStatus, Job, JobStatus
+from app.models import Bid, BidStatus, Job, JobStatus, NotificationType
+from app.services.chat_service import create_conversation_for_job
+from app.services.notification_service import notify
 
 
 class InvalidBidTransitionError(Exception):
@@ -48,6 +50,19 @@ def accept_bid(db: Session, job: Job, bid: Bid) -> Bid:
         # Bid changed underneath us between the check above and this UPDATE
         # (e.g. withdrawn) — leave nothing half-applied.
         raise InvalidBidTransitionError("Bid was no longer PENDING when it was accepted")
+
+    # Chat only ever exists for a legitimate accepted-job relationship —
+    # created here, in the same transaction as the acceptance, never via a
+    # standalone "start a conversation" endpoint.
+    create_conversation_for_job(db, job, bid.provider_id)
+    notify(
+        db,
+        user_id=bid.provider_id,
+        type=NotificationType.OFFER_ACCEPTED,
+        title="Your offer was accepted",
+        body=f"Your offer of {bid.amount} on \"{job.title}\" was accepted.",
+        reference_id=job.id,
+    )
 
     db.commit()
     db.refresh(job)

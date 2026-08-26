@@ -6,6 +6,9 @@ class Job {
     required this.categoryId,
     required this.offeredAmount,
     required this.status,
+    this.latitude,
+    this.longitude,
+    this.address,
   });
 
   final String id;
@@ -18,4 +21,7 @@ class Job {
   /// money value — mirrors how [Bid.amount] is already handled.
   final String offeredAmount;
   final String status;
+  final double? latitude;
+  final double? longitude;
+  final String? address;
 }

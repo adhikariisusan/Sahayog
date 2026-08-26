@@ -4,12 +4,16 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_status_chip.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 
 class RequestDetailsScreen extends ConsumerWidget {
   const RequestDetailsScreen({super.key, required this.job});
@@ -45,6 +49,48 @@ class RequestDetailsScreen extends ConsumerWidget {
               'Rs. ${job.offeredAmount}',
               style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700, fontSize: 18),
             ),
+            if (const {
+              'ACCEPTED',
+              'IN_PROGRESS',
+              'COMPLETED',
+            }.contains(job.status)) ...[
+              const SizedBox(height: 20),
+              JobProgressIndicator(status: job.status),
+              const SizedBox(height: 8),
+              Consumer(
+                builder: (context, ref, _) {
+                  final conversationAsync = ref.watch(jobConversationProvider(job.id));
+                  return conversationAsync.maybeWhen(
+                    data: (conversation) => conversation == null
+                        ? const SizedBox.shrink()
+                        : Align(
+                            alignment: Alignment.centerRight,
+                            child: OutlinedButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      ChatScreen(conversation: conversation, jobTitle: job.title),
+                                ),
+                              ),
+                              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                              label: const Text('Chat'),
+                            ),
+                          ),
+                    orElse: () => const SizedBox.shrink(),
+                  );
+                },
+              ),
+            ],
+            if (job.latitude != null && job.longitude != null) ...[
+              const SizedBox(height: 20),
+              const Text('Location', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              SahayogMapCard(
+                latitude: job.latitude!,
+                longitude: job.longitude!,
+                caption: job.address,
+              ),
+            ],
             const SizedBox(height: 20),
             attachmentsAsync.maybeWhen(
               data: (attachments) => attachments.isEmpty

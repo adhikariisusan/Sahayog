@@ -10,6 +10,9 @@ abstract class JobRepository {
     required String description,
     required String categoryId,
     required String offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
   });
 
   /// Moves a DRAFT job to PUBLISHED, making it visible to providers.

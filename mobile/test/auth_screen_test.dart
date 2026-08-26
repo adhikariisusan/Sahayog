@@ -30,10 +30,16 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
   );
 
   // A logged-out user lands on the onboarding screen after the splash;
-  // skip past it to reach AuthScreen, same as tapping "Get Started" would.
+  // skip past it, then past role selection, to reach AuthScreen — same as
+  // tapping "Get Started" then "I Need a Service" would.
   final getStarted = find.text('Get Started');
   if (getStarted.evaluate().isNotEmpty) {
     await tester.tap(getStarted);
+    await tester.pumpAndSettle();
+  }
+  final needAService = find.text('I Need a Service');
+  if (needAService.evaluate().isNotEmpty) {
+    await tester.tap(needAService);
     await tester.pumpAndSettle();
   }
 }
@@ -76,6 +82,7 @@ void main() {
 
     await _pumpApp(tester, mockClient);
 
+    await tester.ensureVisible(find.text("Don't have an account? Register"));
     await tester.tap(find.text("Don't have an account? Register"));
     await tester.pumpAndSettle();
 
@@ -91,14 +98,18 @@ void main() {
     });
 
     await _pumpApp(tester, mockClient);
+    await tester.ensureVisible(find.text("Don't have an account? Register"));
     await tester.tap(find.text("Don't have an account? Register"));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'new@example.com');
     await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), 'Newly Registered');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number'), '+9779800000000');
     await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'password123');
     await tester.enterText(find.widgetWithText(TextFormField, 'Confirm password'), 'password123');
+    await tester.ensureVisible(find.byType(Checkbox));
     await tester.tap(find.byType(Checkbox));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Create account'));
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
 

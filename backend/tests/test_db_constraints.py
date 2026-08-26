@@ -9,7 +9,13 @@ from app.security import hash_password
 
 
 def _make_user(email: str, role: UserRole = UserRole.CLIENT) -> User:
-    return User(email=email, full_name="Test User", role=role, hashed_password=hash_password("password"))
+    return User(
+        email=email,
+        full_name="Test User",
+        phone_number="+9779800000000",
+        role=role,
+        hashed_password=hash_password("password"),
+    )
 
 
 def _seed_job(db_session) -> Job:

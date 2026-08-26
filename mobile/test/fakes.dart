@@ -1,12 +1,20 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
+import 'package:sahayog_mobile/domain/entities/app_notification.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
+import 'package:sahayog_mobile/domain/entities/coin_transaction.dart';
+import 'package:sahayog_mobile/domain/entities/coin_wallet.dart';
+import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/repositories/bid_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/category_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/job_lifecycle_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/notification_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/provider_category_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/reward_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/user_repository.dart';
 
 /// Pumps [widget] and flushes [SplashScreen]'s fixed startup delay.
@@ -88,4 +96,107 @@ class FakeBidRepository implements BidRepository {
 
   @override
   Future<Bid> rejectBid({required String jobId, required String bidId}) => throw UnimplementedError();
+}
+
+class FakeRewardRepository implements RewardRepository {
+  FakeRewardRepository({this.balance = 0, this.rewards = const []});
+
+  int balance;
+  final List<Reward> rewards;
+  final List<CoinTransaction> transactions = [];
+
+  @override
+  Future<CoinWallet> getWallet() async => CoinWallet(balance: balance);
+
+  @override
+  Future<List<CoinTransaction>> getTransactions() async => transactions;
+
+  @override
+  Future<List<Reward>> getRewards() async => rewards;
+
+  @override
+  Future<CoinTransaction> redeem(String rewardId) async {
+    final reward = rewards.firstWhere((r) => r.id == rewardId);
+    if (balance < reward.cost) {
+      throw Exception('Insufficient balance: have $balance, need ${reward.cost}');
+    }
+    balance -= reward.cost;
+    final transaction = CoinTransaction(
+      id: 'tx-${transactions.length + 1}',
+      amount: -reward.cost,
+      type: 'REWARD_REDEMPTION',
+      referenceType: 'reward',
+      referenceId: reward.id,
+      description: 'Redeemed: ${reward.name}',
+    );
+    transactions.add(transaction);
+    return transaction;
+  }
+}
+
+class FakeNotificationRepository implements NotificationRepository {
+  FakeNotificationRepository({this.notifications = const []});
+
+  List<AppNotification> notifications;
+
+  @override
+  Future<List<AppNotification>> getNotifications() async => notifications;
+
+  @override
+  Future<AppNotification> markAsRead(String notificationId) async {
+    final updated = notifications
+        .map(
+          (n) => n.id == notificationId
+              ? AppNotification(
+                  id: n.id,
+                  type: n.type,
+                  title: n.title,
+                  body: n.body,
+                  referenceId: n.referenceId,
+                  isRead: true,
+                )
+              : n,
+        )
+        .toList();
+    notifications = updated;
+    return updated.firstWhere((n) => n.id == notificationId);
+  }
+}
+
+class FakeJobLifecycleRepository implements JobLifecycleRepository {
+  FakeJobLifecycleRepository({required this.job});
+
+  Job job;
+
+  @override
+  Future<Job> startWork(String jobId) async {
+    job = Job(
+      id: job.id,
+      title: job.title,
+      description: job.description,
+      categoryId: job.categoryId,
+      offeredAmount: job.offeredAmount,
+      status: 'IN_PROGRESS',
+      latitude: job.latitude,
+      longitude: job.longitude,
+      address: job.address,
+    );
+    return job;
+  }
+
+  @override
+  Future<Job> completeWork(String jobId) async {
+    job = Job(
+      id: job.id,
+      title: job.title,
+      description: job.description,
+      categoryId: job.categoryId,
+      offeredAmount: job.offeredAmount,
+      status: 'COMPLETED',
+      latitude: job.latitude,
+      longitude: job.longitude,
+      address: job.address,
+    );
+    return job;
+  }
 }

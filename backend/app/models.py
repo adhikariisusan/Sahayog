@@ -4,7 +4,7 @@ import datetime
 import decimal
 import enum
 
-from sqlalchemy import ForeignKey, Numeric, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, Numeric, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -32,14 +32,38 @@ class BidStatus(str, enum.Enum):
     WITHDRAWN = "WITHDRAWN"
 
 
+class CoinTransactionType(str, enum.Enum):
+    JOB_COMPLETED = "JOB_COMPLETED"
+    REWARD_REDEMPTION = "REWARD_REDEMPTION"
+
+
+class NotificationType(str, enum.Enum):
+    OFFER_RECEIVED = "OFFER_RECEIVED"
+    OFFER_ACCEPTED = "OFFER_ACCEPTED"
+    JOB_STARTED = "JOB_STARTED"
+    JOB_COMPLETED = "JOB_COMPLETED"
+    COINS_EARNED = "COINS_EARNED"
+    MESSAGE_RECEIVED = "MESSAGE_RECEIVED"
+
+
 class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(unique=True, index=True)
     full_name: Mapped[str]
+    # Private by default — never returned by /users/me or any job/bid
+    # payload. Only GET /jobs/{id}/contact exposes it, and only once that
+    # job is COMPLETED (see app/services/contact_service.py).
+    phone_number: Mapped[str]
     hashed_password: Mapped[str]
     role: Mapped[UserRole]
+    # A PROVIDER's current/selected location, used to compute distance to
+    # jobs (see app/services/location_service.py). Nullable — set via
+    # PUT /users/me/location; falls back to device GPS when available, a
+    # manually chosen point otherwise (e.g. during development).
+    latitude: Mapped[float | None] = mapped_column(default=None)
+    longitude: Mapped[float | None] = mapped_column(default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     jobs: Mapped[list["Job"]] = relationship(
@@ -107,6 +131,15 @@ class Job(Base):
     # Bid.amount, which is what a provider is willing to accept — the two
     # only converge once a bid is accepted (see accepted_bid_id below).
     offered_amount: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
+    # Plain lat/lng rather than a PostGIS geography column: this dev
+    # machine's Postgres doesn't have the PostGIS extension installed (only
+    # the unused Docker image does), so distance uses the Haversine formula
+    # in app/services/location_service.py — a real calculation from real
+    # coordinates, not a fake value, just not spatially indexed. Swapping to
+    # a geography column + GiST index later is additive, not a rewrite.
+    latitude: Mapped[float | None] = mapped_column(default=None)
+    longitude: Mapped[float | None] = mapped_column(default=None)
+    address: Mapped[str | None] = mapped_column(default=None)
     status: Mapped[JobStatus] = mapped_column(default=JobStatus.DRAFT, index=True)
     client_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     # Which bid was accepted, if any — the single source of truth for both
@@ -129,6 +162,7 @@ class Job(Base):
     attachments: Mapped[list["JobAttachment"]] = relationship(
         back_populates="job", order_by="JobAttachment.sort_order"
     )
+    conversation: Mapped["Conversation | None"] = relationship(back_populates="job")
 
 
 class Bid(Base):
@@ -177,3 +211,118 @@ class JobAttachment(Base):
 
     job: Mapped["Job"] = relationship(back_populates="attachments")
     uploaded_by: Mapped["User"] = relationship()
+
+
+class Conversation(Base):
+    """A chat thread tied to exactly one job. Created automatically the
+    moment a bid is accepted (see app/services/bid_service.accept_bid) —
+    there is no way to open a conversation without a legitimate accepted
+    job relationship between the two participants."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True, index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    job: Mapped["Job"] = relationship(back_populates="conversation")
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="conversation", order_by="Message.created_at"
+    )
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), index=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
+    read_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
+
+    conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+    sender: Mapped["User"] = relationship()
+
+
+class CoinWallet(Base):
+    """One row per user. `balance` is a cached, denormalized total — the
+    real ledger is CoinTransaction; this column exists purely so reading a
+    balance doesn't require summing the whole transaction history every
+    time, and is only ever updated in the same transaction as the
+    CoinTransaction row that justifies the change (see reward_service.py)."""
+
+    __tablename__ = "coin_wallets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    balance: Mapped[int] = mapped_column(default=0)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped["User"] = relationship()
+
+
+class CoinTransaction(Base):
+    """The auditable coin ledger. `amount` is signed (+10 credit, -50
+    debit). A partial unique index (see migration) on
+    (reference_type='job', reference_id, type='JOB_COMPLETED') guarantees a
+    given job can only ever award coins once, even if the completion
+    endpoint is called twice concurrently."""
+
+    __tablename__ = "coin_transactions"
+    __table_args__ = (
+        # Guarantees a given job can only ever produce one JOB_COMPLETED
+        # transaction, even under concurrent completion requests. Declared
+        # here (not just in the migration's raw SQL) so `create_all` — what
+        # the test suite uses to build its schema — creates it too.
+        Index(
+            "uq_coin_transactions_job_completed",
+            "reference_id",
+            unique=True,
+            postgresql_where=text("type = 'JOB_COMPLETED' AND reference_type = 'job'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    amount: Mapped[int]
+    type: Mapped[CoinTransactionType]
+    reference_type: Mapped[str | None] = mapped_column(default=None)
+    reference_id: Mapped[int | None] = mapped_column(default=None)
+    description: Mapped[str]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
+
+    user: Mapped["User"] = relationship()
+
+
+class Reward(Base):
+    """The redeemable reward catalog — configurable data, not hardcoded
+    economics. Seeded via migration, editable without a deploy."""
+
+    __tablename__ = "rewards"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    description: Mapped[str | None] = mapped_column(default=None)
+    cost: Mapped[int]
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    type: Mapped[NotificationType]
+    title: Mapped[str]
+    body: Mapped[str]
+    reference_id: Mapped[int | None] = mapped_column(default=None)
+    is_read: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
+
+    user: Mapped["User"] = relationship()

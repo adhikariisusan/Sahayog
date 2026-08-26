@@ -23,10 +23,16 @@ class JobRepositoryImpl implements JobRepository {
     required String description,
     required String categoryId,
     required String offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
   }) => _remoteDataSource.createJob(
     title: title,
     description: description,
     categoryId: categoryId,
     offeredAmount: offeredAmount,
+    latitude: latitude,
+    longitude: longitude,
+    address: address,
   );
 }

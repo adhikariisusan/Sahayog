@@ -6,15 +6,23 @@ import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_job_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_search_bar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/contact_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notifications_screen.dart';
+import 'package:sahayog_mobile/presentation/provider/provider_job_detail_screen.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
+import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 import 'package:sahayog_mobile/presentation/provider/widgets/suggest_price_dialog.dart';
+import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
+import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
 
 enum _ProviderTab { jobs, pending, accepted, completed }
 
@@ -59,6 +67,7 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
                           orElse: () => const Text('Good day', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                         ),
                       ),
+                      const _CoinBadge(),
                       IconButton(
                         onPressed: () => Navigator.of(
                           context,
@@ -132,6 +141,26 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
   }
 }
 
+class _CoinBadge extends ConsumerWidget {
+  const _CoinBadge();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final walletAsync = ref.watch(coinWalletProvider);
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletScreen())),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: walletAsync.maybeWhen(
+          data: (wallet) => Text('🪙 ${wallet.balance}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          orElse: () => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
 class _TabBody extends ConsumerWidget {
   const _TabBody({required this.tab, required this.categoryIds, required this.query});
 
@@ -147,9 +176,19 @@ class _TabBody extends ConsumerWidget {
       case _ProviderTab.pending:
         return _MyBidsList(query: query, statuses: const {'PENDING'}, jobStatuses: null);
       case _ProviderTab.accepted:
-        return _MyBidsList(query: query, statuses: const {'ACCEPTED'}, jobStatuses: const {'ACCEPTED', 'IN_PROGRESS'});
+        return _MyBidsList(
+          query: query,
+          statuses: const {'ACCEPTED'},
+          jobStatuses: const {'ACCEPTED', 'IN_PROGRESS'},
+          showWorkActions: true,
+        );
       case _ProviderTab.completed:
-        return _MyBidsList(query: query, statuses: const {'ACCEPTED'}, jobStatuses: const {'COMPLETED'});
+        return _MyBidsList(
+          query: query,
+          statuses: const {'ACCEPTED'},
+          jobStatuses: const {'COMPLETED'},
+          showWorkActions: true,
+        );
     }
   }
 }
@@ -277,6 +316,9 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
   Widget build(BuildContext context) {
     return SahayogJobCard(
       job: widget.job,
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => ProviderJobDetailScreen(job: widget.job))),
       trailingActions: Row(
         children: [
           Expanded(
@@ -296,11 +338,17 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
 }
 
 class _MyBidsList extends ConsumerWidget {
-  const _MyBidsList({required this.query, required this.statuses, required this.jobStatuses});
+  const _MyBidsList({
+    required this.query,
+    required this.statuses,
+    required this.jobStatuses,
+    this.showWorkActions = false,
+  });
 
   final String query;
   final Set<String> statuses;
   final Set<String>? jobStatuses;
+  final bool showWorkActions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -335,18 +383,16 @@ class _MyBidsList extends ConsumerWidget {
             separatorBuilder: (context, index) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
               final (bid, job) = pairs[index];
-              return SahayogJobCard(
-                job: job,
-                trailingActions: bid.status == 'PENDING'
-                    ? Text(
-                        'You suggested Rs. ${bid.amount} — waiting for client',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-                      )
-                    : Text(
-                        'Agreed price: Rs. ${bid.amount}',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-                      ),
-              );
+              if (!showWorkActions) {
+                return SahayogJobCard(
+                  job: job,
+                  trailingActions: Text(
+                    'You suggested Rs. ${bid.amount} — waiting for client',
+                    style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                  ),
+                );
+              }
+              return _AcceptedJobCard(job: job, agreedAmount: bid.amount);
             },
           );
         },
@@ -357,6 +403,169 @@ class _MyBidsList extends ConsumerWidget {
       error: (error, stackTrace) => SahayogErrorState(
         message: 'Unable to load your offers.',
         onRetry: () => ref.invalidate(myBidsProvider),
+      ),
+    );
+  }
+}
+
+/// A job card for the Accepted/Completed tabs: shows progress, Start/
+/// Complete Work actions, a Chat entry point, and the client's contact —
+/// locked until COMPLETED, per the backend's contact_service rules.
+class _AcceptedJobCard extends ConsumerStatefulWidget {
+  const _AcceptedJobCard({required this.job, required this.agreedAmount});
+
+  final Job job;
+  final String agreedAmount;
+
+  @override
+  ConsumerState<_AcceptedJobCard> createState() => _AcceptedJobCardState();
+}
+
+class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
+  bool _isSubmitting = false;
+
+  Future<void> _startWork() async {
+    setState(() => _isSubmitting = true);
+    try {
+      await ref.read(jobLifecycleActionsProvider).startWork(widget.job.id);
+      ref.invalidate(myBidsProvider);
+      ref.invalidate(jobsProvider);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Unable to start work. Please try again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _completeWork() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mark work complete?'),
+        content: const Text('This confirms the job is finished and cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          SahayogPrimaryButton(label: 'Complete', onPressed: () => Navigator.of(context).pop(true)),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      await ref.read(jobLifecycleActionsProvider).completeWork(widget.job.id);
+      ref.invalidate(myBidsProvider);
+      ref.invalidate(jobsProvider);
+      ref.invalidate(coinWalletProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Job completed — coins on their way!')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Unable to complete this job. Please try again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _openChat() async {
+    try {
+      final conversation = await ref.read(chatRepositoryProvider).getConversationForJob(widget.job.id);
+      if (conversation == null) return;
+      if (mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ChatScreen(conversation: conversation, jobTitle: widget.job.title),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Unable to open chat right now.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final job = widget.job;
+    final contactAsync = job.status == 'COMPLETED' ? ref.watch(jobContactProvider(job.id)) : null;
+
+    return SahayogJobCard(
+      job: job,
+      trailingActions: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Agreed price: Rs. ${widget.agreedAmount}',
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+          ),
+          const SizedBox(height: 10),
+          JobProgressIndicator(status: job.status),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (job.status == 'ACCEPTED')
+                Expanded(
+                  child: SahayogPrimaryButton(
+                    label: 'Start Work',
+                    isLoading: _isSubmitting,
+                    onPressed: _startWork,
+                  ),
+                )
+              else if (job.status == 'IN_PROGRESS')
+                Expanded(
+                  child: SahayogPrimaryButton(
+                    label: 'Mark Work Complete',
+                    isLoading: _isSubmitting,
+                    onPressed: _completeWork,
+                  ),
+                ),
+              if (job.status != 'COMPLETED') const SizedBox(width: 10),
+              if (job.status != 'COMPLETED')
+                OutlinedButton(onPressed: _openChat, child: const Text('Chat')),
+            ],
+          ),
+          if (job.status == 'COMPLETED') ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _openChat,
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: const Text('Chat'),
+            ),
+          ],
+          const SizedBox(height: 12),
+          const Text('Client Contact', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const SizedBox(height: 4),
+          if (job.status != 'COMPLETED')
+            const Text(
+              '🔒 Available after job completion',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+            )
+          else
+            contactAsync!.when(
+              data: (phone) => Text(
+                '📞 $phone',
+                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.accentBlue),
+              ),
+              loading: () => const Text('Loading...', style: TextStyle(color: AppColors.textMuted, fontSize: 12.5)),
+              error: (error, stackTrace) => const Text(
+                'Unable to load contact.',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+              ),
+            ),
+        ],
       ),
     );
   }

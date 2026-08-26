@@ -18,10 +18,13 @@ class AuthGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isLoggedInAsync = ref.watch(isLoggedInProvider);
 
+    // Falls back to CLIENT wording if we land here without having gone
+    // through RoleSelectionScreen (e.g. a session expiring mid-use) —
+    // harmless, since login itself doesn't use the role at all.
     return isLoggedInAsync.when(
-      data: (isLoggedIn) => isLoggedIn ? const _RoleGate() : const AuthScreen(),
+      data: (isLoggedIn) => isLoggedIn ? const _RoleGate() : const AuthScreen(role: 'CLIENT'),
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (error, stackTrace) => const AuthScreen(),
+      error: (error, stackTrace) => const AuthScreen(role: 'CLIENT'),
     );
   }
 }
@@ -36,7 +39,7 @@ class _RoleGate extends ConsumerWidget {
     return userAsync.when(
       data: (user) => user.isProvider ? const ProviderShell() : const ClientShell(),
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (error, stackTrace) => const AuthScreen(),
+      error: (error, stackTrace) => const AuthScreen(role: 'CLIENT'),
     );
   }
 }

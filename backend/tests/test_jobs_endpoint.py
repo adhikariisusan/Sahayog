@@ -13,6 +13,7 @@ def auth_headers(client):
         json={
             "email": "caller@example.com",
             "full_name": "Cal Caller",
+            "phone_number": "+9779800000000",
             "password": "s3cret-pass",
             "role": "CLIENT",
         },
@@ -32,6 +33,7 @@ def test_list_jobs_returns_seeded_jobs(client, db_session, auth_headers) -> None
     owner = User(
         email="owner@example.com",
         full_name="Ana Owner",
+        phone_number="+9779800000000",
         role="CLIENT",
         hashed_password=hash_password("owner-pass"),
     )

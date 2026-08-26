@@ -78,6 +78,22 @@ def _seed_default_category(_clean_tables, pg_engine):
         )
 
 
+@pytest.fixture(autouse=True)
+def _seed_default_rewards(_clean_tables, pg_engine):
+    """Mirrors the real seed migration's reward catalog — tests build their
+    schema via `Base.metadata.create_all`, which doesn't run migrations, so
+    nothing else populates `rewards`."""
+    with pg_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO rewards (name, description, cost, is_active) VALUES "
+                "('Priority Job Alerts', 'Get notified about new matching jobs first.', 50, true), "
+                "('Profile Boost', 'Your profile appears higher in job matching for 7 days.', 100, true), "
+                "('Sahayog Service Benefit', 'A small thank-you benefit from the Sahayog team.', 200, true)"
+            )
+        )
+
+
 @pytest.fixture
 def db_session(pg_engine):
     session_factory = sessionmaker(bind=pg_engine)
@@ -115,10 +131,17 @@ def register(client):
         role: str = "CLIENT",
         password: str = "s3cret-pass",
         full_name: str = "Test User",
+        phone_number: str = "+9779800000000",
     ) -> dict[str, str]:
         response = client.post(
             "/register",
-            json={"email": email, "full_name": full_name, "password": password, "role": role},
+            json={
+                "email": email,
+                "full_name": full_name,
+                "phone_number": phone_number,
+                "password": password,
+                "role": role,
+            },
         )
         assert response.status_code == 201, response.text
         token = response.json()["access_token"]
