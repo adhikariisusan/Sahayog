@@ -115,7 +115,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       // needs an explicit hand-off to AuthGate rather than relying on an
       // ancestor rebuilding in place.
       if (mounted) {
-        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const AuthGate()));
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => const AuthGate(),
+            settings: const RouteSettings(name: AuthGate.routeName),
+          ),
+        );
       }
     } catch (error) {
       setState(() => _errorMessage = error.toString());

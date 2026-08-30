@@ -37,7 +37,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => isLoggedIn ? const AuthGate() : const OnboardingScreen()),
+      isLoggedIn
+          ? MaterialPageRoute(
+              builder: (_) => const AuthGate(),
+              settings: const RouteSettings(name: AuthGate.routeName),
+            )
+          : MaterialPageRoute(builder: (_) => const OnboardingScreen()),
     );
   }
 

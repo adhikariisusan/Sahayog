@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
+import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
@@ -62,7 +63,14 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
       ref.invalidate(myJobsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request posted!')));
-        Navigator.of(context).popUntil((route) => route.isFirst);
+        // NOT `route.isFirst` — this app has no named routes elsewhere, so
+        // "first route in the whole Navigator history" is always the
+        // pre-login OnboardingScreen (pushed by SplashScreen before login
+        // ever happens), not the authenticated home. That popped straight
+        // through AuthGate/ClientShell back to the marketing screen, which
+        // looked exactly like being logged out even though the token was
+        // still valid. Pop back to the named AuthGate route instead.
+        Navigator.of(context).popUntil(ModalRoute.withName(AuthGate.routeName));
       }
     } catch (error) {
       setState(() => _errorMessage = 'Unable to post your request. Please try again.');
