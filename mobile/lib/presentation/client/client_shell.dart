@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/presentation/categories/categories_screen.dart';
 import 'package:sahayog_mobile/presentation/client/client_home_screen.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_bottom_nav.dart';
 import 'package:sahayog_mobile/presentation/messages/messages_screen.dart';
 import 'package:sahayog_mobile/presentation/profile/profile_screen.dart';
 import 'package:sahayog_mobile/presentation/requests/my_requests_screen.dart';
@@ -30,36 +31,25 @@ class _ClientShellState extends State<ClientShell> {
     ProfileScreen(),
   ];
 
+  static const _items = [
+    SahayogNavItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
+    SahayogNavItem(icon: Icons.grid_view_outlined, activeIcon: Icons.grid_view_rounded, label: 'Categories'),
+    SahayogNavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded, label: 'Requests'),
+    SahayogNavItem(icon: Icons.chat_bubble_outline_rounded, activeIcon: Icons.chat_bubble_rounded, label: 'Messages'),
+    SahayogNavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // The nav bar floats above the content, so screens pad their scrollables
+      // by AppSpacing.navBarClearance rather than being inset by the Scaffold.
+      extendBody: true,
       body: _screens[_index],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
+      bottomNavigationBar: SahayogBottomNavigation(
+        items: _items,
+        currentIndex: _index,
         onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view),
-            label: 'Categories',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Requests',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: 'Messages',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
       ),
     );
   }

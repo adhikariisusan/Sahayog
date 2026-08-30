@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
+import 'package:sahayog_mobile/presentation/common/category_icons.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_detail_section.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_status_chip.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
@@ -14,6 +17,8 @@ import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
 import 'package:sahayog_mobile/presentation/provider/widgets/suggest_price_dialog.dart';
 
+/// The Provider's view of one job: what the work is, what it pays, where it
+/// is, and the two decisions available — Accept, or Suggest Price.
 class ProviderJobDetailScreen extends ConsumerStatefulWidget {
   const ProviderJobDetailScreen({super.key, required this.job});
 
@@ -51,9 +56,8 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -74,9 +78,8 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to send your offer. Please try again.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to send your offer. Please try again.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -86,95 +89,140 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
   @override
   Widget build(BuildContext context) {
     final job = widget.job;
-    final categoriesAsync = ref.watch(categoriesProvider);
+    final theme = Theme.of(context);
     final attachmentsAsync = ref.watch(jobAttachmentsProvider(job.id));
     final routeAsync = ref.watch(jobRouteProvider(job.id));
+    final isOpen = job.status == 'PUBLISHED' || job.status == 'BIDS_RECEIVED';
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: Text(job.title)),
+    Category? category;
+    for (final c in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
+      if (c.id == job.categoryId) category = c;
+    }
+
+    return SahayogScaffold(
+      gradient: true,
+      gradientColors: AppColors.workGradient,
       body: SafeArea(
-        child: ListView(
-          padding: AppTheme.screenPadding.copyWith(top: 16, bottom: 24),
+        bottom: false,
+        child: Column(
           children: [
-            categoriesAsync.maybeWhen(
-              data: (categories) {
-                Category? match;
-                for (final c in categories) {
-                  if (c.id == job.categoryId) match = c;
-                }
-                return match == null
-                    ? const SizedBox.shrink()
-                    : Text(
-                        match.name,
-                        style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700),
-                      );
-              },
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: Text(job.title, style: Theme.of(context).textTheme.titleLarge)),
-                SahayogStatusChip(status: job.status),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(job.description, style: const TextStyle(color: AppColors.textMuted)),
-            const SizedBox(height: 16),
-            const Text('Client offered', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(
-              'Rs. ${job.offeredAmount}',
-              style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700, fontSize: 20),
-            ),
-            const SizedBox(height: 20),
-            if (job.latitude != null && job.longitude != null) ...[
-              SahayogMapCard(
-                latitude: job.latitude!,
-                longitude: job.longitude!,
-                caption: routeAsync.when(
-                  data: (route) => '${route.distanceKm} km away · Approx. ${route.estimatedTravelTimeMinutes} min',
-                  loading: () => 'Calculating distance...',
-                  error: (error, stackTrace) => job.address ?? 'Set your location to see distance',
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
-            attachmentsAsync.maybeWhen(
-              data: (attachments) => attachments.isEmpty
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.photo_camera_outlined, size: 18, color: AppColors.textMuted),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
-                            style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
-                          ),
-                        ],
+            const SahayogAppBar(title: 'Job details'),
+            Expanded(
+              child: ListView(
+                padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
+                        child: Icon(
+                          iconForCategorySlug(category?.slug ?? ''),
+                          color: AppColors.accentBlue,
+                          size: 23,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (category != null)
+                              Text(
+                                category.name,
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                              ),
+                            Text(job.title, style: theme.textTheme.headlineSmall),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      SahayogStatusChip(status: job.status),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  SahayogPriceBlock(label: 'Client offered', amount: job.offeredAmount),
+                  if (job.description.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    SahayogDetailSection(
+                      label: 'What needs doing',
+                      child: Text(job.description, style: theme.textTheme.bodyLarge),
+                    ),
+                  ],
+                  if (job.latitude != null && job.longitude != null) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    SahayogDetailSection(
+                      label: 'Location',
+                      child: SahayogMapCard(
+                        latitude: job.latitude!,
+                        longitude: job.longitude!,
+                        caption: routeAsync.when(
+                          data: (route) =>
+                              '${route.distanceKm.toStringAsFixed(1)} km away · Approx. ${route.estimatedTravelTimeMinutes} min',
+                          loading: () => 'Calculating distance...',
+                          error: (error, stackTrace) =>
+                              job.address ?? 'Set your location in Profile to see distance',
+                        ),
                       ),
                     ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            if (job.status == 'PUBLISHED' || job.status == 'BIDS_RECEIVED') ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: SahayogPrimaryButton(label: 'Accept Job', isLoading: _isSubmitting, onPressed: _accept),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _isSubmitting ? null : _suggestPrice,
-                      child: const Text('Suggest Price'),
-                    ),
+                  ],
+                  attachmentsAsync.maybeWhen(
+                    data: (attachments) => attachments.isEmpty
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xl),
+                            child: SahayogDetailSection(
+                              label: 'Photos',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.photo_library_outlined,
+                                      size: 16, color: AppColors.textMuted),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Text(
+                                    '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                    orElse: () => const SizedBox.shrink(),
                   ),
                 ],
               ),
-            ],
+            ),
+            if (isOpen)
+              Container(
+                padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.md),
+                decoration: const BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border(top: BorderSide(color: AppColors.borderSoft)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SahayogPrimaryButton(
+                          label: 'Accept Job',
+                          isLoading: _isSubmitting,
+                          onPressed: _accept,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: SahayogSecondaryButton(
+                          label: 'Suggest Price',
+                          onPressed: _isSubmitting ? null : _suggestPrice,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),

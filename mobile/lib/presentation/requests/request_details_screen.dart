@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
+import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
+import 'package:sahayog_mobile/presentation/common/category_icons.dart';
+import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_detail_section.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_status_chip.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
-import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 
+const _liveStatuses = {'ACCEPTED', 'IN_PROGRESS', 'COMPLETED'};
+
+/// The Client's view of one of their own requests: status, what they asked
+/// for, and the offers that have come in.
 class RequestDetailsScreen extends ConsumerWidget {
   const RequestDetailsScreen({super.key, required this.job});
 
@@ -22,118 +31,183 @@ class RequestDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     final bidsAsync = ref.watch(jobBidsProvider(job.id));
     final attachmentsAsync = ref.watch(jobAttachmentsProvider(job.id));
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: Text(job.title)),
+    Category? category;
+    for (final c in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
+      if (c.id == job.categoryId) category = c;
+    }
+
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: ListView(
-          padding: AppTheme.screenPadding.copyWith(top: 16, bottom: 24),
+        bottom: false,
+        child: Column(
           children: [
-            Row(
-              children: [
-                Expanded(child: Text(job.title, style: Theme.of(context).textTheme.titleLarge)),
-                SahayogStatusChip(status: job.status),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (job.description.isNotEmpty) ...[
-              Text(job.description, style: const TextStyle(color: AppColors.textMuted)),
-              const SizedBox(height: 16),
-            ],
-            const Text('Offered price', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(
-              'Rs. ${job.offeredAmount}',
-              style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700, fontSize: 18),
-            ),
-            if (const {
-              'ACCEPTED',
-              'IN_PROGRESS',
-              'COMPLETED',
-            }.contains(job.status)) ...[
-              const SizedBox(height: 20),
-              JobProgressIndicator(status: job.status),
-              const SizedBox(height: 8),
-              Consumer(
-                builder: (context, ref, _) {
-                  final conversationAsync = ref.watch(jobConversationProvider(job.id));
-                  return conversationAsync.maybeWhen(
-                    data: (conversation) => conversation == null
-                        ? const SizedBox.shrink()
-                        : Align(
-                            alignment: Alignment.centerRight,
-                            child: OutlinedButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      ChatScreen(conversation: conversation, jobTitle: job.title),
-                                ),
+            const SahayogAppBar(title: 'Request details'),
+            Expanded(
+              child: ListView(
+                padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
+                        child: Icon(
+                          iconForCategorySlug(category?.slug ?? ''),
+                          color: AppColors.accentBlue,
+                          size: 23,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (category != null)
+                              Text(
+                                category.name,
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
                               ),
-                              icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                              label: const Text('Chat'),
+                            Text(job.title, style: theme.textTheme.headlineSmall),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      SahayogStatusChip(status: job.status),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  SahayogPriceBlock(label: 'You offered', amount: job.offeredAmount),
+                  if (_liveStatuses.contains(job.status)) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    AppSurface(
+                      child: Column(
+                        children: [
+                          JobProgressIndicator(status: job.status),
+                          _ChatRow(job: job),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (job.description.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    SahayogDetailSection(
+                      label: 'What you asked for',
+                      child: Text(job.description, style: theme.textTheme.bodyLarge),
+                    ),
+                  ],
+                  if (job.latitude != null && job.longitude != null) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    SahayogDetailSection(
+                      label: 'Location',
+                      child: SahayogMapCard(
+                        latitude: job.latitude!,
+                        longitude: job.longitude!,
+                        caption: job.address,
+                      ),
+                    ),
+                  ],
+                  attachmentsAsync.maybeWhen(
+                    data: (attachments) => attachments.isEmpty
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xl),
+                            child: SahayogDetailSection(
+                              label: 'Photos',
+                              child: Text(
+                                '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
+                                style: theme.textTheme.bodyMedium,
+                              ),
                             ),
                           ),
                     orElse: () => const SizedBox.shrink(),
-                  );
-                },
-              ),
-            ],
-            if (job.latitude != null && job.longitude != null) ...[
-              const SizedBox(height: 20),
-              const Text('Location', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              SahayogMapCard(
-                latitude: job.latitude!,
-                longitude: job.longitude!,
-                caption: job.address,
-              ),
-            ],
-            const SizedBox(height: 20),
-            attachmentsAsync.maybeWhen(
-              data: (attachments) => attachments.isEmpty
-                  ? const SizedBox.shrink()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Photos', style: TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
-                          style: const TextStyle(color: AppColors.textMuted),
-                        ),
-                        const SizedBox(height: 20),
-                      ],
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  bidsAsync.when(
+                    data: (bids) => SahayogDetailSection(
+                      label: bids.isEmpty ? 'Offers' : 'Offers (${bids.length})',
+                      child: bids.isEmpty
+                          ? Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(AppSpacing.xl),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceTint,
+                                borderRadius: AppRadius.lgAll,
+                              ),
+                              child: Column(
+                                children: [
+                                  const Icon(Icons.hourglass_empty_rounded,
+                                      color: AppColors.textMuted, size: 24),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Text('Waiting for offers', style: theme.textTheme.titleSmall),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Providers nearby will respond soon.',
+                                    style: theme.textTheme.bodySmall,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                for (final bid in bids) ...[
+                                  _OfferTile(job: job, bid: bid),
+                                  const SizedBox(height: AppSpacing.md),
+                                ],
+                              ],
+                            ),
                     ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const Text('Offers', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            const SizedBox(height: 10),
-            bidsAsync.when(
-              data: (bids) => bids.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text('No offers yet.', style: TextStyle(color: AppColors.textMuted)),
-                    )
-                  : Column(
-                      children: [
-                        for (final bid in bids) ...[
-                          _OfferTile(job: job, bid: bid),
-                          const SizedBox(height: 10),
-                        ],
-                      ],
+                    loading: () => const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                      child: SahayogLoadingState(),
                     ),
-              loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: SahayogLoadingState()),
-              error: (error, stackTrace) => const Text(
-                'Unable to load offers.',
-                style: TextStyle(color: AppColors.textMuted),
+                    error: (error, stackTrace) => Text(
+                      'Unable to load offers.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ChatRow extends ConsumerWidget {
+  const _ChatRow({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(jobConversationProvider(job.id)).maybeWhen(
+      data: (conversation) => conversation == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.lg),
+              child: SahayogSecondaryButton(
+                label: 'Message provider',
+                icon: Icons.chat_bubble_outline_rounded,
+                compact: true,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title),
+                  ),
+                ),
+              ),
+            ),
+      orElse: () => const SizedBox.shrink(),
     );
   }
 }
@@ -159,9 +233,8 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
       ref.invalidate(myJobsProvider);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to update this offer. Please try again.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to update this offer. Please try again.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -173,52 +246,65 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
     final bid = widget.bid;
     final canRespond = bid.status == 'PENDING';
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Rs. ${bid.amount}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.accentBlue),
+    return AppSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const CircleAvatar(
+                radius: 18,
+                backgroundColor: AppColors.surfaceTint,
+                child: Icon(Icons.person_outline_rounded, color: AppColors.accentBlue, size: 19),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Offer received', style: Theme.of(context).textTheme.bodySmall),
+                    Text(
+                      'Rs. ${bid.amount}',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.primaryBlue),
+                    ),
+                  ],
                 ),
-                SahayogStatusChip(status: bid.status),
+              ),
+              SahayogStatusChip(status: bid.status),
+            ],
+          ),
+          if (canRespond) ...[
+            const SizedBox(height: AppSpacing.md),
+            const Divider(height: 1, color: AppColors.borderSoft),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: SahayogPrimaryButton(
+                    label: 'Accept',
+                    compact: true,
+                    isLoading: _isSubmitting,
+                    onPressed: () => _respond(
+                      () => ref.read(bidRepositoryProvider).acceptBid(jobId: widget.job.id, bidId: bid.id),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: SahayogSecondaryButton(
+                    label: 'Reject',
+                    compact: true,
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _respond(
+                            () => ref.read(bidRepositoryProvider).rejectBid(jobId: widget.job.id, bidId: bid.id),
+                          ),
+                  ),
+                ),
               ],
             ),
-            if (canRespond) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: SahayogPrimaryButton(
-                      label: 'Accept',
-                      isLoading: _isSubmitting,
-                      onPressed: () => _respond(
-                        () => ref.read(bidRepositoryProvider).acceptBid(jobId: widget.job.id, bidId: bid.id),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _isSubmitting
-                          ? null
-                          : () => _respond(
-                              () => ref.read(bidRepositoryProvider).rejectBid(jobId: widget.job.id, bidId: bid.id),
-                            ),
-                      child: const Text('Reject'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

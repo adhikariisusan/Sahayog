@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_tree.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_category_card.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/requests/create_request_screen.dart';
 
@@ -21,41 +22,48 @@ class CategoryDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categoriesAsync = ref.watch(categoriesProvider);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: Text(category.name)),
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: categoriesAsync.when(
-          data: (all) {
-            final children = childCategories(all, category.id);
-            if (children.isEmpty) {
-              // No subcategories — this screen is only reached for a
-              // category with children, but guard anyway.
-              return const SahayogEmptyState(icon: Icons.category_outlined, title: 'No options available');
-            }
-            return GridView.builder(
-              padding: AppTheme.screenPadding.copyWith(top: 16, bottom: 16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.1,
+        bottom: false,
+        child: Column(
+          children: [
+            SahayogAppBar(title: category.name, subtitle: 'Choose what you need'),
+            Expanded(
+              child: categoriesAsync.when(
+                data: (all) {
+                  final children = childCategories(all, category.id);
+                  if (children.isEmpty) {
+                    // This screen is only reached for a category with
+                    // children, but guard anyway.
+                    return const SahayogEmptyState(
+                      icon: Icons.category_outlined,
+                      title: 'No options available',
+                    );
+                  }
+                  return GridView.builder(
+                    padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: AppSpacing.md,
+                      crossAxisSpacing: AppSpacing.md,
+                      childAspectRatio: 1.15,
+                    ),
+                    itemCount: children.length,
+                    itemBuilder: (context, index) => SahayogCategoryCard(
+                      category: children[index],
+                      onTap: () => _openChild(context, all, children[index]),
+                    ),
+                  );
+                },
+                loading: () => const SahayogCardGridSkeleton(),
+                error: (error, stackTrace) => SahayogErrorState(
+                  message: 'Unable to load these services.',
+                  onRetry: () => ref.invalidate(categoriesProvider),
+                ),
               ),
-              itemCount: children.length,
-              itemBuilder: (context, index) {
-                final child = children[index];
-                return SahayogCategoryCard(
-                  category: child,
-                  onTap: () => _openChild(context, all, child),
-                );
-              },
-            );
-          },
-          loading: () => const SahayogLoadingState(),
-          error: (error, stackTrace) => SahayogErrorState(
-            message: 'Unable to load categories.',
-            onRetry: () => ref.invalidate(categoriesProvider),
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -63,12 +71,12 @@ class CategoryDetailScreen extends ConsumerWidget {
 
   void _openChild(BuildContext context, List<Category> all, Category child) {
     final grandchildren = childCategories(all, child.id);
-    if (grandchildren.isNotEmpty) {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => CategoryDetailScreen(category: child)));
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => CreateRequestScreen(category: child, parentSlug: category.slug)),
-      );
-    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => grandchildren.isNotEmpty
+            ? CategoryDetailScreen(category: child)
+            : CreateRequestScreen(category: child, parentSlug: category.slug),
+      ),
+    );
   }
 }

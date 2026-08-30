@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
-/// The Login / Sign Up tab header on [AuthScreen]. Purely a styled toggle —
+/// The Login / Sign Up toggle on [AuthScreen]. Purely a styled control —
 /// [AuthScreen] still owns `_isRegistering` and drives the form itself.
+///
+/// A sliding pill rather than underlined tabs: it reads as a single
+/// two-state switch, which is what this actually is.
 class AuthTabs extends StatelessWidget {
   const AuthTabs({super.key, required this.isRegistering, required this.onChanged});
 
@@ -11,11 +15,19 @@ class AuthTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: _Tab(label: 'Login', selected: !isRegistering, onTap: () => onChanged(false))),
-        Expanded(child: _Tab(label: 'Sign Up', selected: isRegistering, onTap: () => onChanged(true))),
-      ],
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: AppColors.fieldFill,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: AppColors.borderSoft),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: _Tab(label: 'Login', selected: !isRegistering, onTap: () => onChanged(false))),
+          Expanded(child: _Tab(label: 'Sign Up', selected: isRegistering, onTap: () => onChanged(true))),
+        ],
+      ),
     );
   }
 }
@@ -29,22 +41,31 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            boxShadow: selected ? AppShadows.card : AppShadows.none,
+          ),
+          child: Text(
             label,
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
               color: selected ? AppColors.accentBlue : AppColors.textMuted,
             ),
           ),
-          const SizedBox(height: 8),
-          Container(height: 2, width: double.infinity, color: selected ? AppColors.accentBlue : AppColors.border),
-        ],
+        ),
       ),
     );
   }

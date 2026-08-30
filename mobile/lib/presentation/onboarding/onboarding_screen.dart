@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/onboarding/role_selection_screen.dart';
 
 /// The "Get Started" screen shown once per logged-out session, right after
@@ -12,54 +13,59 @@ class OnboardingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
+    final theme = Theme.of(context);
+
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
         child: Padding(
-          padding: AppTheme.screenPadding,
+          padding: AppSpacing.page,
           child: Column(
             children: [
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 16),
-                      const SahayogLogo(size: 72),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: AppSpacing.xl),
+                      const Center(child: SahayogLogo(size: 66)),
+                      const SizedBox(height: AppSpacing.xxl),
                       const _ServiceIllustration(),
-                      const SizedBox(height: 28),
-                      const _FeatureRow(
-                        number: '01',
-                        title: 'All Services,\nOne App',
-                        description: 'Book trusted professionals for your home and personal needs.',
+                      const SizedBox(height: AppSpacing.xxl),
+                      Text(
+                        'Everyday help,\nfrom people you can trust.',
+                        style: theme.textTheme.headlineMedium,
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: AppSpacing.xl),
                       const _FeatureRow(
-                        number: '02',
-                        title: 'Trusted Professionals,\nQuality Service',
-                        description: 'Verified experts, on-time service and 100% satisfaction.',
+                        icon: Icons.grid_view_rounded,
+                        title: 'All services, one app',
+                        description: 'Cleaning, cooking, repairs, moving and more.',
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: AppSpacing.lg),
                       const _FeatureRow(
-                        number: '03',
-                        title: 'Easy Booking,\nHassle Free',
-                        description: 'Book in a few taps and relax while we take care of the rest.',
+                        icon: Icons.verified_user_outlined,
+                        title: 'Agree the price first',
+                        description: 'Offer what you want to pay, or take a suggestion.',
                       ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const _FeatureRow(
+                        icon: Icons.bolt_rounded,
+                        title: 'Booked in a few taps',
+                        description: 'Describe the job and nearby providers respond.',
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: SahayogPrimaryButton(
-                  label: 'Get Started',
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pushReplacement(MaterialPageRoute(builder: (_) => const RoleSelectionScreen())),
+              SahayogPrimaryButton(
+                label: 'Get Started',
+                onPressed: () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
             ],
           ),
         ),
@@ -74,26 +80,34 @@ class _ServiceIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget bubble(IconData icon, {bool highlighted = false}) => Container(
-      width: 56,
-      height: 56,
+      width: 58,
+      height: 58,
       decoration: BoxDecoration(
-        color: highlighted ? AppColors.gold : Colors.white,
+        color: highlighted ? AppColors.gold : AppColors.surface,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.accentBlue.withValues(alpha: 0.25)),
+        boxShadow: AppShadows.card,
+        border: Border.all(color: highlighted ? AppColors.gold : AppColors.borderSoft),
       ),
-      child: Icon(icon, color: highlighted ? Colors.white : AppColors.accentBlue),
+      child: Icon(icon, color: highlighted ? Colors.white : AppColors.accentBlue, size: 25),
     );
 
     return Container(
-      height: 150,
+      height: 156,
       width: double.infinity,
-      decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: AppColors.panelGradient,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          bubble(Icons.person_outline),
+          bubble(Icons.cleaning_services_outlined),
           bubble(Icons.handyman_outlined, highlighted: true),
-          bubble(Icons.calendar_month_outlined),
+          bubble(Icons.local_shipping_outlined),
         ],
       ),
     );
@@ -101,38 +115,30 @@ class _ServiceIllustration extends StatelessWidget {
 }
 
 class _FeatureRow extends StatelessWidget {
-  const _FeatureRow({required this.number, required this.title, required this.description});
+  const _FeatureRow({required this.icon, required this.title, required this.description});
 
-  final String number;
+  final IconData icon;
   final String title;
   final String description;
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 32,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: BorderRadius.circular(10)),
-          child: Text(
-            number,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.accentBlue),
-          ),
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
+          child: Icon(icon, size: 19, color: AppColors.accentBlue),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-              ),
-              const SizedBox(height: 4),
-              Text(description, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+              Text(title, style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 1),
+              Text(description, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),

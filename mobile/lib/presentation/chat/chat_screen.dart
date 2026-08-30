@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/chat_message.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 
 /// A polished, minimal chat screen for one job's conversation. Loads
@@ -117,12 +118,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final currentUserAsync = ref.watch(currentUserProvider);
     final myId = currentUserAsync.value?.id;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: Text(widget.jobTitle)),
+    return SahayogScaffold(
+      backgroundColor: AppColors.canvas,
+      resizeToAvoidBottomInset: true,
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
+            // The backend's Conversation carries no participant name, so the
+            // job leads and the subtitle explains what this screen is —
+            // rather than inventing a person's name for the header.
+            SahayogAppBar(title: widget.jobTitle, subtitle: 'Job conversation'),
             Expanded(
               child: _isLoading
                   ? const SahayogLoadingState()
@@ -136,7 +142,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     )
                   : ListView.builder(
                       controller: _scrollController,
-                      padding: AppTheme.screenPadding.copyWith(top: 12, bottom: 12),
+                      padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.md),
                       itemCount: _messages.length,
                       itemBuilder: (context, index) {
                         final message = _messages[index];
@@ -144,27 +150,65 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       },
                     ),
             ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _messageController,
-                        decoration: const InputDecoration(hintText: 'Type a message...'),
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _send(),
+            Container(
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                border: Border(top: BorderSide(color: AppColors.borderSoft)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _messageController,
+                          minLines: 1,
+                          maxLines: 4,
+                          style: const TextStyle(fontSize: 14.5),
+                          decoration: InputDecoration(
+                            hintText: 'Type a message...',
+                            filled: true,
+                            fillColor: AppColors.fieldFill,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xl,
+                              vertical: AppSpacing.md,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              borderSide: const BorderSide(color: AppColors.accentBlue, width: 1.5),
+                            ),
+                          ),
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      onPressed: _isSending ? null : _send,
-                      icon: const Icon(Icons.send),
-                      style: IconButton.styleFrom(backgroundColor: AppColors.accentBlue),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.sm),
+                      SizedBox(
+                        width: 46,
+                        height: 46,
+                        child: Material(
+                          color: AppColors.accentBlue,
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: _isSending ? null : _send,
+                            child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -186,21 +230,27 @@ class _MessageBubble extends StatelessWidget {
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
         decoration: BoxDecoration(
-          color: isMine ? AppColors.accentBlue : AppColors.fieldFill,
+          color: isMine ? AppColors.accentBlue : AppColors.surface,
+          border: isMine ? null : Border.all(color: AppColors.borderSoft),
+          boxShadow: isMine ? null : AppShadows.card,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isMine ? 16 : 4),
-            bottomRight: Radius.circular(isMine ? 4 : 16),
+            topLeft: const Radius.circular(AppRadius.lg),
+            topRight: const Radius.circular(AppRadius.lg),
+            bottomLeft: Radius.circular(isMine ? AppRadius.lg : AppRadius.sm),
+            bottomRight: Radius.circular(isMine ? AppRadius.sm : AppRadius.lg),
           ),
         ),
         child: Text(
           message.body,
-          style: TextStyle(color: isMine ? Colors.white : AppColors.textPrimary, fontSize: 14),
+          style: TextStyle(
+            color: isMine ? Colors.white : AppColors.textPrimary,
+            fontSize: 14,
+            height: 1.4,
+          ),
         ),
       ),
     );

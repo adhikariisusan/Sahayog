@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 
@@ -18,52 +19,59 @@ class MessagesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final conversationsAsync = ref.watch(myConversationsProvider);
     final jobsAsync = ref.watch(jobsProvider);
+    final isRoot = !Navigator.of(context).canPop();
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Messages')),
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: conversationsAsync.when(
-          data: (conversations) => jobsAsync.when(
-            data: (jobs) {
-              if (conversations.isEmpty) {
-                return const SahayogEmptyState(
-                  icon: Icons.chat_bubble_outline,
-                  title: 'No conversations yet',
-                  message: 'Conversations with clients and providers will appear here.',
-                );
-              }
-              final jobsById = {for (final job in jobs) job.id: job};
-              return ListView.separated(
-                padding: AppTheme.screenPadding.copyWith(top: 12, bottom: 12),
-                itemCount: conversations.length,
-                separatorBuilder: (context, index) => const Divider(height: 1, color: AppColors.border),
-                itemBuilder: (context, index) {
-                  final conversation = conversations[index];
-                  final job = jobsById[conversation.jobId];
-                  final title = job?.title ?? 'Job #${conversation.jobId}';
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      backgroundColor: AppColors.surfaceTint,
-                      child: Icon(Icons.person_outline, color: AppColors.accentBlue),
-                    ),
-                    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Tap to view conversation', style: TextStyle(fontSize: 12.5)),
-                    trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
-                    onTap: () => _openChat(context, conversation, title),
-                  );
-                },
-              );
-            },
-            loading: () => const SahayogLoadingState(),
-            error: (error, stackTrace) => const SahayogErrorState(message: 'Unable to load conversations.'),
-          ),
-          loading: () => const SahayogLoadingState(),
-          error: (error, stackTrace) => SahayogErrorState(
-            message: 'Unable to load conversations.',
-            onRetry: () => ref.invalidate(myConversationsProvider),
-          ),
+        bottom: false,
+        child: Column(
+          children: [
+            SahayogAppBar(
+              title: 'Messages',
+              subtitle: 'Your job conversations',
+              showBack: !isRoot,
+            ),
+            Expanded(
+              child: conversationsAsync.when(
+                data: (conversations) => jobsAsync.when(
+                  data: (jobs) {
+                    if (conversations.isEmpty) {
+                      return const SahayogEmptyState(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        title: 'No conversations yet',
+                        message: 'Once a job is accepted, you can message each other here.',
+                      );
+                    }
+                    final jobsById = {for (final job in jobs) job.id: job};
+                    return ListView.separated(
+                      padding: AppSpacing.page
+                          .copyWith(top: AppSpacing.sm, bottom: AppSpacing.navBarClearance),
+                      itemCount: conversations.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
+                      itemBuilder: (context, index) {
+                        final conversation = conversations[index];
+                        final job = jobsById[conversation.jobId];
+                        final title = job?.title ?? 'Job #${conversation.jobId}';
+                        return _ConversationCard(
+                          title: title,
+                          onTap: () => _openChat(context, conversation, title),
+                        );
+                      },
+                    );
+                  },
+                  loading: () => const SahayogListSkeleton(itemCount: 3),
+                  error: (error, stackTrace) =>
+                      const SahayogErrorState(message: 'Unable to load conversations.'),
+                ),
+                loading: () => const SahayogListSkeleton(itemCount: 3),
+                error: (error, stackTrace) => SahayogErrorState(
+                  message: 'Unable to load conversations.',
+                  onRetry: () => ref.invalidate(myConversationsProvider),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -72,6 +80,48 @@ class MessagesScreen extends ConsumerWidget {
   void _openChat(BuildContext context, Conversation conversation, String title) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ChatScreen(conversation: conversation, jobTitle: title)),
+    );
+  }
+}
+
+class _ConversationCard extends StatelessWidget {
+  const _ConversationCard({required this.title, required this.onTap});
+
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSurface(
+      onTap: onTap,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
+            child: const Icon(Icons.person_outline_rounded, color: AppColors.accentBlue, size: 21),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text('Tap to view conversation', style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 20),
+        ],
+      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/onboarding/onboarding_screen.dart';
 
 /// First screen on every cold start. Shows the Sahayog mark for a couple of
@@ -48,8 +49,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: Colors.white,
+    return const SahayogScaffold(
+      gradient: true,
       body: SafeArea(
         child: Column(
           children: [

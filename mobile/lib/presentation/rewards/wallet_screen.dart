@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/coin_transaction.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/rewards_screen.dart';
@@ -18,72 +20,112 @@ class WalletScreen extends ConsumerWidget {
     final walletAsync = ref.watch(coinWalletProvider);
     final transactionsAsync = ref.watch(coinTransactionsProvider);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Sahayog Coins')),
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: ListView(
-          padding: AppTheme.screenPadding.copyWith(top: 16, bottom: 16),
+        bottom: false,
+        child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: BorderRadius.circular(20)),
-              child: Column(
+            const SahayogAppBar(title: 'Sahayog Coins'),
+            Expanded(
+              child: ListView(
+                padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
                 children: [
-                  const Text('Your Balance', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-                  const SizedBox(height: 8),
-                  walletAsync.when(
-                    data: (wallet) => Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: AppColors.brandGradient,
+                      ),
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      boxShadow: AppShadows.card,
+                    ),
+                    child: Column(
                       children: [
-                        const Text('🪙', style: TextStyle(fontSize: 26)),
-                        const SizedBox(width: 8),
                         Text(
-                          '${wallet.balance}',
-                          style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+                          'Your balance',
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        walletAsync.when(
+                          data: (wallet) => Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.monetization_on_rounded, color: AppColors.gold, size: 28),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                '${wallet.balance}',
+                                style: const TextStyle(
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                          loading: () => const SizedBox(
+                            height: 42,
+                            child: Center(
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                          error: (error, stackTrace) =>
+                              const Text('—', style: TextStyle(fontSize: 34, color: Colors.white)),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Earned by completing jobs. Not real money.',
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11.5),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SahayogSecondaryButton(
+                            label: 'View Rewards',
+                            compact: true,
+                            onPressed: () =>
+                                Navigator.of(context)
+                                    .push(MaterialPageRoute(builder: (_) => const RewardsScreen())),
+                          ),
                         ),
                       ],
                     ),
-                    loading: () => const SizedBox(height: 40, child: SahayogLoadingState()),
-                    error: (error, stackTrace) => const Text('—'),
                   ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () =>
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RewardsScreen())),
-                      child: const Text('View Rewards'),
+                  const SizedBox(height: AppSpacing.xxl),
+                  Text('History', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.md),
+                  transactionsAsync.when(
+                    data: (transactions) {
+                      if (transactions.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: SahayogEmptyState(
+                            icon: Icons.receipt_long_outlined,
+                            title: 'No activity yet',
+                            message: 'Start completing jobs to earn Sahayog Coins.',
+                          ),
+                        );
+                      }
+                      return Column(
+                        children: [
+                          for (final transaction in transactions) _TransactionTile(transaction: transaction),
+                        ],
+                      );
+                    },
+                    loading: () => const SahayogLoadingState(),
+                    error: (error, stackTrace) => SahayogErrorState(
+                      message: 'Unable to load your coin history.',
+                      onRetry: () => ref.invalidate(coinTransactionsProvider),
                     ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            const Text('History', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            const SizedBox(height: 10),
-            transactionsAsync.when(
-              data: (transactions) {
-                if (transactions.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: SahayogEmptyState(
-                      icon: Icons.receipt_long_outlined,
-                      title: 'No activity yet',
-                      message: 'Start completing jobs to earn Sahayog Coins.',
-                    ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final transaction in transactions) _TransactionTile(transaction: transaction),
-                  ],
-                );
-              },
-              loading: () => const SahayogLoadingState(),
-              error: (error, stackTrace) => SahayogErrorState(
-                message: 'Unable to load your coin history.',
-                onRetry: () => ref.invalidate(coinTransactionsProvider),
               ),
             ),
           ],
@@ -101,25 +143,33 @@ class _TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCredit = transaction.amount > 0;
+    final color = isCredit ? AppColors.success : AppColors.error;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(
-            isCredit ? Icons.add_circle_outline : Icons.remove_circle_outline,
-            color: isCredit ? const Color(0xFF2E9E5B) : AppColors.error,
-            size: 20,
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: Text(transaction.description, style: const TextStyle(fontSize: 13.5))),
-          Text(
-            '${isCredit ? '+' : ''}${transaction.amount}',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: isCredit ? const Color(0xFF2E9E5B) : AppColors.error,
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: AppSurface(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.11), borderRadius: AppRadius.smAll),
+              child: Icon(
+                isCredit ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+                color: color,
+                size: 16,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: AppSpacing.md),
+            Expanded(child: Text(transaction.description, style: Theme.of(context).textTheme.bodyLarge)),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              '${isCredit ? '+' : ''}${transaction.amount}',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: color),
+            ),
+          ],
+        ),
       ),
     );
   }
