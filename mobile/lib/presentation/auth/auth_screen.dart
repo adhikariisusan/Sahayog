@@ -4,11 +4,19 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/widgets/auth_tabs.dart';
+import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/common/social_login_buttons.dart';
+import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
+import 'package:sahayog_mobile/presentation/onboarding/role_selection_screen.dart';
+import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 
 /// [role] is "CLIENT" or "PROVIDER", established by [RoleSelectionScreen]
 /// before this screen is ever shown — there is no in-form role picker.
@@ -86,7 +94,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           password: _passwordController.text,
         );
       }
+      // These are plain (non-autoDispose) providers, so without this they
+      // would keep serving whichever account last populated them — e.g. a
+      // Provider logging in right after a Client would otherwise see the
+      // Client's cached profile/role and be routed into the Client shell.
+      // See also the matching invalidation on logout in profile_screen.dart.
       ref.invalidate(isLoggedInProvider);
+      ref.invalidate(currentUserProvider);
+      ref.invalidate(myJobsProvider);
+      ref.invalidate(providerFeedJobsProvider);
+      ref.invalidate(myBidsProvider);
+      ref.invalidate(myCategoriesProvider);
+      ref.invalidate(myConversationsProvider);
+      ref.invalidate(jobConversationProvider);
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(coinWalletProvider);
+      ref.invalidate(coinTransactionsProvider);
       // AuthScreen is pushed on top of RoleSelectionScreen — a standalone
       // route, not nested inside AuthGate's reactive tree — so success
       // needs an explicit hand-off to AuthGate rather than relying on an
@@ -98,6 +121,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       setState(() => _errorMessage = error.toString());
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  /// Sends the user back to [RoleSelectionScreen] to pick CLIENT vs
+  /// PROVIDER again. Usually just pops back to it (this screen is normally
+  /// pushed on top of it), but falls back to a fresh push when there's
+  /// nothing to pop to — e.g. reached via [AuthGate]'s own logged-out
+  /// fallback build rather than a navigation push.
+  void _changeAccountType() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+      );
     }
   }
 
@@ -124,7 +162,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _isSubmitting ? null : _changeAccountType,
+                    icon: const Icon(Icons.arrow_back, size: 18),
+                    label: const Text('Change Account Type'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textMuted,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                  ),
+                ),
                 const Center(child: SahayogLogo(size: 68)),
                 const SizedBox(height: 16),
                 Center(

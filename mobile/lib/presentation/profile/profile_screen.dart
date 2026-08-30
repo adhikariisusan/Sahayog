@@ -4,11 +4,17 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
+import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
+import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
+import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -154,7 +160,23 @@ class ProfileScreen extends ConsumerWidget {
               OutlinedButton.icon(
                 onPressed: () async {
                   await ref.read(authRepositoryProvider).logout();
+                  // Matches the invalidation list in auth_screen.dart's
+                  // login/register success path — these are plain
+                  // (non-autoDispose) providers, so without this the next
+                  // account to log in would see this account's cached
+                  // profile/jobs/bids/etc. until each one happened to be
+                  // invalidated by some unrelated action.
                   ref.invalidate(isLoggedInProvider);
+                  ref.invalidate(currentUserProvider);
+                  ref.invalidate(myJobsProvider);
+                  ref.invalidate(providerFeedJobsProvider);
+                  ref.invalidate(myBidsProvider);
+                  ref.invalidate(myCategoriesProvider);
+                  ref.invalidate(myConversationsProvider);
+                  ref.invalidate(jobConversationProvider);
+                  ref.invalidate(notificationsProvider);
+                  ref.invalidate(coinWalletProvider);
+                  ref.invalidate(coinTransactionsProvider);
                 },
                 icon: const Icon(Icons.logout),
                 label: const Text('Log out'),
