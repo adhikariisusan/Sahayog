@@ -274,7 +274,7 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
     setState(() => _isSubmitting = true);
     try {
       await ref.read(bidRepositoryProvider).acceptOffer(widget.job.id);
-      ref.invalidate(providerFeedJobsProvider(null));
+      ref.invalidate(providerFeedJobsProvider);
       ref.invalidate(myBidsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Job accepted!')));
