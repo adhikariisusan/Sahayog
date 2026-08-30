@@ -67,9 +67,9 @@ class JobRemoteDataSource {
         'description': description,
         'category_id': int.parse(categoryId),
         'offered_amount': offeredAmount,
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
-        if (address != null) 'address': address,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+        'address': ?address,
       }),
     );
     if (response.statusCode != 201) {
