@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/app_notification.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 
@@ -13,83 +14,129 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationsAsync = ref.watch(notificationsProvider);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Notifications')),
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: notificationsAsync.when(
-          data: (notifications) {
-            if (notifications.isEmpty) {
-              return const SahayogEmptyState(
-                icon: Icons.notifications_none,
-                title: 'No notifications yet',
-                message: 'Updates about your requests and offers will appear here.',
-              );
-            }
-            return ListView.separated(
-              padding: AppTheme.screenPadding.copyWith(top: 12, bottom: 12),
-              itemCount: notifications.length,
-              separatorBuilder: (context, index) => const Divider(height: 1, color: AppColors.border),
-              itemBuilder: (context, index) => _NotificationTile(notification: notifications[index]),
-            );
-          },
-          loading: () => const SahayogLoadingState(),
-          error: (error, stackTrace) => SahayogErrorState(
-            message: 'Unable to load notifications.',
-            onRetry: () => ref.invalidate(notificationsProvider),
-          ),
+        bottom: false,
+        child: Column(
+          children: [
+            const SahayogAppBar(title: 'Notifications'),
+            Expanded(
+              child: notificationsAsync.when(
+                data: (notifications) {
+                  if (notifications.isEmpty) {
+                    return const SahayogEmptyState(
+                      icon: Icons.notifications_none_rounded,
+                      title: 'No notifications yet',
+                      message: 'Updates about your requests and offers will appear here.',
+                    );
+                  }
+                  return RefreshIndicator(
+                    onRefresh: () async => ref.invalidate(notificationsProvider),
+                    child: ListView.separated(
+                      padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
+                      itemCount: notifications.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
+                      itemBuilder: (context, index) => _NotificationCard(notification: notifications[index]),
+                    ),
+                  );
+                },
+                loading: () => const SahayogListSkeleton(itemCount: 4),
+                error: (error, stackTrace) => SahayogErrorState(
+                  message: 'Unable to load notifications.',
+                  onRetry: () => ref.invalidate(notificationsProvider),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _NotificationTile extends ConsumerWidget {
-  const _NotificationTile({required this.notification});
+class _NotificationCard extends ConsumerWidget {
+  const _NotificationCard({required this.notification});
 
   final AppNotification notification;
 
-  IconData get _icon {
+  /// Maps the backend's notification type to an icon and an accent colour,
+  /// so a "coins earned" update reads differently at a glance from a
+  /// "job completed" one.
+  (IconData, Color) get _visual {
     switch (notification.type) {
       case 'OFFER_RECEIVED':
-        return Icons.local_offer_outlined;
+        return (Icons.local_offer_outlined, AppColors.accentBlue);
       case 'OFFER_ACCEPTED':
-        return Icons.handshake_outlined;
+        return (Icons.handshake_outlined, AppColors.success);
       case 'JOB_STARTED':
-        return Icons.play_circle_outline;
+        return (Icons.play_circle_outline_rounded, AppColors.accentBlue);
       case 'JOB_COMPLETED':
-        return Icons.check_circle_outline;
+        return (Icons.check_circle_outline_rounded, AppColors.success);
       case 'COINS_EARNED':
-        return Icons.monetization_on_outlined;
+        return (Icons.monetization_on_outlined, AppColors.gold);
       case 'MESSAGE_RECEIVED':
-        return Icons.chat_bubble_outline;
+        return (Icons.chat_bubble_outline_rounded, AppColors.accentBlue);
       default:
-        return Icons.notifications_none;
+        return (Icons.notifications_none_rounded, AppColors.textMuted);
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        backgroundColor: notification.isRead ? AppColors.fieldFill : AppColors.surfaceTint,
-        child: Icon(_icon, color: AppColors.accentBlue),
-      ),
-      title: Text(
-        notification.title,
-        style: TextStyle(fontWeight: notification.isRead ? FontWeight.w500 : FontWeight.w700),
-      ),
-      subtitle: Text(notification.body, style: const TextStyle(fontSize: 12.5)),
-      trailing: notification.isRead
-          ? null
-          : const Icon(Icons.circle, size: 8, color: AppColors.accentBlue),
-      onTap: notification.isRead
-          ? null
-          : () async {
+    final (icon, color) = _visual;
+    final isUnread = !notification.isRead;
+
+    return AppSurface(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      // Unread items get a faint tinted ground and a dot, so the list is
+      // scannable without shouting.
+      color: isUnread ? AppColors.surfaceTint : AppColors.surface,
+      onTap: isUnread
+          ? () async {
               await ref.read(notificationRepositoryProvider).markAsRead(notification.id);
               ref.invalidate(notificationsProvider);
-            },
+            }
+          : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Icon(icon, color: color, size: 19),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  notification.title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(notification.body, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          if (isUnread) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Container(
+              margin: const EdgeInsets.only(top: 6),
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(color: AppColors.accentBlue, shape: BoxShape.circle),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -1,25 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
+import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/categories_screen.dart';
 import 'package:sahayog_mobile/presentation/categories/category_detail_screen.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_tree.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_category_card.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_category_chip.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_search_bar.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_section_header.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notifications_screen.dart';
 import 'package:sahayog_mobile/presentation/requests/create_request_screen.dart';
 
-/// The Client's primary screen — answers "what service do you need?"
-/// immediately, rather than an empty list waiting for a floating-action
-/// button. See categories_screen.dart for the full category browser this
-/// links out to.
+/// The Client's primary screen — service discovery.
+///
+/// Answers "what do you need done?" immediately: a large request affordance
+/// first, then categories, then service rails. Deliberately airy — the
+/// headline and the ask-card carry the screen, and content sections are
+/// spaced generously rather than packed edge to edge.
 class ClientHomeScreen extends ConsumerWidget {
   const ClientHomeScreen({super.key});
 
@@ -27,66 +28,62 @@ class ClientHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categoriesAsync = ref.watch(categoriesProvider);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
-          onRefresh: () async => ref.invalidate(categoriesProvider),
+          onRefresh: () async {
+            ref.invalidate(categoriesProvider);
+            ref.invalidate(notificationsProvider);
+          },
           child: ListView(
-            padding: AppTheme.screenPadding.copyWith(top: 12, bottom: 24),
+            padding: EdgeInsets.only(
+              top: AppSpacing.sm,
+              bottom: AppSpacing.navBarClearance,
+            ),
             children: [
-              _Header(onNotificationsTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-              )),
-              const SizedBox(height: 16),
-              GestureDetector(
-                onTap: () =>
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen())),
-                child: const AbsorbPointer(child: SahayogSearchBar(hintText: 'Search for services...')),
-              ),
-              const SizedBox(height: 22),
+              const Padding(padding: AppSpacing.page, child: _HomeHeader()),
+              const SizedBox(height: AppSpacing.xl),
+              const Padding(padding: AppSpacing.page, child: _AskCard()),
+              const SizedBox(height: AppSpacing.xxl),
               categoriesAsync.when(
-                data: (all) => _CategoriesSection(categories: topLevelCategories(all), allCategories: all),
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: SahayogLoadingState(),
-                ),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load categories.',
-                  onRetry: () => ref.invalidate(categoriesProvider),
+                data: (all) => _CategoriesRail(categories: topLevelCategories(all), allCategories: all),
+                loading: () => const _RailSkeleton(height: 104),
+                error: (error, stackTrace) => Padding(
+                  padding: AppSpacing.page,
+                  child: SahayogErrorState(
+                    message: 'Unable to load services right now.',
+                    onRetry: () => ref.invalidate(categoriesProvider),
+                  ),
                 ),
               ),
-              const SizedBox(height: 24),
-              _PromoBanner(
-                onBookNow: () =>
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen())),
-              ),
-              const SizedBox(height: 28),
+              const SizedBox(height: AppSpacing.xxl),
               categoriesAsync.maybeWhen(
                 data: (all) {
                   final top = topLevelCategories(all);
                   if (top.isEmpty) return const SizedBox.shrink();
-                  final popular = top.take(6).toList();
-                  return _ServiceCardsSection(
-                    title: 'Popular Services',
-                    categories: popular,
+                  return _ServiceRail(
+                    title: 'Popular services',
+                    categories: top.take(6).toList(),
                     allCategories: all,
                   );
                 },
-                orElse: () => const SizedBox.shrink(),
+                orElse: () => const _RailSkeleton(height: 132),
               ),
-              const SizedBox(height: 28),
-              const _TrustBanner(),
-              const SizedBox(height: 28),
+              const SizedBox(height: AppSpacing.xxl),
+              const Padding(padding: AppSpacing.page, child: _TrustBanner()),
               categoriesAsync.maybeWhen(
                 data: (all) {
                   final top = topLevelCategories(all);
                   if (top.length <= 6) return const SizedBox.shrink();
-                  final recommended = top.skip(6).take(6).toList();
-                  return _ServiceCardsSection(
-                    title: 'Recommended For You',
-                    categories: recommended,
-                    allCategories: all,
+                  return Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxl),
+                    child: _ServiceRail(
+                      title: 'Recommended for you',
+                      categories: top.skip(6).take(6).toList(),
+                      allCategories: all,
+                    ),
                   );
                 },
                 orElse: () => const SizedBox.shrink(),
@@ -99,39 +96,147 @@ class ClientHomeScreen extends ConsumerWidget {
   }
 }
 
-void _openCategory(BuildContext context, List<Category> all, Category category) {
+/// Opens a category: drills into subcategories if it has any, otherwise
+/// straight into the guided request flow.
+void openCategory(BuildContext context, List<Category> all, Category category) {
   final children = childCategories(all, category.id);
-  if (children.isNotEmpty) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CategoryDetailScreen(category: category)));
-  } else {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateRequestScreen(category: category)));
-  }
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => children.isNotEmpty
+          ? CategoryDetailScreen(category: category)
+          : CreateRequestScreen(category: category),
+    ),
+  );
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.onNotificationsTap});
-
-  final VoidCallback onNotificationsTap;
+class _HomeHeader extends ConsumerWidget {
+  const _HomeHeader();
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userAsync = ref.watch(currentUserProvider);
+    final theme = Theme.of(context);
+
+    // Only the first name — "Hi, Ram" reads like a greeting; the full legal
+    // name reads like a database record.
+    final firstName = userAsync.maybeWhen(
+      data: (user) => user.fullName.trim().split(' ').first,
+      orElse: () => null,
+    );
+
+    final hasUnread = ref.watch(notificationsProvider).maybeWhen(
+      data: (notifications) => notifications.any((n) => !n.isRead),
+      orElse: () => false,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.menu, color: AppColors.textPrimary),
-        const Spacer(),
-        Text('Sahayog', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primaryBlue)),
-        const Spacer(),
-        IconButton(
-          onPressed: onNotificationsTap,
-          icon: const Icon(Icons.notifications_none, color: AppColors.textPrimary),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                firstName == null ? 'Welcome back' : 'Hi, $firstName',
+                style: theme.textTheme.titleMedium?.copyWith(color: AppColors.textSecondary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            SahayogCircleButton(
+              icon: Icons.notifications_none_rounded,
+              badge: hasUnread,
+              semanticLabel: 'Notifications',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text('What do you need\ndone today?', style: theme.textTheme.displaySmall),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Find trusted help for your home and everyday needs.',
+          style: theme.textTheme.bodyMedium,
         ),
       ],
     );
   }
 }
 
-class _CategoriesSection extends StatelessWidget {
-  const _CategoriesSection({required this.categories, required this.allCategories});
+/// The screen's primary action. Deliberately a large tappable card rather
+/// than a plain text field — this is the main thing a client comes here to
+/// do, and it should look like it.
+class _AskCard extends StatelessWidget {
+  const _AskCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSurface(
+      radius: AppRadius.xl,
+      shadows: AppShadows.raised,
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const CategoriesScreen(autofocusSearch: true)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded, size: 19, color: AppColors.accentBlue),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  'Ask for any service...',
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.textMuted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          Row(
+            children: [
+              Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.fieldFill,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.grid_view_rounded, size: 14, color: AppColors.textSecondary),
+                    SizedBox(width: 6),
+                    Text(
+                      'Browse services',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(color: AppColors.accentBlue, shape: BoxShape.circle),
+                child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 19),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoriesRail extends StatelessWidget {
+  const _CategoriesRail({required this.categories, required this.allCategories});
 
   final List<Category> categories;
   final List<Category> allCategories;
@@ -143,25 +248,27 @@ class _CategoriesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SahayogSectionHeader(
-          title: 'Categories',
-          onViewAll: () =>
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen())),
+        Padding(
+          padding: AppSpacing.page,
+          child: SahayogSectionHeader(
+            title: 'Categories',
+            onViewAll: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         SizedBox(
-          height: 92,
+          height: 104,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            padding: AppSpacing.page,
             itemCount: categories.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final category = categories[index];
-              return SahayogCategoryChip(
-                category: category,
-                onTap: () => _openCategory(context, allCategories, category),
-              );
-            },
+            separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.md),
+            itemBuilder: (context, index) => SahayogCategoryChip(
+              category: categories[index],
+              onTap: () => openCategory(context, allCategories, categories[index]),
+            ),
           ),
         ),
       ],
@@ -169,8 +276,8 @@ class _CategoriesSection extends StatelessWidget {
   }
 }
 
-class _ServiceCardsSection extends StatelessWidget {
-  const _ServiceCardsSection({required this.title, required this.categories, required this.allCategories});
+class _ServiceRail extends StatelessWidget {
+  const _ServiceRail({required this.title, required this.categories, required this.allCategories});
 
   final String title;
   final List<Category> categories;
@@ -181,28 +288,27 @@ class _ServiceCardsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SahayogSectionHeader(
-          title: title,
-          onViewAll: () =>
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen())),
+        Padding(
+          padding: AppSpacing.page,
+          child: SahayogSectionHeader(
+            title: title,
+            onViewAll: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         SizedBox(
-          height: 128,
+          height: 132,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            padding: AppSpacing.page,
             itemCount: categories.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final category = categories[index];
-              return SizedBox(
-                width: 140,
-                child: SahayogCategoryCard(
-                  category: category,
-                  onTap: () => _openCategory(context, allCategories, category),
-                ),
-              );
-            },
+            separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.md),
+            itemBuilder: (context, index) => SahayogServiceCard(
+              category: categories[index],
+              onTap: () => openCategory(context, allCategories, categories[index]),
+            ),
           ),
         ),
       ],
@@ -210,16 +316,55 @@ class _ServiceCardsSection extends StatelessWidget {
   }
 }
 
-class _PromoBanner extends StatelessWidget {
-  const _PromoBanner({required this.onBookNow});
+class _RailSkeleton extends StatelessWidget {
+  const _RailSkeleton({required this.height});
 
-  final VoidCallback onBookNow;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpacing.page,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SahayogSkeletonBox(width: 130, height: 18),
+          const SizedBox(height: AppSpacing.lg),
+          SizedBox(
+            height: height - 40,
+            child: Row(
+              children: [
+                for (var i = 0; i < 4; i++) ...[
+                  const SahayogSkeletonBox(width: 78, radius: AppRadius.lg, height: double.infinity),
+                  if (i != 3) const SizedBox(width: AppSpacing.md),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A quiet reassurance strip. Static copy — it makes a promise about the
+/// marketplace, not a claim about data the backend doesn't have.
+class _TrustBanner extends StatelessWidget {
+  const _TrustBanner();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: AppColors.brandGradient,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        boxShadow: AppShadows.card,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -227,56 +372,27 @@ class _PromoBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Reliable Services\nRight at Your Doorstep',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.primaryBlue),
+                  'Trusted local help',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Book trusted professionals for your home and personal needs.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(width: 120, child: SahayogPrimaryButton(label: 'Book Now', onPressed: onBookNow)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Icon(Icons.home_repair_service, size: 64, color: AppColors.gold),
-        ],
-      ),
-    );
-  }
-}
-
-class _TrustBanner extends StatelessWidget {
-  const _TrustBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceTint,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.shield_outlined, color: AppColors.accentBlue, size: 28),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Trusted Professionals', style: TextStyle(fontWeight: FontWeight.w700)),
-                SizedBox(height: 2),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Find reliable service providers for your home.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  'Describe the job, agree a price, get it done.',
+                  style: TextStyle(fontSize: 12.5, height: 1.4, color: Colors.white.withValues(alpha: 0.82)),
                 ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.textMuted),
+          const SizedBox(width: AppSpacing.lg),
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: const Icon(Icons.verified_user_rounded, color: AppColors.gold, size: 26),
+          ),
         ],
       ),
     );

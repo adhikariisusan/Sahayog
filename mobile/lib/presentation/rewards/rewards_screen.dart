@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 
@@ -15,11 +16,15 @@ class RewardsScreen extends ConsumerWidget {
     final walletAsync = ref.watch(coinWalletProvider);
     final rewardsAsync = ref.watch(rewardsProvider);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Rewards')),
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: walletAsync.when(
+        bottom: false,
+        child: Column(
+          children: [
+            const SahayogAppBar(title: 'Rewards', subtitle: 'Spend your Sahayog Coins'),
+            Expanded(
+              child: walletAsync.when(
           data: (wallet) => rewardsAsync.when(
             data: (rewards) {
               if (rewards.isEmpty) {
@@ -29,7 +34,7 @@ class RewardsScreen extends ConsumerWidget {
                 );
               }
               return ListView.separated(
-                padding: AppTheme.screenPadding.copyWith(top: 16, bottom: 16),
+                padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
                 itemCount: rewards.length,
                 separatorBuilder: (context, index) => const SizedBox(height: 10),
                 itemBuilder: (context, index) =>
@@ -47,6 +52,9 @@ class RewardsScreen extends ConsumerWidget {
             message: 'Unable to load your balance.',
             onRetry: () => ref.invalidate(coinWalletProvider),
           ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -92,50 +100,70 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: const BoxDecoration(color: AppColors.surfaceTint, shape: BoxShape.circle),
-              child: const Icon(Icons.card_giftcard_outlined, color: AppColors.gold),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(widget.reward.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  if (widget.reward.description != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.reward.description!,
-                      style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                    ),
+    return AppSurface(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.13),
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: const Icon(Icons.card_giftcard_outlined, color: AppColors.gold, size: 21),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.reward.name, style: Theme.of(context).textTheme.titleSmall),
+                    if (widget.reward.description != null) ...[
+                      const SizedBox(height: 2),
+                      Text(widget.reward.description!, style: Theme.of(context).textTheme.bodySmall),
+                    ],
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    '🪙 ${widget.reward.cost} coins',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.accentBlue),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 96,
-              child: SahayogPrimaryButton(
-                label: 'Redeem',
-                isLoading: _isRedeeming,
-                onPressed: _canAfford ? _redeem : null,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Divider(height: 1, color: AppColors.borderSoft),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              const Icon(Icons.monetization_on_rounded, size: 17, color: AppColors.gold),
+              const SizedBox(width: 5),
+              Text(
+                '${widget.reward.cost} coins',
+                style: Theme.of(context).textTheme.titleSmall,
               ),
+              const Spacer(),
+              SizedBox(
+                width: 120,
+                child: SahayogPrimaryButton(
+                  label: 'Redeem',
+                  compact: true,
+                  isLoading: _isRedeeming,
+                  // Kept visible but disabled when unaffordable, so the
+                  // reward still reads as something you can work towards.
+                  onPressed: _canAfford ? _redeem : null,
+                ),
+              ),
+            ],
+          ),
+          if (!_canAfford) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'You need ${widget.reward.cost - widget.balance} more coins for this reward.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
-        ),
+        ],
       ),
     );
   }

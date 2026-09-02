@@ -10,6 +10,7 @@ class SahayogTextField extends StatefulWidget {
     super.key,
     required this.labelText,
     required this.controller,
+    this.hintText,
     this.icon,
     this.obscureText = false,
     this.keyboardType,
@@ -19,6 +20,12 @@ class SahayogTextField extends StatefulWidget {
   });
 
   final String labelText;
+
+  /// When set, the field shows this as placeholder text and drops the
+  /// floating label — for forms that already label the field above it, so
+  /// the same words don't appear twice on screen.
+  final String? hintText;
+
   final TextEditingController controller;
   final IconData? icon;
   final bool obscureText;
@@ -44,7 +51,8 @@ class _SahayogTextFieldState extends State<SahayogTextField> {
       textInputAction: widget.textInputAction,
       maxLines: widget.obscureText ? 1 : widget.maxLines,
       decoration: InputDecoration(
-        labelText: widget.labelText,
+        labelText: widget.hintText == null ? widget.labelText : null,
+        hintText: widget.hintText,
         prefixIcon: widget.icon == null ? null : Icon(widget.icon, size: 20),
         suffixIcon: widget.obscureText
             ? IconButton(

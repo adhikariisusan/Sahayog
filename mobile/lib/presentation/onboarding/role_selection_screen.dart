@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_screen.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 
 /// Shown once, right after "Get Started" — establishes which of the two
 /// account types the user is creating/signing into, so AuthScreen never
@@ -14,29 +15,27 @@ class RoleSelectionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
+    final theme = Theme.of(context);
+
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
         child: Padding(
-          padding: AppTheme.screenPadding,
+          padding: AppSpacing.page,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 24),
-              const Center(child: SahayogLogo(size: 64, showWordmark: false)),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xxl),
+              const Center(child: SahayogLogo(size: 62, showWordmark: false)),
+              const SizedBox(height: AppSpacing.xxl),
+              Text('Welcome to Sahayog', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
+              const SizedBox(height: AppSpacing.sm),
               Text(
-                'Welcome to Sahayog',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 6),
-              const Text(
                 'What brings you here?',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted, fontSize: 15),
+                style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: AppSpacing.xxxl),
               _RoleCard(
                 icon: Icons.home_outlined,
                 title: 'I Need a Service',
@@ -45,7 +44,7 @@ class RoleSelectionScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const AuthScreen(role: 'CLIENT')),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               _RoleCard(
                 icon: Icons.handyman_outlined,
                 title: "I'm a Service Provider",
@@ -77,32 +76,33 @@ class _RoleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: const BoxDecoration(color: AppColors.surfaceTint, shape: BoxShape.circle),
-                child: Icon(icon, color: AppColors.accentBlue, size: 28),
-              ),
-              const SizedBox(height: 14),
-              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
-              ),
-            ],
+    return AppSurface(
+      onTap: onTap,
+      radius: AppRadius.xl,
+      shadows: AppShadows.raised,
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
+            child: Icon(icon, color: AppColors.accentBlue, size: 24),
           ),
-        ),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 3),
+                Text(description, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          const Icon(Icons.arrow_forward_rounded, color: AppColors.accentBlue, size: 19),
+        ],
       ),
     );
   }

@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
+import 'package:sahayog_mobile/presentation/common/category_icons.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_detail_section.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/requests/create_request_screen.dart';
 
-/// Step 2 of the guided request flow: a plain-language summary before the
-/// request is actually posted.
+/// The final step of the guided request flow: a plain-language summary
+/// before the request is actually posted.
 class ReviewRequestScreen extends ConsumerStatefulWidget {
   const ReviewRequestScreen({
     super.key,
@@ -81,6 +86,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final categoriesAsync = ref.watch(categoriesProvider);
     final parentName = categoriesAsync.maybeWhen(
       data: (categories) {
@@ -93,53 +99,139 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
       orElse: () => null,
     );
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Review Request')),
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppTheme.screenPadding.add(const EdgeInsets.symmetric(vertical: 16)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                parentName == null ? widget.category.name : '$parentName → ${widget.category.name}',
-                style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700),
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      SahayogCircleButton(
+                        icon: Icons.arrow_back_rounded,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        semanticLabel: 'Back',
+                      ),
+                      const Spacer(),
+                      Text('Step $requestFlowStepCount of $requestFlowStepCount',
+                          style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const SahayogStepProgress(
+                    stepCount: requestFlowStepCount,
+                    currentStep: requestFlowStepCount - 1,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  Text('Review your request', style: theme.textTheme.headlineMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Check the details before posting it to providers.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 12),
-              if (widget.description.isNotEmpty) ...[
-                const Text('Description', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(widget.description, style: const TextStyle(color: AppColors.textMuted)),
-                const SizedBox(height: 16),
-              ],
-              const Text('Offered price', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(
-                'Rs. ${widget.offeredAmount}',
-                style: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w700, fontSize: 18),
+            ),
+            Expanded(
+              child: ListView(
+                padding: AppSpacing.page.copyWith(bottom: AppSpacing.xl),
+                children: [
+                  AppSurface(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceTint,
+                                borderRadius: AppRadius.mdAll,
+                              ),
+                              child: Icon(
+                                iconForCategorySlug(widget.category.slug),
+                                color: AppColors.accentBlue,
+                                size: 21,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (parentName != null)
+                                    Text(parentName, style: theme.textTheme.bodySmall),
+                                  Text(widget.category.name, style: theme.textTheme.titleMedium),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (widget.description.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.xl),
+                          SahayogDetailSection(
+                            label: 'Details',
+                            child: Text(widget.description, style: theme.textTheme.bodyLarge),
+                          ),
+                        ],
+                        if (widget.latitude != null) ...[
+                          const SizedBox(height: AppSpacing.xl),
+                          SahayogDetailSection(
+                            label: 'Location',
+                            child: Text(
+                              widget.address?.isNotEmpty ?? false
+                                  ? widget.address!
+                                  : '${widget.latitude!.toStringAsFixed(4)}, ${widget.longitude!.toStringAsFixed(4)}',
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SahayogPriceBlock(label: 'Your offer', amount: widget.offeredAmount),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.08),
+                        borderRadius: AppRadius.mdAll,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              _errorMessage!,
+                              style: const TextStyle(color: AppColors.error, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (widget.latitude != null) ...[
-                const SizedBox(height: 16),
-                const Text('Location', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(
-                  widget.address?.isNotEmpty ?? false
-                      ? widget.address!
-                      : '${widget.latitude!.toStringAsFixed(4)}, ${widget.longitude!.toStringAsFixed(4)}',
-                  style: const TextStyle(color: AppColors.textMuted),
-                ),
-              ],
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 16),
-                Text(_errorMessage!, style: const TextStyle(color: AppColors.error)),
-              ],
-              const SizedBox(height: 28),
-              SahayogPrimaryButton(label: 'Post Request', isLoading: _isSubmitting, onPressed: _post),
-            ],
-          ),
+            ),
+            Padding(
+              padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.xl),
+              child: SahayogPrimaryButton(
+                label: 'Post Request',
+                isLoading: _isSubmitting,
+                onPressed: _post,
+              ),
+            ),
+          ],
         ),
       ),
     );

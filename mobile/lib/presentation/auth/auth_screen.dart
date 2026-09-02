@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
-import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
@@ -10,6 +10,7 @@ import 'package:sahayog_mobile/presentation/categories/provider_category_provide
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/common/social_login_buttons.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
@@ -123,10 +124,26 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         );
       }
     } catch (error) {
-      setState(() => _errorMessage = error.toString());
+      setState(() => _errorMessage = _humanize(error));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// The API's own error detail is already written for humans ("Incorrect
+  /// email or password"), so it is worth showing — but Dart's `toString()`
+  /// prefixes it with "Exception: ", which is not. Strip that, and fall back
+  /// to a plain message if what's left looks like a raw type name.
+  String _humanize(Object error) {
+    var message = error.toString();
+    for (final prefix in const ['Exception: ', 'Error: ']) {
+      if (message.startsWith(prefix)) message = message.substring(prefix.length);
+    }
+    message = message.trim();
+    if (message.isEmpty || message.contains('Instance of')) {
+      return 'Something went wrong. Please try again.';
+    }
+    return message;
   }
 
   /// Sends the user back to [RoleSelectionScreen] to pick CLIENT vs
@@ -157,11 +174,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
+    return SahayogScaffold(
+      gradient: true,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: AppTheme.screenPadding.add(const EdgeInsets.symmetric(vertical: 16)),
+          padding: AppSpacing.page.add(const EdgeInsets.symmetric(vertical: AppSpacing.lg)),
           child: Form(
             key: _formKey,
             child: Column(
@@ -183,16 +200,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 const SizedBox(height: 16),
                 Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 7),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceTint,
-                      borderRadius: BorderRadius.circular(20),
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(color: AppColors.borderSoft),
                     ),
                     child: Text(
                       _roleLabel,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: AppColors.accentBlue,
                       ),
                     ),
@@ -280,8 +298,26 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                 ],
                 if (_errorMessage != null) ...[
-                  const SizedBox(height: 14),
-                  Text(_errorMessage!, style: const TextStyle(color: AppColors.error)),
+                  const SizedBox(height: AppSpacing.lg),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.08),
+                      borderRadius: AppRadius.mdAll,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: const TextStyle(color: AppColors.error, fontSize: 13, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 22),
                 SahayogPrimaryButton(
