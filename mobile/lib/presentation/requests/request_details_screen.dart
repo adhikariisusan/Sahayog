@@ -36,7 +36,8 @@ class RequestDetailsScreen extends ConsumerWidget {
     final attachmentsAsync = ref.watch(jobAttachmentsProvider(job.id));
 
     Category? category;
-    for (final c in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
+    for (final c
+        in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
       if (c.id == job.categoryId) category = c;
     }
 
@@ -72,8 +73,10 @@ class RequestDetailsScreen extends ConsumerWidget {
                             if (category != null)
                               Text(
                                 category.name,
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: AppColors.accentBlue,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             Text(job.title, style: theme.textTheme.headlineSmall),
                           ],
@@ -143,8 +146,11 @@ class RequestDetailsScreen extends ConsumerWidget {
                               ),
                               child: Column(
                                 children: [
-                                  const Icon(Icons.hourglass_empty_rounded,
-                                      color: AppColors.textMuted, size: 24),
+                                  const Icon(
+                                    Icons.hourglass_empty_rounded,
+                                    color: AppColors.textMuted,
+                                    size: 24,
+                                  ),
                                   const SizedBox(height: AppSpacing.sm),
                                   Text('Waiting for offers', style: theme.textTheme.titleSmall),
                                   const SizedBox(height: 2),
@@ -169,10 +175,8 @@ class RequestDetailsScreen extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
                       child: SahayogLoadingState(),
                     ),
-                    error: (error, stackTrace) => Text(
-                      'Unable to load offers.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
+                    error: (error, stackTrace) =>
+                        Text('Unable to load offers.', style: theme.textTheme.bodyMedium),
                   ),
                 ],
               ),
@@ -191,24 +195,26 @@ class _ChatRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref.watch(jobConversationProvider(job.id)).maybeWhen(
-      data: (conversation) => conversation == null
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.lg),
-              child: SahayogSecondaryButton(
-                label: 'Message provider',
-                icon: Icons.chat_bubble_outline_rounded,
-                compact: true,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title),
+    return ref
+        .watch(jobConversationProvider(job.id))
+        .maybeWhen(
+          data: (conversation) => conversation == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.lg),
+                  child: SahayogSecondaryButton(
+                    label: 'Message provider',
+                    icon: Icons.chat_bubble_outline_rounded,
+                    compact: true,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-      orElse: () => const SizedBox.shrink(),
-    );
+          orElse: () => const SizedBox.shrink(),
+        );
   }
 }
 
@@ -297,7 +303,9 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
                     onPressed: _isSubmitting
                         ? null
                         : () => _respond(
-                            () => ref.read(bidRepositoryProvider).rejectBid(jobId: widget.job.id, bidId: bid.id),
+                            () => ref
+                                .read(bidRepositoryProvider)
+                                .rejectBid(jobId: widget.job.id, bidId: bid.id),
                           ),
                   ),
                 ),

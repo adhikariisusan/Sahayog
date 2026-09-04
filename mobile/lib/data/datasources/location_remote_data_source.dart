@@ -26,7 +26,7 @@ class LocationRemoteDataSource {
       body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
   }
 
@@ -37,7 +37,7 @@ class LocationRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return JobRouteModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

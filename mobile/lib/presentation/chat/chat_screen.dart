@@ -31,7 +31,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   StreamSubscription<ChatMessage>? _subscription;
   bool _isLoading = true;
   bool _isSending = false;
-  String? _errorMessage;
+  Object? _loadError;
 
   @override
   void initState() {
@@ -47,23 +47,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _messages.addAll(history);
         _isLoading = false;
       });
-      _subscription = ref
-          .read(chatRepositoryProvider)
-          .connect(widget.conversation.id)
-          .listen((message) {
-            if (!mounted) return;
-            // The REST send already adds our own message locally — avoid
-            // showing it twice when the WS broadcast for it arrives back.
-            if (_messages.any((m) => m.id == message.id)) return;
-            setState(() => _messages.add(message));
-            _scrollToBottom();
-          });
+      _subscription = ref.read(chatRepositoryProvider).connect(widget.conversation.id).listen((message) {
+        if (!mounted) return;
+        // The REST send already adds our own message locally — avoid
+        // showing it twice when the WS broadcast for it arrives back.
+        if (_messages.any((m) => m.id == message.id)) return;
+        setState(() => _messages.add(message));
+        _scrollToBottom();
+      });
       _scrollToBottom();
     } catch (error) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Unable to load messages.';
+          _loadError = error;
         });
       }
     }
@@ -95,9 +92,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _scrollToBottom();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to send message. Please try again.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to send message. Please try again.')));
       }
     } finally {
       if (mounted) setState(() => _isSending = false);
@@ -132,8 +128,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Expanded(
               child: _isLoading
                   ? const SahayogLoadingState()
-                  : _errorMessage != null
-                  ? SahayogErrorState(message: _errorMessage!, onRetry: _load)
+                  : _loadError != null
+                  ? SahayogErrorState.forError(
+                      _loadError,
+                      fallback: 'Unable to load messages.',
+                      onRetry: _load,
+                    )
                   : _messages.isEmpty
                   ? const SahayogEmptyState(
                       icon: Icons.chat_bubble_outline,
@@ -246,11 +246,7 @@ class _MessageBubble extends StatelessWidget {
         ),
         child: Text(
           message.body,
-          style: TextStyle(
-            color: isMine ? Colors.white : AppColors.textPrimary,
-            fontSize: 14,
-            height: 1.4,
-          ),
+          style: TextStyle(color: isMine ? Colors.white : AppColors.textPrimary, fontSize: 14, height: 1.4),
         ),
       ),
     );

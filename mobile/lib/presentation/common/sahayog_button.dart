@@ -50,15 +50,15 @@ class SahayogPrimaryButton extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
             )
           : icon == null
-              ? Text(label)
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18),
-                    const SizedBox(width: AppSpacing.sm),
-                    Text(label),
-                  ],
-                ),
+          ? Text(label)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: AppSpacing.sm),
+                Text(label),
+              ],
+            ),
     );
   }
 }

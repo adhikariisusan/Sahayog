@@ -38,10 +38,7 @@ class ClientHomeScreen extends ConsumerWidget {
             ref.invalidate(notificationsProvider);
           },
           child: ListView(
-            padding: EdgeInsets.only(
-              top: AppSpacing.sm,
-              bottom: AppSpacing.navBarClearance,
-            ),
+            padding: EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.navBarClearance(context)),
             children: [
               const Padding(padding: AppSpacing.page, child: _HomeHeader()),
               const SizedBox(height: AppSpacing.xl),
@@ -49,11 +46,12 @@ class ClientHomeScreen extends ConsumerWidget {
               const SizedBox(height: AppSpacing.xxl),
               categoriesAsync.when(
                 data: (all) => _CategoriesRail(categories: topLevelCategories(all), allCategories: all),
-                loading: () => const _RailSkeleton(height: 104),
+                loading: () => _RailSkeleton(height: _chipRailHeight(context)),
                 error: (error, stackTrace) => Padding(
                   padding: AppSpacing.page,
-                  child: SahayogErrorState(
-                    message: 'Unable to load services right now.',
+                  child: SahayogErrorState.forError(
+                    error,
+                    fallback: 'Unable to load services right now.',
                     onRetry: () => ref.invalidate(categoriesProvider),
                   ),
                 ),
@@ -69,7 +67,7 @@ class ClientHomeScreen extends ConsumerWidget {
                     allCategories: all,
                   );
                 },
-                orElse: () => const _RailSkeleton(height: 132),
+                orElse: () => _RailSkeleton(height: _serviceRailHeight(context)),
               ),
               const SizedBox(height: AppSpacing.xxl),
               const Padding(padding: AppSpacing.page, child: _TrustBanner()),
@@ -109,6 +107,29 @@ void openCategory(BuildContext context, List<Category> all, Category category) {
   );
 }
 
+/// Height of the category chip rail, derived from the current text scale.
+///
+/// A horizontal [ListView] needs a bounded height, so it cannot simply be
+/// intrinsic — but a constant only fits at 1.0x and clips the two-line
+/// labels as soon as the system font grows. This measures instead.
+double _chipRailHeight(BuildContext context) {
+  final scaler = MediaQuery.textScalerOf(context);
+  const circle = 60.0, labelSize = 11.5, lineHeight = 1.25, maxLines = 2;
+  return circle + AppSpacing.sm + (scaler.scale(labelSize) * lineHeight * maxLines) + 4;
+}
+
+/// Height of the popular/recommended service rail, likewise measured.
+double _serviceRailHeight(BuildContext context) {
+  final scaler = MediaQuery.textScalerOf(context);
+  const glyph = 46.0;
+  return (AppSpacing.lg * 2) +
+      glyph +
+      AppSpacing.md +
+      (scaler.scale(14.5) * 1.35) +
+      (scaler.scale(12) * 1.4) +
+      6;
+}
+
 class _HomeHeader extends ConsumerWidget {
   const _HomeHeader();
 
@@ -124,10 +145,9 @@ class _HomeHeader extends ConsumerWidget {
       orElse: () => null,
     );
 
-    final hasUnread = ref.watch(notificationsProvider).maybeWhen(
-      data: (notifications) => notifications.any((n) => !n.isRead),
-      orElse: () => false,
-    );
+    final hasUnread = ref
+        .watch(notificationsProvider)
+        .maybeWhen(data: (notifications) => notifications.any((n) => !n.isRead), orElse: () => false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,19 +166,15 @@ class _HomeHeader extends ConsumerWidget {
               icon: Icons.notifications_none_rounded,
               badge: hasUnread,
               semanticLabel: 'Notifications',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-              ),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),
             ),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
         Text('What do you need\ndone today?', style: theme.textTheme.displaySmall),
         const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Find trusted help for your home and everyday needs.',
-          style: theme.textTheme.bodyMedium,
-        ),
+        Text('Find trusted help for your home and everyday needs.', style: theme.textTheme.bodyMedium),
       ],
     );
   }
@@ -176,9 +192,9 @@ class _AskCard extends StatelessWidget {
       radius: AppRadius.xl,
       shadows: AppShadows.raised,
       padding: const EdgeInsets.all(AppSpacing.xl),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const CategoriesScreen(autofocusSearch: true)),
-      ),
+      onTap: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const CategoriesScreen(autofocusSearch: true))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -196,31 +212,40 @@ class _AskCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xl),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                decoration: BoxDecoration(
-                  color: AppColors.fieldFill,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.grid_view_rounded, size: 14, color: AppColors.textSecondary),
-                    SizedBox(width: 6),
-                    Text(
-                      'Browse services',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
+              // Flexible so a narrow screen or a larger system font shrinks
+              // the pill rather than pushing the arrow off the card.
+              Flexible(
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: AppColors.fieldFill,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.grid_view_rounded, size: 14, color: AppColors.textSecondary),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Browse services',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: AppSpacing.md),
               Container(
                 width: 40,
                 height: 40,
@@ -252,14 +277,13 @@ class _CategoriesRail extends StatelessWidget {
           padding: AppSpacing.page,
           child: SahayogSectionHeader(
             title: 'Categories',
-            onViewAll: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-            ),
+            onViewAll: () =>
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen())),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         SizedBox(
-          height: 104,
+          height: _chipRailHeight(context),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: AppSpacing.page,
@@ -292,14 +316,13 @@ class _ServiceRail extends StatelessWidget {
           padding: AppSpacing.page,
           child: SahayogSectionHeader(
             title: title,
-            onViewAll: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-            ),
+            onViewAll: () =>
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen())),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         SizedBox(
-          height: 132,
+          height: _serviceRailHeight(context),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: AppSpacing.page,
@@ -323,25 +346,31 @@ class _RailSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpacing.page,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SahayogSkeletonBox(width: 130, height: 18),
-          const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            height: height - 40,
-            child: Row(
-              children: [
-                for (var i = 0; i < 4; i++) ...[
-                  const SahayogSkeletonBox(width: 78, radius: AppRadius.lg, height: double.infinity),
-                  if (i != 3) const SizedBox(width: AppSpacing.md),
+    return SahayogShimmerScope(
+      child: Padding(
+        padding: AppSpacing.page,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SahayogSkeletonBox(width: 130, height: 18),
+            const SizedBox(height: AppSpacing.lg),
+            SizedBox(
+              height: height - 40,
+              // Expanded rather than a fixed 78pt: four fixed boxes plus gaps
+              // are wider than a 360pt screen's content area.
+              child: Row(
+                children: [
+                  for (var i = 0; i < 4; i++) ...[
+                    const Expanded(
+                      child: SahayogSkeletonBox(radius: AppRadius.lg, height: double.infinity),
+                    ),
+                    if (i != 3) const SizedBox(width: AppSpacing.md),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

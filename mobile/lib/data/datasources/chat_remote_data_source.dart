@@ -29,7 +29,7 @@ class ChatRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => ConversationModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -43,7 +43,7 @@ class ChatRemoteDataSource {
     );
     if (response.statusCode == 404) return null;
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return ConversationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -55,7 +55,7 @@ class ChatRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => ChatMessageModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -72,7 +72,7 @@ class ChatRemoteDataSource {
       body: jsonEncode({'body': body}),
     );
     if (response.statusCode != 201) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return ChatMessageModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

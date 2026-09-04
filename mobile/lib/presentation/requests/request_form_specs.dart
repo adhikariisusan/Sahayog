@@ -25,7 +25,11 @@ class RequestFormSpec {
   final String titleTemplate;
 }
 
-const _whenQuestion = RequestQuestion(key: 'when', label: 'When do you need it?', choices: ['Today', 'Tomorrow', 'This week', 'Flexible']);
+const _whenQuestion = RequestQuestion(
+  key: 'when',
+  label: 'When do you need it?',
+  choices: ['Today', 'Tomorrow', 'This week', 'Flexible'],
+);
 
 final Map<String, RequestFormSpec> _specsBySlug = {
   'cooking': const RequestFormSpec(
@@ -40,7 +44,11 @@ final Map<String, RequestFormSpec> _specsBySlug = {
   'dish_washing': const RequestFormSpec(
     questions: [
       RequestQuestion(key: 'people', label: 'Household size', isNumeric: true),
-      RequestQuestion(key: 'amount', label: 'Approximate amount of dishes', choices: ['Small', 'Medium', 'Large']),
+      RequestQuestion(
+        key: 'amount',
+        label: 'Approximate amount of dishes',
+        choices: ['Small', 'Medium', 'Large'],
+      ),
       RequestQuestion(key: 'recurring', label: 'One-time or recurring?', choices: ['One-time', 'Recurring']),
       _whenQuestion,
     ],
@@ -48,8 +56,16 @@ final Map<String, RequestFormSpec> _specsBySlug = {
   ),
   'clothes_washing': const RequestFormSpec(
     questions: [
-      RequestQuestion(key: 'quantity', label: 'Approximate quantity', choices: ['Small load', 'Medium load', 'Large load']),
-      RequestQuestion(key: 'method', label: 'Wash method', choices: ['Hand wash', 'Machine wash', 'No preference']),
+      RequestQuestion(
+        key: 'quantity',
+        label: 'Approximate quantity',
+        choices: ['Small load', 'Medium load', 'Large load'],
+      ),
+      RequestQuestion(
+        key: 'method',
+        label: 'Wash method',
+        choices: ['Hand wash', 'Machine wash', 'No preference'],
+      ),
       _whenQuestion,
     ],
     titleTemplate: 'Clothes washing request',
@@ -84,7 +100,11 @@ const _issueSpec = RequestFormSpec(
 
 const _cleaningSpec = RequestFormSpec(
   questions: [
-    RequestQuestion(key: 'type', label: 'Type of cleaning', choices: ['Standard', 'Deep clean', 'Kitchen only', 'Bathroom only']),
+    RequestQuestion(
+      key: 'type',
+      label: 'Type of cleaning',
+      choices: ['Standard', 'Deep clean', 'Kitchen only', 'Bathroom only'],
+    ),
     _whenQuestion,
     RequestQuestion(key: 'notes', label: 'Anything specific we should know?'),
   ],

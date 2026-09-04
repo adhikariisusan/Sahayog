@@ -120,8 +120,9 @@ class WalletScreen extends ConsumerWidget {
                       );
                     },
                     loading: () => const SahayogLoadingState(),
-                    error: (error, stackTrace) => SahayogErrorState(
-                      message: 'Unable to load your coin history.',
+                    error: (error, stackTrace) => SahayogErrorState.forError(
+                      error,
+                      fallback: 'Unable to load your coin history.',
                       onRetry: () => ref.invalidate(coinTransactionsProvider),
                     ),
                   ),

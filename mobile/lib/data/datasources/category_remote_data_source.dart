@@ -25,7 +25,7 @@ class CategoryRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception('Failed to load categories (${response.statusCode})');
+      throwFailure(response, fallbackMessage: 'Unable to load categories.');
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => CategoryModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -38,7 +38,7 @@ class CategoryRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return CategoryModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

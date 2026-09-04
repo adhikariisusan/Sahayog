@@ -10,12 +10,7 @@ import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 /// flat [AppColors.canvas] so the gradient keeps signalling "this is a
 /// primary screen" rather than becoming wallpaper.
 class SahayogGradientBackground extends StatelessWidget {
-  const SahayogGradientBackground({
-    super.key,
-    required this.child,
-    this.colors,
-    this.height = 340,
-  });
+  const SahayogGradientBackground({super.key, required this.child, this.colors, this.height = 340});
 
   final Widget child;
   final List<Color>? colors;
@@ -82,9 +77,7 @@ class SahayogScaffold extends StatelessWidget {
         extendBody: extendBody,
         resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         bottomNavigationBar: bottomNavigationBar,
-        body: gradient
-            ? SahayogGradientBackground(colors: gradientColors, child: body)
-            : body,
+        body: gradient ? SahayogGradientBackground(colors: gradientColors, child: body) : body,
       ),
     );
   }
@@ -245,9 +238,10 @@ class SahayogSectionHeader extends StatelessWidget {
           TextButton(
             onPressed: onViewAll,
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              // 44pt is Apple's minimum and 48dp is Android's; a tight visual
+              // treatment is fine, a tight *target* is not.
+              minimumSize: const Size(48, 44),
             ),
             child: Text(
               actionLabel ?? 'View all',

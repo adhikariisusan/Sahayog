@@ -27,7 +27,7 @@ class JobRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception('Failed to load jobs (${response.statusCode})');
+      throwFailure(response, fallbackMessage: 'Unable to load jobs.');
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => JobModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -40,7 +40,7 @@ class JobRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception('Failed to load your requests (${response.statusCode})');
+      throwFailure(response, fallbackMessage: 'Unable to load your requests.');
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => JobModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -73,7 +73,7 @@ class JobRemoteDataSource {
       }),
     );
     if (response.statusCode != 201) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -93,7 +93,7 @@ class JobRemoteDataSource {
       body: jsonEncode({'target_status': 'PUBLISHED'}),
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

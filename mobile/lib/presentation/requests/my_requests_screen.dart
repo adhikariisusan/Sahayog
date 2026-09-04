@@ -44,11 +44,7 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
         bottom: false,
         child: Column(
           children: [
-            SahayogAppBar(
-              title: 'My Requests',
-              subtitle: 'Everything you have asked for',
-              showBack: !isRoot,
-            ),
+            SahayogAppBar(title: 'My Requests', subtitle: 'Everything you have asked for', showBack: !isRoot),
             Padding(
               padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.sm),
               child: SahayogSegmentedTabs(
@@ -61,8 +57,9 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
               child: jobsAsync.when(
                 data: (jobs) => _RequestList(jobs: jobs, statuses: _statusGroups[_tab]),
                 loading: () => const SahayogListSkeleton(),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load your requests.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load your requests.',
                   onRetry: () => ref.invalidate(myJobsProvider),
                 ),
               ),
@@ -96,7 +93,7 @@ class _RequestList extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(myJobsProvider),
       child: ListView.separated(
-        padding: AppSpacing.page.copyWith(top: AppSpacing.lg, bottom: AppSpacing.navBarClearance),
+        padding: AppSpacing.page.copyWith(top: AppSpacing.lg, bottom: AppSpacing.navBarClearance(context)),
         itemCount: filtered.length,
         separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
         itemBuilder: (context, index) {
@@ -105,12 +102,14 @@ class _RequestList extends ConsumerWidget {
           for (final c in categories ?? const <Category>[]) {
             if (c.id == job.categoryId) match = c;
           }
-          return SahayogJobCard(
-            job: job,
-            categoryName: match?.name,
-            categorySlug: match?.slug,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => RequestDetailsScreen(job: job)),
+          return RepaintBoundary(
+            child: SahayogJobCard(
+              job: job,
+              categoryName: match?.name,
+              categorySlug: match?.slug,
+              onTap: () =>
+                  Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => RequestDetailsScreen(job: job))),
             ),
           );
         },

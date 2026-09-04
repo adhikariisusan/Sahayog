@@ -61,9 +61,9 @@ class OnboardingScreen extends StatelessWidget {
               ),
               SahayogPrimaryButton(
                 label: 'Get Started',
-                onPressed: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
-                ),
+                onPressed: () =>
+                    Navigator.of(context)
+                        .pushReplacement(MaterialPageRoute(builder: (_) => const RoleSelectionScreen())),
               ),
               const SizedBox(height: AppSpacing.lg),
             ],

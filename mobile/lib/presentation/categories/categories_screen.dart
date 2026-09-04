@@ -61,11 +61,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SahayogAppBar(
-              title: 'Services',
-              subtitle: 'Browse everything Sahayog offers',
-              showBack: !isRoot,
-            ),
+            SahayogAppBar(title: 'Services', subtitle: 'Browse everything Sahayog offers', showBack: !isRoot),
             Padding(
               padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.lg),
               child: Focus(
@@ -79,10 +75,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             ),
             Expanded(
               child: categoriesAsync.when(
-                data: (all) => _CategoryGrid(all: all, query: _query),
+                data: (all) => RefreshIndicator(
+                  onRefresh: () async => ref.invalidate(categoriesProvider),
+                  child: _CategoryGrid(all: all, query: _query),
+                ),
                 loading: () => const SahayogCardGridSkeleton(),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load services right now.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load services right now.',
                   onRetry: () => ref.invalidate(categoriesProvider),
                 ),
               ),
@@ -131,7 +131,7 @@ class _CategoryGrid extends StatelessWidget {
           ),
         ),
         SliverPadding(
-          padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.navBarClearance),
+          padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.navBarClearance(context)),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -140,9 +140,11 @@ class _CategoryGrid extends StatelessWidget {
               childAspectRatio: 1.15,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, index) => SahayogCategoryCard(
-                category: results[index],
-                onTap: () => _open(context, all, results[index]),
+              (context, index) => RepaintBoundary(
+                child: SahayogCategoryCard(
+                  category: results[index],
+                  onTap: () => _open(context, all, results[index]),
+                ),
               ),
               childCount: results.length,
             ),

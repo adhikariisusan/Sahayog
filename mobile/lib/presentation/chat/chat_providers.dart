@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/presentation/common/provider_cache.dart';
 import 'package:sahayog_mobile/data/datasources/chat_remote_data_source.dart';
 import 'package:sahayog_mobile/data/repositories/chat_repository_impl.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
@@ -23,6 +24,7 @@ final myConversationsProvider = FutureProvider<List<Conversation>>((ref) {
 
 /// The conversation for a job — null until a bid has been accepted (see
 /// the backend's bid_service.accept_bid, which creates it automatically).
-final jobConversationProvider = FutureProvider.family<Conversation?, String>((ref, jobId) {
+final jobConversationProvider = FutureProvider.autoDispose.family<Conversation?, String>((ref, jobId) {
+  cacheFor(ref);
   return ref.watch(chatRepositoryProvider).getConversationForJob(jobId);
 });

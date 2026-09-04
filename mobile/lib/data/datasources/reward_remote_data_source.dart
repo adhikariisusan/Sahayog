@@ -25,7 +25,7 @@ class RewardRemoteDataSource {
   Future<CoinWalletModel> fetchWallet() async {
     final response = await _client.get(Uri.parse('$_baseUrl/wallet'), headers: await _authHeaders());
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return CoinWalletModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -36,7 +36,7 @@ class RewardRemoteDataSource {
       headers: await _authHeaders(),
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => CoinTransactionModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -45,7 +45,7 @@ class RewardRemoteDataSource {
   Future<List<RewardModel>> fetchRewards() async {
     final response = await _client.get(Uri.parse('$_baseUrl/rewards'), headers: await _authHeaders());
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => RewardModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -57,7 +57,7 @@ class RewardRemoteDataSource {
       headers: await _authHeaders(),
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return CoinTransactionModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

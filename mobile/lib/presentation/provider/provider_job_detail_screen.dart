@@ -56,8 +56,9 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -95,7 +96,8 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
     final isOpen = job.status == 'PUBLISHED' || job.status == 'BIDS_RECEIVED';
 
     Category? category;
-    for (final c in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
+    for (final c
+        in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
       if (c.id == job.categoryId) category = c;
     }
 
@@ -132,8 +134,10 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                             if (category != null)
                               Text(
                                 category.name,
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: AppColors.accentBlue,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             Text(job.title, style: theme.textTheme.headlineSmall),
                           ],
@@ -178,8 +182,11 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                               label: 'Photos',
                               child: Row(
                                 children: [
-                                  const Icon(Icons.photo_library_outlined,
-                                      size: 16, color: AppColors.textMuted),
+                                  const Icon(
+                                    Icons.photo_library_outlined,
+                                    size: 16,
+                                    color: AppColors.textMuted,
+                                  ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Text(
                                     '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',

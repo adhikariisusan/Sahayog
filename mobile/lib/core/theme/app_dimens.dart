@@ -23,9 +23,24 @@ abstract class AppSpacing {
   /// more width on small phones without feeling cramped.
   static const EdgeInsets page = EdgeInsets.symmetric(horizontal: 20);
 
-  /// Bottom padding for scrollables sitting behind the floating nav bar,
-  /// so the last card is never trapped underneath it.
-  static const double navBarClearance = 108;
+  /// Height of the floating bottom nav *above* the device's safe-area inset,
+  /// measured from `SahayogBottomNavigation`:
+  ///   12 outer bottom padding
+  /// + 16 container padding (8 top + 8 bottom)
+  /// + 56 item (12 padding + 28 icon block + 4 gap + 12 label)
+  /// Keep in step with that widget — a wrong value here clips list content.
+  static const double bottomNavHeight = 84;
+
+  /// Bottom padding for scrollables sitting behind the floating nav bar, so
+  /// the last card is never trapped underneath it.
+  ///
+  /// Must be read per-device: the bar sits inside the safe area, so its real
+  /// height is [bottomNavHeight] plus the home indicator / gesture bar inset,
+  /// which is 0 on a flat-bottomed phone and ~34pt on a notched one. A fixed
+  /// constant is wrong in both directions — it clips on notched devices and
+  /// wastes space on the rest.
+  static double navBarClearance(BuildContext context) =>
+      bottomNavHeight + MediaQuery.paddingOf(context).bottom + md;
 }
 
 abstract class AppRadius {
@@ -49,7 +64,7 @@ abstract class AppShadows {
   /// Default card lift — wide and faint, tinted navy rather than black so
   /// it sits naturally on the blue canvas.
   static const List<BoxShadow> card = [
-    BoxShadow(color: Color(0x0D14203D), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x0D14203D), blurRadius: 12, offset: Offset(0, 4)),
   ];
 
   /// For elements that should read as clearly above the page: the floating

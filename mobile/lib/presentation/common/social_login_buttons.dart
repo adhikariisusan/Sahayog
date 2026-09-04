@@ -24,9 +24,8 @@ class SocialLoginButtons extends StatelessWidget {
   }
 
   static void _notAvailable(BuildContext context, String provider) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$provider sign-in isn\'t set up yet.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$provider sign-in isn\'t set up yet.')));
   }
 }
 

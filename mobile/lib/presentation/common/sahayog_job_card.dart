@@ -51,11 +51,7 @@ class SahayogJobCard extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
-                child: Icon(
-                  iconForCategorySlug(categorySlug ?? ''),
-                  color: AppColors.accentBlue,
-                  size: 20,
-                ),
+                child: Icon(iconForCategorySlug(categorySlug ?? ''), color: AppColors.accentBlue, size: 20),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(

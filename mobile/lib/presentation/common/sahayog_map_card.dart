@@ -56,14 +56,7 @@ class SahayogMapCard extends StatelessWidget {
                     userAgentPackageName: 'com.sahayog.sahayogMobile',
                   ),
                   MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: point,
-                        width: 40,
-                        height: 40,
-                        child: const _MapPin(),
-                      ),
-                    ],
+                    markers: [Marker(point: point, width: 40, height: 40, child: const _MapPin())],
                   ),
                 ],
               ),
@@ -76,20 +69,13 @@ class SahayogMapCard extends StatelessWidget {
                 children: [
                   const Icon(Icons.near_me_rounded, size: 15, color: AppColors.accentBlue),
                   const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      caption!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 2,
-                    ),
-                  ),
+                  Expanded(child: Text(caption!, style: Theme.of(context).textTheme.bodySmall, maxLines: 2)),
                   if (onOpenDirections != null)
                     TextButton(
                       onPressed: onOpenDirections,
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                        minimumSize: const Size(48, 44),
                       ),
                       child: const Text('Directions', style: TextStyle(fontSize: 12.5)),
                     ),

@@ -62,8 +62,9 @@ class _RoleGate extends ConsumerWidget {
       // the user was never actually signed out. Offer a retry instead.
       error: (error, stackTrace) => Scaffold(
         body: SafeArea(
-          child: SahayogErrorState(
-            message: 'Unable to load your profile.',
+          child: SahayogErrorState.forError(
+            error,
+            fallback: 'Unable to load your profile.',
             onRetry: () => ref.invalidate(currentUserProvider),
           ),
         ),

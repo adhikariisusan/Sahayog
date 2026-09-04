@@ -13,7 +13,11 @@ class SahayogLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mark = SizedBox(width: size, height: size, child: CustomPaint(painter: _ShieldMarkPainter()));
+    final mark = SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _ShieldMarkPainter()),
+    );
 
     if (!showWordmark) return mark;
 

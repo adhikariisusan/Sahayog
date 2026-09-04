@@ -68,10 +68,7 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
 
               return Column(
                 children: [
-                  SahayogAppBar(
-                    title: 'My Services',
-                    subtitle: '${_selected!.length} selected',
-                  ),
+                  SahayogAppBar(title: 'My Services', subtitle: '${_selected!.length} selected'),
                   Padding(
                     padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.lg),
                     child: SahayogSearchBar(
@@ -121,14 +118,16 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
               );
             },
             loading: () => const SahayogListSkeleton(),
-            error: (error, stackTrace) => SahayogErrorState(
-              message: 'Unable to load your services.',
+            error: (error, stackTrace) => SahayogErrorState.forError(
+              error,
+              fallback: 'Unable to load your services.',
               onRetry: () => ref.invalidate(myCategoriesProvider),
             ),
           ),
           loading: () => const SahayogListSkeleton(),
-          error: (error, stackTrace) => SahayogErrorState(
-            message: 'Unable to load services.',
+          error: (error, stackTrace) => SahayogErrorState.forError(
+            error,
+            fallback: 'Unable to load services.',
             onRetry: () => ref.invalidate(categoriesProvider),
           ),
         ),
@@ -152,7 +151,9 @@ class _ServiceToggle extends StatelessWidget {
       onTap: () => onChanged(!selected),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
       color: selected ? AppColors.surfaceTint : AppColors.surface,
-      border: Border.all(color: selected ? AppColors.accentBlue.withValues(alpha: 0.35) : AppColors.borderSoft),
+      border: Border.all(
+        color: selected ? AppColors.accentBlue.withValues(alpha: 0.35) : AppColors.borderSoft,
+      ),
       child: Row(
         children: [
           Container(

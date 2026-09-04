@@ -24,8 +24,12 @@ class AuthTabs extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(child: _Tab(label: 'Login', selected: !isRegistering, onTap: () => onChanged(false))),
-          Expanded(child: _Tab(label: 'Sign Up', selected: isRegistering, onTap: () => onChanged(true))),
+          Expanded(
+            child: _Tab(label: 'Login', selected: !isRegistering, onTap: () => onChanged(false)),
+          ),
+          Expanded(
+            child: _Tab(label: 'Sign Up', selected: isRegistering, onTap: () => onChanged(true)),
+          ),
         ],
       ),
     );

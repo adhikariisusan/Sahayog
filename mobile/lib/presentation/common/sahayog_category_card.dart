@@ -84,9 +84,7 @@ class SahayogServiceCard extends StatelessWidget {
                         'Request now',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
+                        style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -136,7 +134,12 @@ class SahayogCategoryChip extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11.5, height: 1.25, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.25,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),

@@ -19,7 +19,16 @@ abstract class AppColors {
   /// reference designs never use true black for body copy.
   static const Color textPrimary = Color(0xFF14203D);
   static const Color textSecondary = Color(0xFF5A6784);
-  static const Color textMuted = Color(0xFF8B93A7);
+
+  /// Caption and metadata text. Darkened from #8B93A7, which measured
+  /// 3.08:1 on white and failed WCAG AA for normal text (4.5:1); this is
+  /// 4.61:1. The app is aimed at people who are not confident with phones,
+  /// which overlaps heavily with people who need the contrast.
+  static const Color textMuted = Color(0xFF6B7590);
+
+  /// The old muted value, kept for decorative icons and dividers only,
+  /// where the 3:1 non-text threshold applies rather than 4.5:1.
+  static const Color hairlineIcon = Color(0xFF8B93A7);
 
   // ---- Surfaces ---------------------------------------------------------
   /// The atmospheric page ground used behind Home and the request flow.

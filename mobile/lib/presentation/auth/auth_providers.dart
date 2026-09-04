@@ -6,7 +6,13 @@ import 'package:sahayog_mobile/data/repositories/auth_repository_impl.dart';
 import 'package:sahayog_mobile/domain/repositories/auth_repository.dart';
 import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
 
-final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) => AuthRemoteDataSource());
+/// Login and register deliberately skip [sessionHttpClientProvider] — a 401
+/// from /login means a wrong password, not an expired session — but they
+/// still go through the resilient transport, so a login attempt with no
+/// signal fails fast with a typed offline error instead of hanging.
+final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>(
+  (ref) => AuthRemoteDataSource(client: ref.watch(baseHttpClientProvider)),
+);
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepositoryImpl(ref.watch(authRemoteDataSourceProvider), ref.watch(tokenStorageProvider));

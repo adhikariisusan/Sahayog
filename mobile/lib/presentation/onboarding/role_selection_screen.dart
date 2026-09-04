@@ -30,28 +30,24 @@ class RoleSelectionScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xxl),
               Text('Welcome to Sahayog', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
               const SizedBox(height: AppSpacing.sm),
-              Text(
-                'What brings you here?',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
-              ),
+              Text('What brings you here?', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
               const SizedBox(height: AppSpacing.xxxl),
               _RoleCard(
                 icon: Icons.home_outlined,
                 title: 'I Need a Service',
                 description: 'Find trusted people to help with your everyday needs.',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AuthScreen(role: 'CLIENT')),
-                ),
+                onTap: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => const AuthScreen(role: 'CLIENT'))),
               ),
               const SizedBox(height: AppSpacing.lg),
               _RoleCard(
                 icon: Icons.handyman_outlined,
                 title: "I'm a Service Provider",
                 description: 'Find local work and grow your services with Sahayog.',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AuthScreen(role: 'PROVIDER')),
-                ),
+                onTap: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => const AuthScreen(role: 'PROVIDER'))),
               ),
             ],
           ),
@@ -62,12 +58,7 @@ class RoleSelectionScreen extends StatelessWidget {
 }
 
 class _RoleCard extends StatelessWidget {
-  const _RoleCard({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.onTap,
-  });
+  const _RoleCard({required this.icon, required this.title, required this.description, required this.onTap});
 
   final IconData icon;
   final String title;

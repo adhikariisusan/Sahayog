@@ -57,8 +57,9 @@ class CategoryDetailScreen extends ConsumerWidget {
                   );
                 },
                 loading: () => const SahayogCardGridSkeleton(),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load these services.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load these services.',
                   onRetry: () => ref.invalidate(categoriesProvider),
                 ),
               ),

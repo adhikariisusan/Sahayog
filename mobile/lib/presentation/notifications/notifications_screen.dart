@@ -37,13 +37,15 @@ class NotificationsScreen extends ConsumerWidget {
                       padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
                       itemCount: notifications.length,
                       separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
-                      itemBuilder: (context, index) => _NotificationCard(notification: notifications[index]),
+                      itemBuilder: (context, index) =>
+                          RepaintBoundary(child: _NotificationCard(notification: notifications[index])),
                     ),
                   );
                 },
                 loading: () => const SahayogListSkeleton(itemCount: 4),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load notifications.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load notifications.',
                   onRetry: () => ref.invalidate(notificationsProvider),
                 ),
               ),
@@ -104,10 +106,7 @@ class _NotificationCard extends ConsumerWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: AppRadius.mdAll,
-            ),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: AppRadius.mdAll),
             child: Icon(icon, color: color, size: 19),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -117,9 +116,8 @@ class _NotificationCard extends ConsumerWidget {
               children: [
                 Text(
                   notification.title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
-                      ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500),
                 ),
                 const SizedBox(height: 2),
                 Text(notification.body, style: Theme.of(context).textTheme.bodySmall),

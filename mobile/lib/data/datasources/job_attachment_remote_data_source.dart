@@ -30,7 +30,7 @@ class JobAttachmentRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => JobAttachmentModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -58,7 +58,7 @@ class JobAttachmentRemoteDataSource {
       }),
     );
     if (response.statusCode != 201) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return JobAttachmentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

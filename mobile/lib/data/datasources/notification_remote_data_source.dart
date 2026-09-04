@@ -22,7 +22,7 @@ class NotificationRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => AppNotificationModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -35,7 +35,7 @@ class NotificationRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return AppNotificationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

@@ -27,11 +27,7 @@ class MessagesScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            SahayogAppBar(
-              title: 'Messages',
-              subtitle: 'Your job conversations',
-              showBack: !isRoot,
-            ),
+            SahayogAppBar(title: 'Messages', subtitle: 'Your job conversations', showBack: !isRoot),
             Expanded(
               child: conversationsAsync.when(
                 data: (conversations) => jobsAsync.when(
@@ -44,29 +40,40 @@ class MessagesScreen extends ConsumerWidget {
                       );
                     }
                     final jobsById = {for (final job in jobs) job.id: job};
-                    return ListView.separated(
-                      padding: AppSpacing.page
-                          .copyWith(top: AppSpacing.sm, bottom: AppSpacing.navBarClearance),
-                      itemCount: conversations.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
-                      itemBuilder: (context, index) {
-                        final conversation = conversations[index];
-                        final job = jobsById[conversation.jobId];
-                        final title = job?.title ?? 'Job #${conversation.jobId}';
-                        return _ConversationCard(
-                          title: title,
-                          onTap: () => _openChat(context, conversation, title),
-                        );
+                    return RefreshIndicator(
+                      onRefresh: () async {
+                        ref.invalidate(myConversationsProvider);
+                        ref.invalidate(jobsProvider);
                       },
+                      child: ListView.separated(
+                        padding: AppSpacing.page.copyWith(
+                          top: AppSpacing.sm,
+                          bottom: AppSpacing.navBarClearance(context),
+                        ),
+                        itemCount: conversations.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
+                        itemBuilder: (context, index) {
+                          final conversation = conversations[index];
+                          final job = jobsById[conversation.jobId];
+                          final title = job?.title ?? 'Job #${conversation.jobId}';
+                          return RepaintBoundary(
+                            child: _ConversationCard(
+                              title: title,
+                              onTap: () => _openChat(context, conversation, title),
+                            ),
+                          );
+                        },
+                      ),
                     );
                   },
                   loading: () => const SahayogListSkeleton(itemCount: 3),
                   error: (error, stackTrace) =>
-                      const SahayogErrorState(message: 'Unable to load conversations.'),
+                      SahayogErrorState.forError(error, fallback: 'Unable to load conversations.'),
                 ),
                 loading: () => const SahayogListSkeleton(itemCount: 3),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load conversations.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load conversations.',
                   onRetry: () => ref.invalidate(myConversationsProvider),
                 ),
               ),
@@ -79,7 +86,9 @@ class MessagesScreen extends ConsumerWidget {
 
   void _openChat(BuildContext context, Conversation conversation, String title) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ChatScreen(conversation: conversation, jobTitle: title)),
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(conversation: conversation, jobTitle: title),
+      ),
     );
   }
 }

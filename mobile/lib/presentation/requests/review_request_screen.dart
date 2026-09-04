@@ -118,8 +118,10 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                         semanticLabel: 'Back',
                       ),
                       const Spacer(),
-                      Text('Step $requestFlowStepCount of $requestFlowStepCount',
-                          style: theme.textTheme.bodySmall),
+                      Text(
+                        'Step $requestFlowStepCount of $requestFlowStepCount',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -166,8 +168,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (parentName != null)
-                                    Text(parentName, style: theme.textTheme.bodySmall),
+                                  if (parentName != null) Text(parentName, style: theme.textTheme.bodySmall),
                                   Text(widget.category.name, style: theme.textTheme.titleMedium),
                                 ],
                               ),
@@ -225,11 +226,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
             ),
             Padding(
               padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.xl),
-              child: SahayogPrimaryButton(
-                label: 'Post Request',
-                isLoading: _isSubmitting,
-                onPressed: _post,
-              ),
+              child: SahayogPrimaryButton(label: 'Post Request', isLoading: _isSubmitting, onPressed: _post),
             ),
           ],
         ),

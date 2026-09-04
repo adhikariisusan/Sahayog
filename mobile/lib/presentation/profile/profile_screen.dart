@@ -32,30 +32,34 @@ class ProfileScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Set My Location'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Used to estimate distance and travel time to jobs. Enter your device GPS coordinates, or any point for testing.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              SahayogTextField(
-                labelText: 'Latitude',
-                controller: latController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SahayogTextField(
-                labelText: 'Longitude',
-                controller: lngController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-              ),
-            ],
+        // Scrollable so the keyboard can never overflow the dialog: with
+        // three fields there is not enough room left on a small phone.
+        content: SingleChildScrollView(
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Used to estimate distance and travel time to jobs. Enter your device GPS coordinates, or any point for testing.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                SahayogTextField(
+                  labelText: 'Latitude',
+                  controller: latController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SahayogTextField(
+                  labelText: 'Longitude',
+                  controller: lngController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -71,7 +75,9 @@ class ProfileScreen extends ConsumerWidget {
     );
 
     if (confirmed == true) {
-      await ref.read(locationRepositoryProvider).updateMyLocation(
+      await ref
+          .read(locationRepositoryProvider)
+          .updateMyLocation(
             latitude: double.parse(latController.text),
             longitude: double.parse(lngController.text),
           );
@@ -116,7 +122,10 @@ class ProfileScreen extends ConsumerWidget {
             Expanded(
               child: userAsync.when(
                 data: (user) => ListView(
-                  padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.navBarClearance),
+                  padding: AppSpacing.page.copyWith(
+                    top: AppSpacing.sm,
+                    bottom: AppSpacing.navBarClearance(context),
+                  ),
                   children: [
                     AppSurface(
                       padding: const EdgeInsets.all(AppSpacing.xl),
@@ -191,15 +200,16 @@ class ProfileScreen extends ConsumerWidget {
                           _SettingsTile(
                             icon: Icons.handyman_outlined,
                             title: 'Manage Services',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const ProviderServicesScreen()),
-                            ),
+                            onTap: () =>
+                                Navigator.of(context)
+                                    .push(MaterialPageRoute(builder: (_) => const ProviderServicesScreen())),
                           ),
                           _SettingsTile(
                             icon: Icons.monetization_on_outlined,
                             title: 'Sahayog Coins',
-                            onTap: () => Navigator.of(context)
-                                .push(MaterialPageRoute(builder: (_) => const WalletScreen())),
+                            onTap: () =>
+                                Navigator.of(context)
+                                    .push(MaterialPageRoute(builder: (_) => const WalletScreen())),
                           ),
                           _SettingsTile(
                             icon: Icons.my_location_outlined,
@@ -216,8 +226,9 @@ class ProfileScreen extends ConsumerWidget {
                         _SettingsTile(
                           icon: Icons.help_outline_rounded,
                           title: 'Help / Report a Problem',
-                          onTap: () => ScaffoldMessenger.of(context)
-                              .showSnackBar(const SnackBar(content: Text('Help isn\'t available yet.'))),
+                          onTap: () =>
+                              ScaffoldMessenger.of(context)
+                                  .showSnackBar(const SnackBar(content: Text('Help isn\'t available yet.'))),
                         ),
                       ],
                     ),
@@ -230,8 +241,9 @@ class ProfileScreen extends ConsumerWidget {
                   ],
                 ),
                 loading: () => const SahayogLoadingState(),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load your profile.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load your profile.',
                   onRetry: () => ref.invalidate(currentUserProvider),
                 ),
               ),

@@ -43,10 +43,7 @@ class SahayogPriceBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceTint,
-        borderRadius: AppRadius.lgAll,
-      ),
+      decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.lgAll),
       child: Row(
         children: [
           Container(

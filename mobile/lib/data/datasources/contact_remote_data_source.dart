@@ -21,7 +21,7 @@ class ContactRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     return decoded['phone_number'] as String;
