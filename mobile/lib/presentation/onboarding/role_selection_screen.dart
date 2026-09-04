@@ -70,15 +70,15 @@ class _RoleCard extends StatelessWidget {
     return AppSurface(
       onTap: onTap,
       radius: AppRadius.xl,
-      shadows: AppShadows.raised,
+      level: SurfaceLevel.elevated,
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Row(
         children: [
           Container(
             width: 52,
             height: 52,
-            decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
-            child: Icon(icon, color: AppColors.accentBlue, size: 24),
+            decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.mdAll),
+            child: Icon(icon, color: context.colors.primary, size: 24),
           ),
           const SizedBox(width: AppSpacing.lg),
           Expanded(
@@ -92,7 +92,7 @@ class _RoleCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          const Icon(Icons.arrow_forward_rounded, color: AppColors.accentBlue, size: 19),
+          Icon(Icons.arrow_forward_rounded, color: context.colors.primary, size: 19),
         ],
       ),
     );

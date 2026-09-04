@@ -83,22 +83,22 @@ class _ServiceIllustration extends StatelessWidget {
       width: 58,
       height: 58,
       decoration: BoxDecoration(
-        color: highlighted ? AppColors.gold : AppColors.surface,
+        color: highlighted ? context.colors.coin : context.colors.surface,
         shape: BoxShape.circle,
-        boxShadow: AppShadows.card,
-        border: Border.all(color: highlighted ? AppColors.gold : AppColors.borderSoft),
+        boxShadow: AppShadows.card(context),
+        border: Border.all(color: highlighted ? context.colors.coin : context.colors.borderSoft),
       ),
-      child: Icon(icon, color: highlighted ? Colors.white : AppColors.accentBlue, size: 25),
+      child: Icon(icon, color: highlighted ? Colors.white : context.colors.primary, size: 25),
     );
 
     return Container(
       height: 156,
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: AppColors.panelGradient,
+          colors: context.colors.headerWash,
         ),
         borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
@@ -128,8 +128,8 @@ class _FeatureRow extends StatelessWidget {
         Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
-          child: Icon(icon, size: 19, color: AppColors.accentBlue),
+          decoration: BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdAll),
+          child: Icon(icon, size: 19, color: context.colors.primary),
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(

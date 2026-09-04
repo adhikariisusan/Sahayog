@@ -282,7 +282,7 @@ class _FlowHeader extends StatelessWidget {
                 child: Text(
                   category,
                   style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                      ?.copyWith(color: context.colors.primary, fontWeight: FontWeight.w600),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -406,9 +406,9 @@ class _PhotoUploadZone extends StatelessWidget {
       child: Container(
         height: 130,
         decoration: BoxDecoration(
-          color: AppColors.fieldFill,
+          color: context.colors.surfaceSubtle,
           borderRadius: AppRadius.lgAll,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: context.colors.border),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -416,13 +416,13 @@ class _PhotoUploadZone extends StatelessWidget {
             Container(
               width: 42,
               height: 42,
-              decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
-              child: const Icon(Icons.add_photo_alternate_outlined, color: AppColors.textMuted, size: 20),
+              decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.mdAll),
+              child: Icon(Icons.add_photo_alternate_outlined, color: context.colors.textMuted, size: 20),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'Upload photos',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: AppColors.textMuted),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: context.colors.textMuted),
             ),
             const SizedBox(height: 2),
             Text('Coming soon', style: Theme.of(context).textTheme.bodySmall),
@@ -484,12 +484,12 @@ class _ScheduleStep extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: hasLocation ? AppColors.accentBlue.withValues(alpha: 0.1) : AppColors.surfaceTint,
+                  color: hasLocation ? context.colors.primary.withValues(alpha: 0.1) : context.colors.primarySoft,
                   borderRadius: AppRadius.mdAll,
                 ),
                 child: Icon(
                   hasLocation ? Icons.place_rounded : Icons.add_location_alt_outlined,
-                  color: AppColors.accentBlue,
+                  color: context.colors.primary,
                   size: 20,
                 ),
               ),
@@ -516,7 +516,7 @@ class _ScheduleStep extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+              Icon(Icons.chevron_right_rounded, color: context.colors.textMuted),
             ],
           ),
         ),
@@ -553,11 +553,11 @@ class _BudgetStep extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Container(
             padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.lgAll),
+            decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.lgAll),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.lightbulb_outline_rounded, size: 18, color: AppColors.accentBlue),
+                Icon(Icons.lightbulb_outline_rounded, size: 18, color: context.colors.primary),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
@@ -644,14 +644,14 @@ class _ChoicePill extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
         decoration: BoxDecoration(
-          color: selected ? AppColors.accentBlue : AppColors.surface,
+          color: selected ? context.colors.primary : context.colors.surface,
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: selected ? AppColors.accentBlue : AppColors.border),
+          border: Border.all(color: selected ? context.colors.primary : context.colors.border),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : context.colors.textSecondary,
             fontSize: 13.5,
             fontWeight: FontWeight.w500,
           ),

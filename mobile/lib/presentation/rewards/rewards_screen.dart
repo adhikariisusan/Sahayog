@@ -111,10 +111,10 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.13),
+                  color: context.colors.coin.withValues(alpha: 0.13),
                   borderRadius: AppRadius.mdAll,
                 ),
-                child: const Icon(Icons.card_giftcard_outlined, color: AppColors.gold, size: 21),
+                child: Icon(Icons.card_giftcard_outlined, color: context.colors.coin, size: 21),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -132,11 +132,11 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          const Divider(height: 1, color: AppColors.borderSoft),
+          Divider(height: 1, color: context.colors.borderSoft),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              const Icon(Icons.monetization_on_rounded, size: 17, color: AppColors.gold),
+              Icon(Icons.monetization_on_rounded, size: 17, color: context.colors.coin),
               const SizedBox(width: 5),
               Text('${widget.reward.cost} coins', style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),

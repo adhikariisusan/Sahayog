@@ -4,11 +4,11 @@ import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/presentation/common/category_icons.dart';
 
-/// A category card for grid layouts (Categories screen, service browsing).
+/// A category card for grid layouts.
 ///
-/// Shows only real backend fields — [Category] has no rating, price or image,
-/// so the card leans on a tinted icon tile and typography for its visual
-/// weight rather than inventing numbers that would be fiction on screen.
+/// Shows only real backend fields — [Category] carries no rating, price or
+/// image, so the card leans on a tinted glyph and typography rather than
+/// inventing numbers that would be fiction on screen.
 class SahayogCategoryCard extends StatelessWidget {
   const SahayogCategoryCard({super.key, required this.category, required this.onTap});
 
@@ -23,7 +23,7 @@ class SahayogCategoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _CategoryGlyph(slug: category.slug),
+          CategoryGlyph(slug: category.slug),
           const Spacer(),
           Text(
             category.name,
@@ -46,8 +46,8 @@ class SahayogCategoryCard extends StatelessWidget {
   }
 }
 
-/// A wide horizontal card for the Home rails — same information as
-/// [SahayogCategoryCard] in a landscape shape.
+/// A wide horizontal card for the home rails — the same information in a
+/// landscape shape, with an explicit call to action.
 class SahayogServiceCard extends StatelessWidget {
   const SahayogServiceCard({super.key, required this.category, required this.onTap});
 
@@ -56,43 +56,57 @@ class SahayogServiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+
     return SizedBox(
-      width: 168,
+      width: 240,
       child: AppSurface(
         onTap: onTap,
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Row(
           children: [
-            _CategoryGlyph(slug: category.slug, tinted: true),
-            const SizedBox(height: AppSpacing.md),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  category.name,
-                  style: Theme.of(context).textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Request now',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
-                      ),
+            CategoryGlyph(slug: category.slug, size: 48),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    category.name,
+                    style: Theme.of(context).textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (category.description != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      category.description!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 2),
-                    const Icon(Icons.arrow_forward_rounded, size: 13, color: AppColors.accentBlue),
                   ],
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Request',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: c.primary, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      Icon(Icons.arrow_forward_rounded, size: 13, color: c.primary),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -101,7 +115,7 @@ class SahayogServiceCard extends StatelessWidget {
   }
 }
 
-/// The tappable icon-and-label chip used in the Home categories rail.
+/// The circular icon-and-label chip in the home categories rail.
 class SahayogCategoryChip extends StatelessWidget {
   const SahayogCategoryChip({super.key, required this.category, required this.onTap});
 
@@ -110,23 +124,24 @@ class SahayogCategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.lg),
+      borderRadius: AppRadius.mdAll,
       child: SizedBox(
-        width: 78,
+        width: 76,
         child: Column(
           children: [
             Container(
-              width: 60,
-              height: 60,
+              width: 54,
+              height: 54,
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: c.primarySoft,
                 shape: BoxShape.circle,
-                boxShadow: AppShadows.card,
-                border: Border.all(color: AppColors.borderSoft),
+                border: Border.all(color: c.primary.withValues(alpha: 0.14)),
               ),
-              child: Icon(iconForCategorySlug(category.slug), color: AppColors.accentBlue, size: 25),
+              child: Icon(iconForCategorySlug(category.slug), color: c.primary, size: 23),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -134,10 +149,10 @@ class SahayogCategoryChip extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 height: 1.25,
-                color: AppColors.textSecondary,
+                color: c.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -148,23 +163,22 @@ class SahayogCategoryChip extends StatelessWidget {
   }
 }
 
-/// The tinted rounded-square icon tile shared by the category cards.
-class _CategoryGlyph extends StatelessWidget {
-  const _CategoryGlyph({required this.slug, this.tinted = false});
+/// The tinted rounded-square icon tile shared across cards.
+class CategoryGlyph extends StatelessWidget {
+  const CategoryGlyph({super.key, required this.slug, this.size = 46});
 
   final String slug;
-  final bool tinted;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+
     return Container(
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        color: tinted ? AppColors.accentBlue.withValues(alpha: 0.09) : AppColors.surfaceTint,
-        borderRadius: AppRadius.mdAll,
-      ),
-      child: Icon(iconForCategorySlug(slug), color: AppColors.accentBlue, size: 22),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: c.primarySoft, borderRadius: AppRadius.mdAll),
+      child: Icon(iconForCategorySlug(slug), color: c.primary, size: size * 0.46),
     );
   }
 }

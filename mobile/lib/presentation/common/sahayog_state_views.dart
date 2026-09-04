@@ -4,12 +4,40 @@ import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 
-/// Drives every [SahayogSkeletonBox] beneath it from a single ticker.
+/// A placeholder block.
 ///
-/// One controller per box meant a four-item list skeleton ran 20 of them at
-/// once, each rebuilding every frame — the most expensive screen in the app,
-/// running at exactly the moment the device is already busy waiting on the
-/// network. The scope collapses that to one.
+/// Static by default. The previous build gave every box its own
+/// [AnimationController] — twenty of them on one loading screen, all
+/// rebuilding each frame at exactly the moment the device is already busy
+/// waiting on the network. Loading should feel calm, so the shimmer is now
+/// opt-in via [SahayogShimmerScope] and shares a single ticker.
+class SahayogSkeletonBox extends StatelessWidget {
+  const SahayogSkeletonBox({super.key, this.width, this.height = 14, this.radius = AppRadius.sm});
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final animation = _ShimmerTicker.maybeOf(context);
+
+    Widget box(Color color) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
+        );
+
+    if (animation == null) return box(c.surfaceSubtle);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) => box(Color.lerp(c.surfaceSubtle, c.primarySoft, animation.value)!),
+    );
+  }
+}
+
+/// Drives every [SahayogSkeletonBox] beneath it from one ticker.
 class SahayogShimmerScope extends StatefulWidget {
   const SahayogShimmerScope({super.key, required this.child});
 
@@ -22,7 +50,7 @@ class SahayogShimmerScope extends StatefulWidget {
 class _SahayogShimmerScopeState extends State<SahayogShimmerScope> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1100),
+    duration: const Duration(milliseconds: 1200),
   );
 
   @override
@@ -46,9 +74,7 @@ class _SahayogShimmerScopeState extends State<SahayogShimmerScope> with SingleTi
   }
 
   @override
-  Widget build(BuildContext context) {
-    return _ShimmerTicker(animation: _controller, child: widget.child);
-  }
+  Widget build(BuildContext context) => _ShimmerTicker(animation: _controller, child: widget.child);
 }
 
 class _ShimmerTicker extends InheritedWidget {
@@ -63,40 +89,8 @@ class _ShimmerTicker extends InheritedWidget {
   bool updateShouldNotify(_ShimmerTicker oldWidget) => oldWidget.animation != animation;
 }
 
-/// A placeholder block. Shimmers only when wrapped in a
-/// [SahayogShimmerScope]; standalone it renders as a static tinted box, which
-/// is the correct fallback rather than silently starting its own ticker.
-class SahayogSkeletonBox extends StatelessWidget {
-  const SahayogSkeletonBox({super.key, this.width, this.height = 14, this.radius = AppRadius.sm});
-
-  final double? width;
-  final double height;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final animation = _ShimmerTicker.maybeOf(context);
-
-    if (animation == null) {
-      return _box(AppColors.surfaceTint);
-    }
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) =>
-          _box(Color.lerp(AppColors.surfaceTint, AppColors.fieldFill, animation.value)!),
-    );
-  }
-
-  Widget _box(Color? color) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
-  );
-}
-
-/// Generic centred spinner. Prefer a purpose-built skeleton
-/// ([SahayogListSkeleton], [SahayogCardGridSkeleton]) wherever the eventual
-/// layout is known — a spinner is the fallback, not the default.
+/// Generic centred spinner. Prefer a purpose-built skeleton wherever the
+/// eventual layout is known — a spinner is the fallback, not the default.
 class SahayogLoadingState extends StatelessWidget {
   const SahayogLoadingState({super.key});
 
@@ -104,7 +98,7 @@ class SahayogLoadingState extends StatelessWidget {
   Widget build(BuildContext context) => const Center(child: CircularProgressIndicator(strokeWidth: 2.5));
 }
 
-/// Skeleton for a vertical list of cards (requests, jobs, conversations).
+/// Skeleton for a vertical list of cards.
 class SahayogListSkeleton extends StatelessWidget {
   const SahayogListSkeleton({super.key, this.itemCount = 4});
 
@@ -124,17 +118,17 @@ class SahayogListSkeleton extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: SahayogSkeletonBox(height: 16)),
+                  SahayogSkeletonBox(width: 40, height: 40, radius: AppRadius.md),
                   SizedBox(width: AppSpacing.md),
-                  SahayogSkeletonBox(width: 64, height: 22, radius: AppRadius.pill),
+                  Expanded(child: SahayogSkeletonBox(height: 15)),
+                  SizedBox(width: AppSpacing.md),
+                  SahayogSkeletonBox(width: 60, height: 22, radius: AppRadius.pill),
                 ],
               ),
-              SizedBox(height: AppSpacing.md),
+              SizedBox(height: AppSpacing.lg),
               SahayogSkeletonBox(height: 12),
               SizedBox(height: AppSpacing.sm),
               SahayogSkeletonBox(width: 180, height: 12),
-              SizedBox(height: AppSpacing.lg),
-              SahayogSkeletonBox(width: 100, height: 18),
             ],
           ),
         ),
@@ -143,7 +137,7 @@ class SahayogListSkeleton extends StatelessWidget {
   }
 }
 
-/// Skeleton for a two-column card grid (categories, services).
+/// Skeleton for a two-column card grid.
 class SahayogCardGridSkeleton extends StatelessWidget {
   const SahayogCardGridSkeleton({super.key, this.itemCount = 6});
 
@@ -179,13 +173,12 @@ class SahayogCardGridSkeleton extends StatelessWidget {
   }
 }
 
-/// A friendly, non-technical error view with a retry action. Never renders
-/// the raw exception text — callers pass a short, human message instead.
+/// A friendly, non-technical error view. Never renders raw exception text.
 ///
 /// Prefer [SahayogErrorState.forError], which reads the typed [AppFailure]
-/// thrown by the data layer and adapts the icon, headline and copy: "you are
-/// offline" and "our server broke" are different problems with different user
-/// actions, and collapsing them into one message leaves people stuck.
+/// from the data layer: "you are offline" and "our server broke" are
+/// different problems with different user actions, and collapsing them into
+/// one message leaves people stuck.
 class SahayogErrorState extends StatelessWidget {
   const SahayogErrorState({
     super.key,
@@ -193,47 +186,49 @@ class SahayogErrorState extends StatelessWidget {
     this.onRetry,
     this.title = 'Something went wrong',
     this.icon = Icons.error_outline_rounded,
+    this.tone = SahayogErrorTone.neutral,
   });
 
-  /// Builds the right variant for whatever the provider threw. [fallback] is
-  /// used only for errors that aren't a typed [AppFailure] — a programming
-  /// bug rather than a network condition.
-  factory SahayogErrorState.forError(Object? error, {required String fallback, VoidCallback? onRetry}) {
+  factory SahayogErrorState.forError(
+    Object? error, {
+    required String fallback,
+    VoidCallback? onRetry,
+  }) {
     if (error is! AppFailure) {
       return SahayogErrorState(message: fallback, onRetry: onRetry);
     }
     return switch (error.kind) {
       FailureKind.offline => SahayogErrorState(
-        icon: Icons.wifi_off_rounded,
-        title: 'No internet connection',
-        message: 'Check your mobile data or wifi, then try again.',
-        onRetry: onRetry,
-      ),
+          icon: Icons.wifi_off_rounded,
+          title: 'No internet connection',
+          message: 'Check your mobile data or wifi, then try again.',
+          onRetry: onRetry,
+        ),
       FailureKind.timeout => SahayogErrorState(
-        icon: Icons.hourglass_empty_rounded,
-        title: 'That took too long',
-        message: 'Your connection is very slow right now. Try again in a moment.',
-        onRetry: onRetry,
-      ),
+          icon: Icons.hourglass_empty_rounded,
+          title: 'That took too long',
+          message: 'Your connection is very slow right now. Try again in a moment.',
+          onRetry: onRetry,
+        ),
       FailureKind.server => SahayogErrorState(
-        icon: Icons.cloud_off_rounded,
-        title: 'Sahayog is having trouble',
-        message: 'This is on our side, not yours. Please try again shortly.',
-        onRetry: onRetry,
-      ),
-      // A 401 is already being handled by SessionAwareHttpClient, which routes
-      // back to login; this is just what shows during that hand-off.
+          icon: Icons.cloud_off_rounded,
+          title: 'Sahayog is having trouble',
+          message: 'This is on our side, not yours. Please try again shortly.',
+          onRetry: onRetry,
+        ),
       FailureKind.unauthorized => SahayogErrorState(
-        icon: Icons.lock_outline_rounded,
-        title: 'Please log in again',
-        message: error.message,
-      ),
+          icon: Icons.lock_outline_rounded,
+          title: 'Please log in again',
+          message: error.message,
+          tone: SahayogErrorTone.warning,
+        ),
       FailureKind.rejected => SahayogErrorState(
-        icon: Icons.info_outline_rounded,
-        title: 'That didn\'t work',
-        message: error.message,
-        onRetry: onRetry,
-      ),
+          icon: Icons.info_outline_rounded,
+          title: 'That didn\'t work',
+          message: error.message,
+          onRetry: onRetry,
+          tone: SahayogErrorTone.warning,
+        ),
       FailureKind.unknown => SahayogErrorState(message: fallback, onRetry: onRetry),
     };
   }
@@ -242,9 +237,13 @@ class SahayogErrorState extends StatelessWidget {
   final String title;
   final IconData icon;
   final VoidCallback? onRetry;
+  final SahayogErrorTone tone;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final accent = tone == SahayogErrorTone.warning ? c.warning : c.primary;
+
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xxl),
@@ -252,20 +251,25 @@ class SahayogErrorState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(color: AppColors.surfaceTint, shape: BoxShape.circle),
-              child: Icon(icon, color: AppColors.accentBlue, size: 28),
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(color: accent.withValues(alpha: 0.1), shape: BoxShape.circle),
+              child: Icon(icon, color: accent, size: 28),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.xl),
             Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
             if (onRetry != null) ...[
               const SizedBox(height: AppSpacing.xl),
               SizedBox(
-                width: 160,
-                child: SahayogPrimaryButton(label: 'Try Again', onPressed: onRetry, compact: true),
+                width: 170,
+                child: SahayogPrimaryButton(
+                  label: 'Try Again',
+                  icon: Icons.refresh_rounded,
+                  onPressed: onRetry,
+                  size: SahayogButtonSize.compact,
+                ),
               ),
             ],
           ],
@@ -274,6 +278,10 @@ class SahayogErrorState extends StatelessWidget {
     );
   }
 }
+
+/// Whether an error reads as a system problem (neutral) or as something the
+/// user needs to act on (warning).
+enum SahayogErrorTone { neutral, warning }
 
 /// An intentional, polished empty state — never a blank page.
 class SahayogEmptyState extends StatelessWidget {
@@ -284,6 +292,8 @@ class SahayogEmptyState extends StatelessWidget {
     this.message,
     this.actionLabel,
     this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   final IconData icon;
@@ -291,42 +301,113 @@ class SahayogEmptyState extends StatelessWidget {
   final String? message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+
     return Center(
       child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xxl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 84,
-                height: 84,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceTint,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.accentBlue.withValues(alpha: 0.08), width: 6),
-                ),
-                child: Icon(icon, color: AppColors.accentBlue, size: 34),
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // A restrained glyph, not an oversized illustration.
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: c.primarySoft,
+                shape: BoxShape.circle,
+                border: Border.all(color: c.primary.withValues(alpha: 0.12), width: 5),
               ),
+              child: Icon(icon, color: c.primary, size: 30),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+            if (message != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(message!, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+            ],
+            if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: AppSpacing.xl),
-              Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
-              if (message != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(message!, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
-              ],
-              if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: AppSpacing.xl),
-                SizedBox(
-                  width: 220,
-                  child: SahayogPrimaryButton(label: actionLabel!, onPressed: onAction),
+              SizedBox(
+                width: 220,
+                child: SahayogPrimaryButton(label: actionLabel!, onPressed: onAction),
+              ),
+            ],
+            if (secondaryActionLabel != null && onSecondaryAction != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                width: 220,
+                child: SahayogSecondaryButton(
+                  label: secondaryActionLabel!,
+                  onPressed: onSecondaryAction,
+                  size: SahayogButtonSize.compact,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A quiet inline banner for degraded connectivity.
+///
+/// Deliberately not a full red error screen: being offline is a condition,
+/// not a failure, and the content underneath is usually still worth reading.
+class SahayogOfflineBanner extends StatelessWidget {
+  const SahayogOfflineBanner({super.key, this.onRetry, this.message});
+
+  final VoidCallback? onRetry;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return Container(
+      margin: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: c.warning.withValues(alpha: 0.1),
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: c.warning.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 18, color: c.warning),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "You're offline",
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 13.5, color: c.warning),
+                ),
+                Text(
+                  message ?? 'Some information may be outdated.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
-            ],
+            ),
           ),
-        ),
+          if (onRetry != null)
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                foregroundColor: c.warning,
+                minimumSize: const Size(48, 44),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              ),
+              child: const Text('Retry', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
+        ],
       ),
     );
   }

@@ -65,35 +65,35 @@ class _NotificationCard extends ConsumerWidget {
   /// Maps the backend's notification type to an icon and an accent colour,
   /// so a "coins earned" update reads differently at a glance from a
   /// "job completed" one.
-  (IconData, Color) get _visual {
+  (IconData, Color) _visual(BuildContext context) {
     switch (notification.type) {
       case 'OFFER_RECEIVED':
-        return (Icons.local_offer_outlined, AppColors.accentBlue);
+        return (Icons.local_offer_outlined, context.colors.primary);
       case 'OFFER_ACCEPTED':
-        return (Icons.handshake_outlined, AppColors.success);
+        return (Icons.handshake_outlined, context.colors.success);
       case 'JOB_STARTED':
-        return (Icons.play_circle_outline_rounded, AppColors.accentBlue);
+        return (Icons.play_circle_outline_rounded, context.colors.primary);
       case 'JOB_COMPLETED':
-        return (Icons.check_circle_outline_rounded, AppColors.success);
+        return (Icons.check_circle_outline_rounded, context.colors.success);
       case 'COINS_EARNED':
-        return (Icons.monetization_on_outlined, AppColors.gold);
+        return (Icons.monetization_on_outlined, context.colors.coin);
       case 'MESSAGE_RECEIVED':
-        return (Icons.chat_bubble_outline_rounded, AppColors.accentBlue);
+        return (Icons.chat_bubble_outline_rounded, context.colors.primary);
       default:
-        return (Icons.notifications_none_rounded, AppColors.textMuted);
+        return (Icons.notifications_none_rounded, context.colors.textMuted);
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (icon, color) = _visual;
+    final (icon, color) = _visual(context);
     final isUnread = !notification.isRead;
 
     return AppSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       // Unread items get a faint tinted ground and a dot, so the list is
       // scannable without shouting.
-      color: isUnread ? AppColors.surfaceTint : AppColors.surface,
+      color: isUnread ? context.colors.primarySoft : context.colors.surface,
       onTap: isUnread
           ? () async {
               await ref.read(notificationRepositoryProvider).markAsRead(notification.id);
@@ -130,7 +130,7 @@ class _NotificationCard extends ConsumerWidget {
               margin: const EdgeInsets.only(top: 6),
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(color: AppColors.accentBlue, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: context.colors.primary, shape: BoxShape.circle),
             ),
           ],
         ],

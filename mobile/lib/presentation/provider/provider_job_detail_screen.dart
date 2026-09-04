@@ -103,7 +103,7 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
 
     return SahayogScaffold(
       gradient: true,
-      gradientColors: AppColors.workGradient,
+      gradientColors: context.colors.headerWash,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -119,10 +119,10 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                       Container(
                         width: 48,
                         height: 48,
-                        decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
+                        decoration: BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdAll),
                         child: Icon(
                           iconForCategorySlug(category?.slug ?? ''),
-                          color: AppColors.accentBlue,
+                          color: context.colors.primary,
                           size: 23,
                         ),
                       ),
@@ -135,7 +135,7 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                               Text(
                                 category.name,
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.accentBlue,
+                                  color: context.colors.primary,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -182,10 +182,10 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                               label: 'Photos',
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.photo_library_outlined,
                                     size: 16,
-                                    color: AppColors.textMuted,
+                                    color: context.colors.textMuted,
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Text(
@@ -204,9 +204,9 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
             if (isOpen)
               Container(
                 padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.md),
-                decoration: const BoxDecoration(
-                  color: AppColors.surface,
-                  border: Border(top: BorderSide(color: AppColors.borderSoft)),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  border: Border(top: BorderSide(color: context.colors.borderSoft)),
                 ),
                 child: SafeArea(
                   top: false,

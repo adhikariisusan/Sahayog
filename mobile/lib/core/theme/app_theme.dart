@@ -3,201 +3,214 @@ import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
-/// Sahayog's visual design system: typography and shared component styling
-/// (buttons, inputs, cards, app bar). One place so screens stay visually
-/// consistent without repeating decoration code.
+/// Sahayog's visual design system.
 ///
-/// Type scale (Poppins throughout — one family, no mixing):
-///   displaySmall 30 / headlineMedium 26 / headlineSmall 22
-///   titleLarge   19 / titleMedium    16 / titleSmall    14.5
-///   bodyLarge    14.5 / bodyMedium   13.5 / bodySmall   12
-/// Only headings carry weight 600–700; body copy stays at 400 so the
-/// hierarchy comes from size and colour rather than everything being bold.
+/// Both themes are generated from one [_build] so they can never drift apart:
+/// light and dark differ only by the [SahayogColors] set handed in, which is
+/// also what lets the theme switch animate as a single cross-fade.
+///
+/// Type scale (Inter throughout — one family, no mixing):
+///   display 32 · headline 28 / 24 · title 20 / 17 / 15
+///   body 15 / 14 · caption 12 · button 15 · nav 11.5
+/// Weight carries hierarchy alongside size: only headings reach 600–700, so
+/// body copy stays at 400 and paragraphs are never bolded wholesale.
 abstract class AppTheme {
   const AppTheme._();
 
-  static const String fontFamily = 'Poppins';
+  static const String fontFamily = 'Inter';
 
-  /// Retained for existing call sites; new code should prefer
-  /// [AppRadius] / [AppSpacing] directly.
+  /// Retained for existing call sites; prefer [AppRadius] / [AppSpacing].
   static const double radius = AppRadius.md;
   static const EdgeInsets screenPadding = AppSpacing.page;
 
-  static TextTheme get _textTheme => const TextTheme(
-    displaySmall: TextStyle(fontSize: 30, height: 1.22, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.5),
-    headlineMedium: TextStyle(fontSize: 26, height: 1.25, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.4),
-    headlineSmall: TextStyle(fontSize: 22, height: 1.3, fontWeight: FontWeight.w600, color: AppColors.textPrimary, letterSpacing: -0.3),
-    titleLarge: TextStyle(fontSize: 19, height: 1.3, fontWeight: FontWeight.w600, color: AppColors.textPrimary, letterSpacing: -0.2),
-    titleMedium: TextStyle(fontSize: 16, height: 1.35, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-    titleSmall: TextStyle(fontSize: 14.5, height: 1.35, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-    bodyLarge: TextStyle(fontSize: 14.5, height: 1.45, fontWeight: FontWeight.w400, color: AppColors.textPrimary),
-    bodyMedium: TextStyle(fontSize: 13.5, height: 1.45, fontWeight: FontWeight.w400, color: AppColors.textSecondary),
-    bodySmall: TextStyle(fontSize: 12, height: 1.4, fontWeight: FontWeight.w400, color: AppColors.textMuted),
-    labelLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-    labelMedium: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
-  );
+  static ThemeData get light => _build(SahayogColors.light, Brightness.light);
+  static ThemeData get dark => _build(SahayogColors.dark, Brightness.dark);
 
-  static ThemeData get light {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.accentBlue,
-      brightness: Brightness.light,
-      primary: AppColors.accentBlue,
-      secondary: AppColors.gold,
-      surface: AppColors.surface,
-      error: AppColors.error,
-    );
+  /// Inter is optically large at a given point size and needs slightly
+  /// negative tracking at display sizes to avoid looking loose.
+  static TextTheme _textTheme(SahayogColors c) => TextTheme(
+        displaySmall: TextStyle(
+            fontSize: 32, height: 1.15, fontWeight: FontWeight.w700, color: c.textPrimary, letterSpacing: -0.8),
+        headlineMedium: TextStyle(
+            fontSize: 28, height: 1.2, fontWeight: FontWeight.w700, color: c.textPrimary, letterSpacing: -0.6),
+        headlineSmall: TextStyle(
+            fontSize: 24, height: 1.25, fontWeight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.4),
+        titleLarge: TextStyle(
+            fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.3),
+        titleMedium: TextStyle(
+            fontSize: 17, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.2),
+        titleSmall: TextStyle(
+            fontSize: 15, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.1),
+        bodyLarge: TextStyle(fontSize: 15, height: 1.5, fontWeight: FontWeight.w400, color: c.textPrimary),
+        bodyMedium: TextStyle(fontSize: 14, height: 1.5, fontWeight: FontWeight.w400, color: c.textSecondary),
+        bodySmall: TextStyle(fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w400, color: c.textMuted),
+        labelLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
+        labelMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.textSecondary),
+        labelSmall: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: c.textMuted),
+      );
+
+  static ThemeData _build(SahayogColors c, Brightness brightness) {
+    final text = _textTheme(c);
 
     return ThemeData(
       useMaterial3: true,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.canvas,
+      brightness: brightness,
       fontFamily: fontFamily,
-      textTheme: _textTheme,
+      scaffoldBackgroundColor: c.background,
+      canvasColor: c.background,
+      extensions: [c],
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: c.primary,
+        onPrimary: c.onPrimary,
+        secondary: c.coin,
+        onSecondary: brightness == Brightness.light ? Colors.white : const Color(0xFF06170E),
+        surface: c.surface,
+        onSurface: c.textPrimary,
+        error: c.error,
+        onError: Colors.white,
+        outline: c.border,
+        surfaceContainerHighest: c.surfaceSubtle,
+      ),
+      textTheme: text,
       splashFactory: InkSparkle.splashFactory,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: c.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontFamily: fontFamily,
-          fontSize: 19,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
-          letterSpacing: -0.2,
-        ),
+        titleTextStyle: text.titleLarge,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.accentBlue,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.accentBlue.withValues(alpha: 0.4),
-          disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
-          // 52 is a comfortable thumb target without the button dominating
-          // the screen; full-bleed height is reserved for real primary CTAs.
-          minimumSize: const Size.fromHeight(52),
-          elevation: 0,
-          textStyle: const TextStyle(fontFamily: fontFamily, fontSize: 15.5, fontWeight: FontWeight.w600),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+        style: ButtonStyle(
+          // WidgetStateProperty rather than styleFrom so pressed and disabled
+          // are real designed states, not opacity applied to the base fill.
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) return c.primary.withValues(alpha: 0.35);
+            if (states.contains(WidgetState.pressed)) return c.primaryPressed;
+            return c.primary;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled) ? c.onPrimary.withValues(alpha: 0.7) : c.onPrimary,
+          ),
+          overlayColor: WidgetStatePropertyAll(c.onPrimary.withValues(alpha: 0.08)),
+          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
+          elevation: const WidgetStatePropertyAll(0),
+          textStyle: WidgetStatePropertyAll(
+            TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.1),
+          ),
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadius.buttonAll)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.accentBlue,
-          backgroundColor: AppColors.surface,
-          side: BorderSide(color: AppColors.accentBlue.withValues(alpha: 0.35)),
-          minimumSize: const Size.fromHeight(52),
-          textStyle: const TextStyle(fontFamily: fontFamily, fontSize: 15.5, fontWeight: FontWeight.w600),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.pressed) ? c.primarySoft : c.surface,
+          ),
+          foregroundColor: WidgetStatePropertyAll(c.primary),
+          side: WidgetStatePropertyAll(BorderSide(color: c.primary.withValues(alpha: 0.4))),
+          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
+          textStyle: WidgetStatePropertyAll(
+            TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.1),
+          ),
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadius.buttonAll)),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.accentBlue,
+          foregroundColor: c.primary,
           textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.fieldFill,
+        fillColor: c.surfaceSubtle,
         contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.lg),
-        hintStyle: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w400),
-        labelStyle: const TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w500),
-        floatingLabelStyle: const TextStyle(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
-        border: OutlineInputBorder(borderRadius: AppRadius.mdAll, borderSide: const BorderSide(color: AppColors.border)),
-        enabledBorder: OutlineInputBorder(borderRadius: AppRadius.mdAll, borderSide: const BorderSide(color: AppColors.border)),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: const BorderSide(color: AppColors.accentBlue, width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(borderRadius: AppRadius.mdAll, borderSide: const BorderSide(color: AppColors.error)),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
-        ),
+        hintStyle: TextStyle(color: c.textMuted, fontWeight: FontWeight.w400, fontSize: 14.5),
+        labelStyle: TextStyle(color: c.textSecondary, fontWeight: FontWeight.w500),
+        floatingLabelStyle: TextStyle(color: c.primary, fontWeight: FontWeight.w600),
+        border: _inputBorder(c.border),
+        enabledBorder: _inputBorder(c.border),
+        // A 1.5px sage edge is the focus ring; anything heavier reads as an error.
+        focusedBorder: _inputBorder(c.primary, width: 1.5),
+        errorBorder: _inputBorder(c.error),
+        focusedErrorBorder: _inputBorder(c.error, width: 1.5),
+        disabledBorder: _inputBorder(c.borderSoft),
+        errorStyle: TextStyle(color: c.error, fontSize: 12.5, fontWeight: FontWeight.w500),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.surface,
+        color: c.surface,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.lgAll,
-          side: const BorderSide(color: AppColors.borderSoft),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll, side: BorderSide(color: c.borderSoft)),
       ),
-      dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.surface,
+      dividerTheme: DividerThemeData(color: c.borderSoft, thickness: 1, space: 1),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: c.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.xlAll),
-        titleTextStyle: const TextStyle(
-          fontFamily: fontFamily,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
-        ),
+        titleTextStyle: text.titleMedium,
+        contentTextStyle: text.bodyMedium,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.textPrimary,
-        contentTextStyle: const TextStyle(fontFamily: fontFamily, color: Colors.white, fontSize: 13.5),
+        backgroundColor: c.textPrimary,
+        contentTextStyle: TextStyle(fontFamily: fontFamily, color: c.background, fontSize: 14),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.fieldFill,
-        selectedColor: AppColors.accentBlue,
+        backgroundColor: c.surfaceSubtle,
+        selectedColor: c.primary,
         side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
-        labelStyle: const TextStyle(fontFamily: fontFamily, fontSize: 13.5, fontWeight: FontWeight.w500),
+        labelStyle: TextStyle(fontFamily: fontFamily, fontSize: 13.5, fontWeight: FontWeight.w500),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
       ),
-      segmentedButtonTheme: SegmentedButtonThemeData(
-        style: SegmentedButton.styleFrom(
-          backgroundColor: AppColors.fieldFill,
-          selectedBackgroundColor: AppColors.accentBlue,
-          selectedForegroundColor: Colors.white,
-          foregroundColor: AppColors.textSecondary,
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Colors.white : c.surface,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? c.primary : c.surfaceSubtle,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? c.primary : c.border,
         ),
       ),
       checkboxTheme: CheckboxThemeData(
         fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? AppColors.accentBlue : Colors.transparent,
+          (states) => states.contains(WidgetState.selected) ? c.primary : Colors.transparent,
         ),
-        side: const BorderSide(color: AppColors.textMuted, width: 1.5),
+        checkColor: WidgetStatePropertyAll(c.onPrimary),
+        side: BorderSide(color: c.textMuted, width: 1.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? AppColors.accentBlue : AppColors.textMuted,
+          (states) => states.contains(WidgetState.selected) ? c.primary : c.textMuted,
         ),
       ),
-      sliderTheme: const SliderThemeData(
-        activeTrackColor: AppColors.accentBlue,
-        thumbColor: AppColors.accentBlue,
-        inactiveTrackColor: AppColors.surfaceTint,
+      sliderTheme: SliderThemeData(
+        activeTrackColor: c.primary,
+        thumbColor: c.primary,
+        inactiveTrackColor: c.surfaceSubtle,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.accentBlue),
-      listTileTheme: const ListTileThemeData(
-        iconColor: AppColors.accentBlue,
-        titleTextStyle: TextStyle(
-          fontFamily: fontFamily,
-          fontSize: 14.5,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
-        ),
-        subtitleTextStyle: TextStyle(fontFamily: fontFamily, fontSize: 12.5, color: AppColors.textMuted),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary, linearTrackColor: c.surfaceSubtle),
+      listTileTheme: ListTileThemeData(
+        iconColor: c.primary,
+        titleTextStyle: text.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+        subtitleTextStyle: text.bodySmall,
       ),
+      iconTheme: IconThemeData(color: c.textSecondary),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),
@@ -207,4 +220,9 @@ abstract class AppTheme {
       ),
     );
   }
+
+  static OutlineInputBorder _inputBorder(Color color, {double width = 1}) => OutlineInputBorder(
+        borderRadius: AppRadius.inputAll,
+        borderSide: BorderSide(color: color, width: width),
+      );
 }

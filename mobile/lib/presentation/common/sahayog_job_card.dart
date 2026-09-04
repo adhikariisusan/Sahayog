@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
-import 'package:sahayog_mobile/presentation/common/category_icons.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_category_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_status_chip.dart';
 
 /// A job/request summary card, used by both sides of the marketplace.
 ///
-/// Shows only fields the backend actually returns (title, description,
-/// offered amount, status, address) plus [metaLine], which callers pass when
-/// they have genuinely resolved extra context — e.g. the Provider job feed
-/// passes real distance/ETA from `GET /jobs/{id}/route`. Nothing here is
-/// fabricated: there is no schedule field on `Job`, so no card invents one.
+/// Built to be scanned: category, then title, then the two facts that decide
+/// whether to tap — price and where it is. Shows only fields the backend
+/// actually returns, plus [metaLine] where the caller has genuinely resolved
+/// extra context (the provider feed passes real distance from
+/// `GET /jobs/{id}/route`). There is no schedule field on `Job`, so no card
+/// invents one.
 class SahayogJobCard extends StatelessWidget {
   const SahayogJobCard({
     super.key,
@@ -26,17 +27,17 @@ class SahayogJobCard extends StatelessWidget {
   final Job job;
   final VoidCallback? onTap;
   final Widget? trailingActions;
-
-  /// Resolved category name, when the caller has the category list to hand.
   final String? categoryName;
   final String? categorySlug;
 
-  /// A short secondary line, e.g. "2.4 km away · Approx. 12 min".
+  /// e.g. "2.4 km · ~12 min".
   final String? metaLine;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final c = context.colors;
+    final location = job.address;
 
     return AppSurface(
       onTap: onTap,
@@ -47,12 +48,7 @@ class SahayogJobCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
-                child: Icon(iconForCategorySlug(categorySlug ?? ''), color: AppColors.accentBlue, size: 20),
-              ),
+              CategoryGlyph(slug: categorySlug ?? '', size: 42),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -62,7 +58,7 @@ class SahayogJobCard extends StatelessWidget {
                       Text(
                         categoryName!,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.accentBlue,
+                          color: c.primary,
                           fontWeight: FontWeight.w600,
                         ),
                         maxLines: 1,
@@ -78,7 +74,7 @@ class SahayogJobCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              SahayogStatusChip(status: job.status),
+              SahayogStatusChip(status: job.status, compact: true),
             ],
           ),
           if (job.description.isNotEmpty) ...[
@@ -93,38 +89,29 @@ class SahayogJobCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
+              // Price is the number people scan for, so it gets the heaviest
+              // weight on the card and tabular figures so columns line up.
               Text(
                 'Rs. ${job.offeredAmount}',
-                style: theme.textTheme.titleMedium?.copyWith(color: AppColors.textPrimary),
-              ),
-              if (metaLine != null) ...[
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.near_me_outlined, size: 13, color: AppColors.textMuted),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          metaLine!,
-                          style: theme.textTheme.bodySmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-              ] else if (job.address != null && job.address!.isNotEmpty) ...[
+              ),
+              if (metaLine != null || (location != null && location.isNotEmpty)) ...[
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(Icons.place_outlined, size: 13, color: AppColors.textMuted),
+                      Icon(
+                        metaLine != null ? Icons.near_me_outlined : Icons.place_outlined,
+                        size: 14,
+                        color: c.textMuted,
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          job.address!,
+                          metaLine ?? location!,
                           style: theme.textTheme.bodySmall,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -138,7 +125,7 @@ class SahayogJobCard extends StatelessWidget {
           ),
           if (trailingActions != null) ...[
             const SizedBox(height: AppSpacing.lg),
-            const Divider(height: 1, color: AppColors.borderSoft),
+            Divider(height: 1, color: c.borderSoft),
             const SizedBox(height: AppSpacing.md),
             trailingActions!,
           ],

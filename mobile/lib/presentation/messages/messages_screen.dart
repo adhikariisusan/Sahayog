@@ -109,8 +109,8 @@ class _ConversationCard extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.mdAll),
-            child: const Icon(Icons.person_outline_rounded, color: AppColors.accentBlue, size: 21),
+            decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.mdAll),
+            child: Icon(Icons.person_outline_rounded, color: context.colors.primary, size: 21),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -128,7 +128,7 @@ class _ConversationCard extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 20),
+          Icon(Icons.chevron_right_rounded, color: context.colors.textMuted, size: 20),
         ],
       ),
     );

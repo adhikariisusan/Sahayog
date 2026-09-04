@@ -2,29 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
-/// Renders a raw backend status string (job or bid) as a small coloured
-/// chip, with a human-readable label.
+/// Renders a raw backend status string as a small labelled chip.
 ///
-/// The backend's SCREAMING_SNAKE values are an API contract, not copy — the
-/// label mapping lives here so no screen ever shows "BIDS_RECEIVED" to a
+/// The backend's SCREAMING_SNAKE values are an API contract, not copy, so the
+/// label mapping lives here and no screen ever shows "BIDS_RECEIVED" to a
 /// user. Labels are deliberately distinct from the Jobs/Pending/Accepted/
 /// Completed tab names so a chip and a tab never read as the same control.
 class SahayogStatusChip extends StatelessWidget {
-  const SahayogStatusChip({super.key, required this.status});
+  const SahayogStatusChip({super.key, required this.status, this.compact = false});
 
   final String status;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final color = statusColor(status);
+    final color = statusColor(context, status);
+    final label = statusLabel(status);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 5),
+      padding: EdgeInsets.symmetric(horizontal: compact ? AppSpacing.sm : AppSpacing.md, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(
-        statusLabel(status),
+        label,
+        // Status is never signalled by colour alone — the word carries it,
+        // which matters for colour-blind users and in high-contrast modes.
         style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.2),
       ),
     );
@@ -58,24 +62,28 @@ String statusLabel(String status) {
   }
 }
 
-Color statusColor(String status) {
+/// Sage means "live and actionable"; amber means "waiting on someone"; teal
+/// means "finished well"; red means "stopped".
+Color statusColor(BuildContext context, String status) {
+  final c = context.colors;
   switch (status.toUpperCase()) {
     case 'DRAFT':
-      return AppColors.textMuted;
+      return c.textMuted;
     case 'PUBLISHED':
     case 'BIDS_RECEIVED':
+      return c.primary;
     case 'PENDING':
-      return AppColors.accentBlue;
+      return c.warning;
     case 'ACCEPTED':
     case 'IN_PROGRESS':
-      return AppColors.gold;
+      return c.info;
     case 'COMPLETED':
-      return AppColors.success;
+      return c.verified;
     case 'REJECTED':
     case 'WITHDRAWN':
     case 'CANCELLED':
-      return AppColors.error;
+      return c.error;
     default:
-      return AppColors.textMuted;
+      return c.textMuted;
   }
 }

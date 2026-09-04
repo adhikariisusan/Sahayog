@@ -157,7 +157,7 @@ class _HomeHeader extends ConsumerWidget {
             Expanded(
               child: Text(
                 firstName == null ? 'Welcome back' : 'Hi, $firstName',
-                style: theme.textTheme.titleMedium?.copyWith(color: AppColors.textSecondary),
+                style: theme.textTheme.titleMedium?.copyWith(color: context.colors.textSecondary),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -190,7 +190,7 @@ class _AskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppSurface(
       radius: AppRadius.xl,
-      shadows: AppShadows.raised,
+      level: SurfaceLevel.elevated,
       padding: const EdgeInsets.all(AppSpacing.xl),
       onTap: () =>
           Navigator.of(context)
@@ -200,12 +200,12 @@ class _AskCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded, size: 19, color: AppColors.accentBlue),
+              Icon(Icons.auto_awesome_rounded, size: 19, color: context.colors.primary),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Text(
                   'Ask for any service...',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.textMuted),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: context.colors.textMuted),
                 ),
               ),
             ],
@@ -221,13 +221,13 @@ class _AskCard extends StatelessWidget {
                   height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                   decoration: BoxDecoration(
-                    color: AppColors.fieldFill,
+                    color: context.colors.surfaceSubtle,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.grid_view_rounded, size: 14, color: AppColors.textSecondary),
+                      Icon(Icons.grid_view_rounded, size: 14, color: context.colors.textSecondary),
                       SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -237,7 +237,7 @@ class _AskCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -249,7 +249,7 @@ class _AskCard extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(color: AppColors.accentBlue, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: context.colors.primary, shape: BoxShape.circle),
                 child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 19),
               ),
             ],
@@ -386,13 +386,13 @@ class _TrustBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: AppColors.brandGradient,
+          colors: context.colors.brandGradient,
         ),
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: AppShadows.card,
+        boxShadow: AppShadows.card(context),
       ),
       child: Row(
         children: [
@@ -420,7 +420,7 @@ class _TrustBanner extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.14),
               borderRadius: AppRadius.mdAll,
             ),
-            child: const Icon(Icons.verified_user_rounded, color: AppColors.gold, size: 26),
+            child: Icon(Icons.verified_user_rounded, color: context.colors.coin, size: 26),
           ),
         ],
       ),

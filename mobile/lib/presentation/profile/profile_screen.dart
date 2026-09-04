@@ -17,6 +17,8 @@ import 'package:sahayog_mobile/presentation/notifications/notification_providers
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
+import 'package:sahayog_mobile/presentation/settings/appearance_tile.dart';
+import 'package:sahayog_mobile/presentation/settings/settings_group.dart';
 
 /// Profile, organised as grouped sections rather than one long list, so
 /// account details, provider tools and support stay visually separate.
@@ -136,10 +138,10 @@ class ProfileScreen extends ConsumerWidget {
                             height: 60,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
+                              gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: AppColors.brandGradient,
+                                colors: context.colors.brandGradient,
                               ),
                               borderRadius: AppRadius.lgAll,
                             ),
@@ -174,15 +176,15 @@ class ProfileScreen extends ConsumerWidget {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: AppColors.surfaceTint,
+                                    color: context.colors.primarySoft,
                                     borderRadius: BorderRadius.circular(AppRadius.pill),
                                   ),
                                   child: Text(
                                     user.isProvider ? 'Provider' : 'Client',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.accentBlue,
+                                      color: context.colors.primary,
                                     ),
                                   ),
                                 ),
@@ -193,47 +195,60 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                     if (user.isProvider) ...[
-                      const SizedBox(height: AppSpacing.xl),
-                      const _GroupLabel('Your work'),
-                      _SettingsGroup(
-                        tiles: [
-                          _SettingsTile(
+                      const SettingsGroupLabel('Your work'),
+                      SettingsGroup(
+                        children: [
+                          SettingsTile(
                             icon: Icons.handyman_outlined,
                             title: 'Manage Services',
-                            onTap: () =>
-                                Navigator.of(context)
-                                    .push(MaterialPageRoute(builder: (_) => const ProviderServicesScreen())),
+                            subtitle: 'Choose the work you take on',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const ProviderServicesScreen()),
+                            ),
                           ),
-                          _SettingsTile(
+                          SettingsTile(
                             icon: Icons.monetization_on_outlined,
                             title: 'Sahayog Coins',
-                            onTap: () =>
-                                Navigator.of(context)
-                                    .push(MaterialPageRoute(builder: (_) => const WalletScreen())),
+                            subtitle: 'Earnings and rewards',
+                            onTap: () => Navigator.of(context)
+                                .push(MaterialPageRoute(builder: (_) => const WalletScreen())),
                           ),
-                          _SettingsTile(
+                          SettingsTile(
                             icon: Icons.my_location_outlined,
                             title: 'Set My Location',
+                            subtitle: 'Used to estimate distance to jobs',
                             onTap: () => _showSetLocationDialog(context, ref),
                           ),
                         ],
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.xl),
-                    const _GroupLabel('Support'),
-                    _SettingsGroup(
-                      tiles: [
-                        _SettingsTile(
+                    const SettingsGroupLabel('Appearance'),
+                    const SettingsGroup(children: [AppearanceTile()]),
+                    const SettingsGroupLabel('Support'),
+                    SettingsGroup(
+                      children: [
+                        SettingsTile(
                           icon: Icons.help_outline_rounded,
                           title: 'Help / Report a Problem',
-                          onTap: () =>
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(const SnackBar(content: Text('Help isn\'t available yet.'))),
+                          onTap: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(const SnackBar(content: Text('Help isn\'t available yet.'))),
+                        ),
+                        SettingsTile(
+                          icon: Icons.privacy_tip_outlined,
+                          title: 'Privacy Policy',
+                          onTap: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(const SnackBar(content: Text('Privacy Policy isn\'t available yet.'))),
+                        ),
+                        SettingsTile(
+                          icon: Icons.description_outlined,
+                          title: 'Terms & Conditions',
+                          onTap: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(const SnackBar(content: Text('Terms aren\'t available yet.'))),
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xxl),
-                    SahayogSecondaryButton(
+                    SahayogDestructiveButton(
                       label: 'Log out',
                       icon: Icons.logout_rounded,
                       onPressed: () => _logout(ref),
@@ -249,87 +264,6 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GroupLabel extends StatelessWidget {
-  const _GroupLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: AppSpacing.xs, bottom: AppSpacing.sm),
-      child: Text(
-        text.toUpperCase(),
-        style: const TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.7,
-          color: AppColors.textMuted,
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({required this.tiles});
-
-  final List<Widget> tiles;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSurface(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (var i = 0; i < tiles.length; i++) ...[
-            tiles[i],
-            if (i != tiles.length - 1)
-              const Padding(
-                padding: EdgeInsets.only(left: 62),
-                child: Divider(height: 1, color: AppColors.borderSoft),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SettingsTile extends StatelessWidget {
-  const _SettingsTile({required this.icon, required this.title, required this.onTap});
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.lg),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.smAll),
-                child: Icon(icon, color: AppColors.accentBlue, size: 17),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.bodyLarge)),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 20),
-            ],
-          ),
         ),
       ),
     );

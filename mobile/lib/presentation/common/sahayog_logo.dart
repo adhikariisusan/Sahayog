@@ -13,10 +13,13 @@ class SahayogLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final mark = SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _ShieldMarkPainter()),
+      child: CustomPaint(
+        painter: _ShieldMarkPainter(mark: c.primary, base: c.coin, fill: c.surface),
+      ),
     );
 
     if (!showWordmark) return mark;
@@ -30,15 +33,15 @@ class SahayogLogo extends StatelessWidget {
           'Sahayog',
           style: TextStyle(
             fontSize: size * 0.34,
-            fontWeight: FontWeight.w800,
-            color: AppColors.primaryBlue,
-            letterSpacing: 0.2,
+            fontWeight: FontWeight.w700,
+            color: c.textPrimary,
+            letterSpacing: -0.5,
           ),
         ),
-        SizedBox(height: size * 0.04),
+        SizedBox(height: size * 0.03),
         Text(
           'Your Services, Our Priority',
-          style: TextStyle(fontSize: size * 0.12, color: AppColors.textMuted, letterSpacing: 0.3),
+          style: TextStyle(fontSize: size * 0.125, color: c.textMuted, letterSpacing: 0.2),
         ),
       ],
     );
@@ -46,6 +49,12 @@ class SahayogLogo extends StatelessWidget {
 }
 
 class _ShieldMarkPainter extends CustomPainter {
+  _ShieldMarkPainter({required this.mark, required this.base, required this.fill});
+
+  final Color mark;
+  final Color base;
+  final Color fill;
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -59,11 +68,11 @@ class _ShieldMarkPainter extends CustomPainter {
       ..lineTo(w * 0.08, h * 0.18)
       ..close();
 
-    canvas.drawPath(shieldPath, Paint()..color = Colors.white);
+    canvas.drawPath(shieldPath, Paint()..color = fill);
     canvas.drawPath(
       shieldPath,
       Paint()
-        ..color = AppColors.primaryBlue
+        ..color = mark
         ..style = PaintingStyle.stroke
         ..strokeWidth = w * 0.06,
     );
@@ -77,7 +86,7 @@ class _ShieldMarkPainter extends CustomPainter {
       ..lineTo(w * 0.92, h * 1.0)
       ..lineTo(w * 0.08, h * 1.0)
       ..close();
-    canvas.drawPath(basePath, Paint()..color = AppColors.gold);
+    canvas.drawPath(basePath, Paint()..color = base);
     canvas.restore();
 
     final iconPainter = TextPainter(textDirection: TextDirection.ltr)
@@ -87,7 +96,7 @@ class _ShieldMarkPainter extends CustomPainter {
           fontSize: w * 0.34,
           fontFamily: Icons.handyman.fontFamily,
           package: Icons.handyman.fontPackage,
-          color: AppColors.primaryBlue,
+          color: mark,
         ),
       )
       ..layout();
@@ -95,5 +104,6 @@ class _ShieldMarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ShieldMarkPainter old) =>
+      old.mark != mark || old.base != base || old.fill != fill;
 }

@@ -46,11 +46,11 @@ class _SocialButton extends StatelessWidget {
         height: 48,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: context.colors.border),
         ),
         alignment: Alignment.center,
         child: icon != null
-            ? Icon(icon, color: AppColors.textPrimary)
+            ? Icon(icon, color: context.colors.textPrimary)
             : Text(label!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       ),
     );

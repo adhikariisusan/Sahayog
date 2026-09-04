@@ -55,7 +55,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
     return SahayogScaffold(
       gradient: true,
-      gradientColors: AppColors.skyGradient,
+      gradientColors: context.colors.headerWash,
       body: SafeArea(
         bottom: false,
         child: Column(

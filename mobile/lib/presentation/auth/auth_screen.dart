@@ -183,7 +183,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     icon: const Icon(Icons.arrow_back, size: 18),
                     label: const Text('Change Account Type'),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textMuted,
+                      foregroundColor: context.colors.textMuted,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                     ),
                   ),
@@ -194,16 +194,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 7),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: context.colors.surface,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(color: AppColors.borderSoft),
+                      border: Border.all(color: context.colors.borderSoft),
                     ),
                     child: Text(
                       _roleLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.accentBlue,
+                        color: context.colors.primary,
                       ),
                     ),
                   ),
@@ -269,29 +269,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         child: Wrap(
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Text(
+                            Text(
                               'I agree to the ',
-                              style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                              style: TextStyle(fontSize: 13, color: context.colors.textMuted),
                             ),
                             GestureDetector(
                               onTap: () => _showComingSoon('Terms & Conditions'),
-                              child: const Text(
+                              child: Text(
                                 'Terms & Conditions',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: AppColors.accentBlue,
+                                  color: context.colors.primary,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
-                            const Text(' and ', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                            Text(' and ', style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
                             GestureDetector(
                               onTap: () => _showComingSoon('Privacy Policy'),
-                              child: const Text(
+                              child: Text(
                                 'Privacy Policy',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: AppColors.accentBlue,
+                                  color: context.colors.primary,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -307,17 +307,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.08),
+                      color: context.colors.error.withValues(alpha: 0.08),
                       borderRadius: AppRadius.mdAll,
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+                        Icon(Icons.error_outline_rounded, color: context.colors.error, size: 18),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(color: AppColors.error, fontSize: 13, height: 1.35),
+                            style: TextStyle(color: context.colors.error, fontSize: 13, height: 1.35),
                           ),
                         ),
                       ],
@@ -333,15 +333,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 const SizedBox(height: 20),
                 Row(
                   children: [
-                    const Expanded(child: Divider(color: AppColors.border)),
+                    Expanded(child: Divider(color: context.colors.border)),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         'or continue with',
-                        style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                        style: TextStyle(color: context.colors.textMuted, fontSize: 12.5),
                       ),
                     ),
-                    const Expanded(child: Divider(color: AppColors.border)),
+                    Expanded(child: Divider(color: context.colors.border)),
                   ],
                 ),
                 const SizedBox(height: 20),

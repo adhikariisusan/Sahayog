@@ -115,7 +115,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final myId = currentUserAsync.value?.id;
 
     return SahayogScaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: context.colors.background,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         bottom: false,
@@ -151,9 +151,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ),
             ),
             Container(
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
-                border: Border(top: BorderSide(color: AppColors.borderSoft)),
+              decoration: BoxDecoration(
+                color: context.colors.surface,
+                border: Border(top: BorderSide(color: context.colors.borderSoft)),
               ),
               child: SafeArea(
                 top: false,
@@ -171,22 +171,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           decoration: InputDecoration(
                             hintText: 'Type a message...',
                             filled: true,
-                            fillColor: AppColors.fieldFill,
+                            fillColor: context.colors.surfaceSubtle,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.xl,
                               vertical: AppSpacing.md,
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(AppRadius.pill),
-                              borderSide: const BorderSide(color: AppColors.border),
+                              borderSide: BorderSide(color: context.colors.border),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(AppRadius.pill),
-                              borderSide: const BorderSide(color: AppColors.border),
+                              borderSide: BorderSide(color: context.colors.border),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(AppRadius.pill),
-                              borderSide: const BorderSide(color: AppColors.accentBlue, width: 1.5),
+                              borderSide: BorderSide(color: context.colors.primary, width: 1.5),
                             ),
                           ),
                           textInputAction: TextInputAction.send,
@@ -198,7 +198,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         width: 46,
                         height: 46,
                         child: Material(
-                          color: AppColors.accentBlue,
+                          color: context.colors.primary,
                           shape: const CircleBorder(),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
@@ -234,9 +234,9 @@ class _MessageBubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
         decoration: BoxDecoration(
-          color: isMine ? AppColors.accentBlue : AppColors.surface,
-          border: isMine ? null : Border.all(color: AppColors.borderSoft),
-          boxShadow: isMine ? null : AppShadows.card,
+          color: isMine ? context.colors.primary : context.colors.surface,
+          border: isMine ? null : Border.all(color: context.colors.borderSoft),
+          boxShadow: isMine ? null : AppShadows.card(context),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(AppRadius.lg),
             topRight: const Radius.circular(AppRadius.lg),
@@ -246,7 +246,7 @@ class _MessageBubble extends StatelessWidget {
         ),
         child: Text(
           message.body,
-          style: TextStyle(color: isMine ? Colors.white : AppColors.textPrimary, fontSize: 14, height: 1.4),
+          style: TextStyle(color: isMine ? Colors.white : context.colors.textPrimary, fontSize: 14, height: 1.4),
         ),
       ),
     );

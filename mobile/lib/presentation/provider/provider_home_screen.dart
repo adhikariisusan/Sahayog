@@ -57,7 +57,7 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
 
     return SahayogScaffold(
       gradient: true,
-      gradientColors: AppColors.workGradient,
+      gradientColors: context.colors.headerWash,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -177,20 +177,20 @@ class _CoinBadge extends ConsumerWidget {
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           decoration: BoxDecoration(
-            color: AppColors.gold.withValues(alpha: 0.13),
+            color: context.colors.coin.withValues(alpha: 0.13),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.monetization_on_rounded, size: 17, color: AppColors.gold),
+              Icon(Icons.monetization_on_rounded, size: 17, color: context.colors.coin),
               const SizedBox(width: 5),
               Text(
                 '${wallet.balance}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 13.5,
-                  color: AppColors.goldText,
+                  color: context.colors.coinText,
                 ),
               ),
             ],
@@ -213,7 +213,7 @@ class _MyServicesStrip extends ConsumerWidget {
         .maybeWhen(
           data: (categories) => Row(
             children: [
-              const Icon(Icons.handyman_outlined, size: 15, color: AppColors.textMuted),
+              Icon(Icons.handyman_outlined, size: 15, color: context.colors.textMuted),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -528,7 +528,7 @@ class _MyBidsList extends ConsumerWidget {
                   categorySlug: label.slug,
                   trailingActions: Row(
                     children: [
-                      const Icon(Icons.schedule_rounded, size: 15, color: AppColors.textMuted),
+                      Icon(Icons.schedule_rounded, size: 15, color: context.colors.textMuted),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -659,7 +659,7 @@ class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
         children: [
           Row(
             children: [
-              const Icon(Icons.handshake_outlined, size: 15, color: AppColors.textMuted),
+              Icon(Icons.handshake_outlined, size: 15, color: context.colors.textMuted),
               const SizedBox(width: 6),
               Text('Agreed price: Rs. ${widget.agreedAmount}', style: theme.textTheme.bodySmall),
             ],
@@ -705,28 +705,28 @@ class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
           const SizedBox(height: AppSpacing.lg),
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(color: AppColors.fieldFill, borderRadius: AppRadius.mdAll),
+            decoration: BoxDecoration(color: context.colors.surfaceSubtle, borderRadius: AppRadius.mdAll),
             child: Row(
               children: [
                 Icon(
                   job.status == 'COMPLETED' ? Icons.phone_rounded : Icons.lock_outline_rounded,
                   size: 16,
-                  color: job.status == 'COMPLETED' ? AppColors.accentBlue : AppColors.textMuted,
+                  color: job.status == 'COMPLETED' ? context.colors.primary : context.colors.textMuted,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: job.status != 'COMPLETED'
-                      ? const Text(
+                      ? Text(
                           '🔒 Available after job completion',
-                          style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                          style: TextStyle(color: context.colors.textMuted, fontSize: 12.5),
                         )
                       : contactAsync!.when(
                           data: (phone) => Text(
                             '📞 $phone',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13.5,
-                              color: AppColors.accentBlue,
+                              color: context.colors.primary,
                             ),
                           ),
                           loading: () => const SahayogSkeletonBox(width: 140, height: 13),

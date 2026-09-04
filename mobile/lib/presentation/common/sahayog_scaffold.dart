@@ -3,19 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
-/// The atmospheric page ground used behind Home and the request flow: a very
-/// soft sky wash at the top fading into the flat canvas colour.
+/// A soft wash behind a primary screen's header.
 ///
-/// Deliberately not applied to every screen — content-heavy pages stay on the
-/// flat [AppColors.canvas] so the gradient keeps signalling "this is a
-/// primary screen" rather than becoming wallpaper.
+/// Deliberately not applied everywhere — content-heavy pages stay on the flat
+/// background so the wash keeps meaning "this is a top-level screen" instead
+/// of becoming wallpaper.
 class SahayogGradientBackground extends StatelessWidget {
-  const SahayogGradientBackground({super.key, required this.child, this.colors, this.height = 340});
+  const SahayogGradientBackground({super.key, required this.child, this.height = 300});
 
   final Widget child;
-  final List<Color>? colors;
-
-  /// How far down the wash reaches before it has fully resolved to canvas.
   final double height;
 
   @override
@@ -32,7 +28,7 @@ class SahayogGradientBackground extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: colors ?? AppColors.skyGradient,
+                colors: context.colors.headerWash,
               ),
             ),
           ),
@@ -43,8 +39,8 @@ class SahayogGradientBackground extends StatelessWidget {
   }
 }
 
-/// A screen scaffold with the Sahayog page ground and light status-bar
-/// icons handled once, rather than per screen.
+/// A screen scaffold that handles the page ground and the status-bar icon
+/// brightness once, rather than in every screen.
 class SahayogScaffold extends StatelessWidget {
   const SahayogScaffold({
     super.key,
@@ -52,41 +48,42 @@ class SahayogScaffold extends StatelessWidget {
     this.appBar,
     this.bottomNavigationBar,
     this.gradient = false,
-    this.gradientColors,
     this.backgroundColor,
     this.extendBody = false,
     this.resizeToAvoidBottomInset,
+    @Deprecated('Header wash now follows the theme') List<Color>? gradientColors,
   });
 
   final Widget body;
   final PreferredSizeWidget? appBar;
   final Widget? bottomNavigationBar;
   final bool gradient;
-  final List<Color>? gradientColors;
   final Color? backgroundColor;
   final bool extendBody;
   final bool? resizeToAvoidBottomInset;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
+      // Status bar icons have to flip with the theme or they vanish into it.
+      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
-        backgroundColor: backgroundColor ?? AppColors.canvas,
+        backgroundColor: backgroundColor ?? context.colors.background,
         appBar: appBar,
         extendBody: extendBody,
         resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         bottomNavigationBar: bottomNavigationBar,
-        body: gradient ? SahayogGradientBackground(colors: gradientColors, child: body) : body,
+        body: gradient ? SahayogGradientBackground(child: body) : body,
       ),
     );
   }
 }
 
-/// Sahayog's standard screen header: a left-aligned title with an optional
-/// circular back button and trailing actions. Used instead of a raw [AppBar]
-/// so every inner screen gets the same rhythm and the same soft round
-/// back affordance seen throughout the reference designs.
+/// The standard screen header: a left-aligned title, an optional round back
+/// affordance, and trailing actions.
 class SahayogAppBar extends StatelessWidget implements PreferredSizeWidget {
   const SahayogAppBar({
     super.key,
@@ -113,8 +110,8 @@ class SahayogAppBar extends StatelessWidget implements PreferredSizeWidget {
     return SafeArea(
       bottom: false,
       child: Container(
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
         alignment: Alignment.center,
         child: Row(
           children: [
@@ -155,9 +152,8 @@ class SahayogAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// A round, softly-raised icon button — the app's standard treatment for
-/// back, notifications, menu and other header affordances. 44pt keeps it at
-/// a comfortable touch target even though the glyph itself is small.
+/// A round icon button — back, notifications, settings. 44pt keeps it at a
+/// comfortable target even though the glyph itself is small.
 class SahayogCircleButton extends StatelessWidget {
   const SahayogCircleButton({
     super.key,
@@ -173,13 +169,15 @@ class SahayogCircleButton extends StatelessWidget {
   final VoidCallback onPressed;
   final String? semanticLabel;
 
-  /// Draws a small gold dot, for unread notifications.
+  /// A small amber dot, for unread notifications.
   final bool badge;
   final Color? background;
   final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -187,20 +185,28 @@ class SahayogCircleButton extends StatelessWidget {
         width: 44,
         height: 44,
         child: Material(
-          color: background ?? AppColors.surface,
-          shape: const CircleBorder(side: BorderSide(color: AppColors.borderSoft)),
+          color: background ?? c.surface,
+          shape: CircleBorder(side: BorderSide(color: c.borderSoft)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(icon, size: 20, color: iconColor ?? AppColors.textPrimary),
+                Icon(icon, size: 20, color: iconColor ?? c.textPrimary),
                 if (badge)
-                  const Positioned(
+                  Positioned(
                     top: 11,
                     right: 11,
-                    child: CircleAvatar(radius: 3.5, backgroundColor: AppColors.gold),
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: c.coin,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.surface, width: 1.5),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -211,8 +217,7 @@ class SahayogCircleButton extends StatelessWidget {
   }
 }
 
-/// "Section title  ·············  View all" — the standard lead-in for every
-/// horizontal rail and list on Home.
+/// "Section title ····· View all" — the lead-in for every rail and list.
 class SahayogSectionHeader extends StatelessWidget {
   const SahayogSectionHeader({super.key, required this.title, this.onViewAll, this.actionLabel});
 
@@ -224,7 +229,6 @@ class SahayogSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Flexible(
           child: Text(
@@ -239,13 +243,16 @@ class SahayogSectionHeader extends StatelessWidget {
             onPressed: onViewAll,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              // 44pt is Apple's minimum and 48dp is Android's; a tight visual
-              // treatment is fine, a tight *target* is not.
+              // A tight visual treatment is fine; a tight target is not.
               minimumSize: const Size(48, 44),
             ),
             child: Text(
               actionLabel ?? 'View all',
-              style: const TextStyle(color: AppColors.accentBlue, fontSize: 13, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: context.colors.primary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
       ],
