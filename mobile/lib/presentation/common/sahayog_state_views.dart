@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
@@ -149,12 +150,7 @@ class SahayogCardGridSkeleton extends StatelessWidget {
       child: GridView.builder(
         padding: AppSpacing.page.copyWith(top: AppSpacing.lg, bottom: AppSpacing.lg),
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: AppSpacing.md,
-          crossAxisSpacing: AppSpacing.md,
-          childAspectRatio: 1.15,
-        ),
+        gridDelegate: Responsive.categoryGrid(),
         itemCount: itemCount,
         itemBuilder: (context, index) => const AppSurface(
           child: Column(

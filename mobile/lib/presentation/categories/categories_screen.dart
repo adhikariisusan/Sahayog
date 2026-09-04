@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
@@ -133,12 +134,7 @@ class _CategoryGrid extends StatelessWidget {
         SliverPadding(
           padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.navBarClearance(context)),
           sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: AppSpacing.md,
-              crossAxisSpacing: AppSpacing.md,
-              childAspectRatio: 1.15,
-            ),
+            gridDelegate: Responsive.categoryGrid(),
             delegate: SliverChildBuilderDelegate(
               (context, index) => RepaintBoundary(
                 child: SahayogCategoryCard(

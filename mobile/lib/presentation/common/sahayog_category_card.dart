@@ -17,30 +17,83 @@ class SahayogCategoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSurface(
+    return _PressableSurface(
       onTap: onTap,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CategoryGlyph(slug: category.slug),
-          const Spacer(),
-          Text(
-            category.name,
-            style: Theme.of(context).textTheme.titleSmall,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (category.description != null) ...[
-            const SizedBox(height: 3),
-            Text(
-              category.description!,
-              style: Theme.of(context).textTheme.bodySmall,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        // Top-aligned rather than spaceBetween: with descriptions of
+        // differing length, bottom-anchoring makes titles sit at different
+        // heights across a row, which reads as sloppy alignment.
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CategoryGlyph(slug: category.slug, size: 40),
+            const SizedBox(height: AppSpacing.md),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  category.name,
+                  style: Theme.of(context).textTheme.titleSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (category.description != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    category.description!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
             ),
           ],
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A surface that dips slightly on press, so a tap feels acknowledged before
+/// the next screen arrives.
+class _PressableSurface extends StatefulWidget {
+  const _PressableSurface({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  State<_PressableSurface> createState() => _PressableSurfaceState();
+}
+
+class _PressableSurfaceState extends State<_PressableSurface> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.975 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            color: _pressed ? c.primarySoft : c.surface,
+            borderRadius: AppRadius.cardAll,
+            border: Border.all(color: _pressed ? c.primary.withValues(alpha: 0.4) : c.borderSoft),
+          ),
+          child: widget.child,
+        ),
       ),
     );
   }

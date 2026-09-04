@@ -631,7 +631,11 @@ class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
       if (mounted) {
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ChatScreen(conversation: conversation, jobTitle: widget.job.title),
+            builder: (_) => ChatScreen(
+              conversation: conversation,
+              jobTitle: widget.job.title,
+              job: widget.job,
+            ),
           ),
         );
       }

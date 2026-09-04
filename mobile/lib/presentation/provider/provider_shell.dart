@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/presentation/common/lazy_indexed_stack.dart';
+import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_bottom_nav.dart';
 import 'package:sahayog_mobile/presentation/messages/messages_screen.dart';
 import 'package:sahayog_mobile/presentation/profile/profile_screen.dart';
@@ -39,11 +40,13 @@ class _ProviderShellState extends State<ProviderShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: true,
-      body: LazyIndexedStack(index: _index, children: _screens),
-      bottomNavigationBar: SahayogBottomNavigation(
-        items: _items,
-        currentIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
+      body: Responsive.constrain(LazyIndexedStack(index: _index, children: _screens)),
+      bottomNavigationBar: Responsive.constrainBar(
+        SahayogBottomNavigation(
+          items: _items,
+          currentIndex: _index,
+          onDestinationSelected: (index) => setState(() => _index = index),
+        ),
       ),
     );
   }

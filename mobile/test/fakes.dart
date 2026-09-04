@@ -9,6 +9,7 @@ import 'package:sahayog_mobile/domain/entities/coin_wallet.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/bid_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/category_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/job_lifecycle_repository.dart';
@@ -199,4 +200,11 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
     );
     return job;
   }
+}
+
+/// A user repository whose `getMe` always fails — for asserting that a
+/// transient profile error does not read as a logout.
+class FailingUserRepository implements UserRepository {
+  @override
+  Future<User> getMe() async => throw const AppFailure.offline();
 }

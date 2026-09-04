@@ -208,7 +208,7 @@ class _ChatRow extends ConsumerWidget {
                     compact: true,
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title),
+                        builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title, job: job),
                       ),
                     ),
                   ),

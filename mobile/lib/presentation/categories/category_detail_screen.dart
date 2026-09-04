@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
@@ -43,12 +44,7 @@ class CategoryDetailScreen extends ConsumerWidget {
                   }
                   return GridView.builder(
                     padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: AppSpacing.md,
-                      crossAxisSpacing: AppSpacing.md,
-                      childAspectRatio: 1.15,
-                    ),
+                    gridDelegate: Responsive.categoryGrid(),
                     itemCount: children.length,
                     itemBuilder: (context, index) => SahayogCategoryCard(
                       category: children[index],

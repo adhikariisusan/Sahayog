@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/presentation/common/lazy_indexed_stack.dart';
+import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:sahayog_mobile/presentation/categories/categories_screen.dart';
 import 'package:sahayog_mobile/presentation/client/client_home_screen.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_bottom_nav.dart';
@@ -53,11 +54,13 @@ class _ClientShellState extends State<ClientShell> {
       // The nav bar floats above the content, so screens pad their scrollables
       // by AppSpacing.navBarClearance(context) rather than being inset by the Scaffold.
       extendBody: true,
-      body: LazyIndexedStack(index: _index, children: _screens),
-      bottomNavigationBar: SahayogBottomNavigation(
-        items: _items,
-        currentIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
+      body: Responsive.constrain(LazyIndexedStack(index: _index, children: _screens)),
+      bottomNavigationBar: Responsive.constrainBar(
+        SahayogBottomNavigation(
+          items: _items,
+          currentIndex: _index,
+          onDestinationSelected: (index) => setState(() => _index = index),
+        ),
       ),
     );
   }
