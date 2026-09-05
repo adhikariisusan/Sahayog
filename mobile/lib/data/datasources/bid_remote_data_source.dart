@@ -29,7 +29,7 @@ class BidRemoteDataSource {
       body: jsonEncode({'amount': amount}),
     );
     if (response.statusCode != 201) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -41,7 +41,7 @@ class BidRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception('Failed to load offers (${response.statusCode})');
+      throwFailure(response, fallbackMessage: 'Unable to load offers.');
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -54,7 +54,7 @@ class BidRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception('Failed to load your offers (${response.statusCode})');
+      throwFailure(response, fallbackMessage: 'Unable to load your offers.');
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -69,7 +69,7 @@ class BidRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 201) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -81,7 +81,7 @@ class BidRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -93,7 +93,7 @@ class BidRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

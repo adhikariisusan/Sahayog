@@ -34,7 +34,21 @@ class AuthGate extends ConsumerWidget {
     return isLoggedInAsync.when(
       data: (isLoggedIn) => isLoggedIn ? const _RoleGate() : const AuthScreen(role: 'CLIENT'),
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (error, stackTrace) => const AuthScreen(role: 'CLIENT'),
+      // Failing to *read* the stored token is not the same as having no
+      // token. Secure storage can throw transiently (locked keychain, a
+      // cold start race), and treating that as a logout drops a signed-in
+      // user on the login screen with their session still perfectly valid.
+      // A genuine logout arrives as `isLoggedIn == false`, or as a real 401
+      // handled by SessionAwareHttpClient — not as an error here.
+      error: (error, stackTrace) => Scaffold(
+        body: SafeArea(
+          child: SahayogErrorState.forError(
+            error,
+            fallback: 'Unable to check your session.',
+            onRetry: () => ref.invalidate(isLoggedInProvider),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -62,8 +76,9 @@ class _RoleGate extends ConsumerWidget {
       // the user was never actually signed out. Offer a retry instead.
       error: (error, stackTrace) => Scaffold(
         body: SafeArea(
-          child: SahayogErrorState(
-            message: 'Unable to load your profile.',
+          child: SahayogErrorState.forError(
+            error,
+            fallback: 'Unable to load your profile.',
             onRetry: () => ref.invalidate(currentUserProvider),
           ),
         ),

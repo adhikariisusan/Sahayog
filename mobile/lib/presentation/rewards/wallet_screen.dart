@@ -34,13 +34,13 @@ class WalletScreen extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: AppColors.brandGradient,
+                        colors: context.colors.brandGradient,
                       ),
                       borderRadius: BorderRadius.circular(AppRadius.xl),
-                      boxShadow: AppShadows.card,
+                      boxShadow: AppShadows.card(context),
                     ),
                     child: Column(
                       children: [
@@ -53,7 +53,7 @@ class WalletScreen extends ConsumerWidget {
                           data: (wallet) => Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.monetization_on_rounded, color: AppColors.gold, size: 28),
+                              Icon(Icons.monetization_on_rounded, color: context.colors.coin, size: 28),
                               const SizedBox(width: AppSpacing.sm),
                               Text(
                                 '${wallet.balance}',
@@ -120,8 +120,9 @@ class WalletScreen extends ConsumerWidget {
                       );
                     },
                     loading: () => const SahayogLoadingState(),
-                    error: (error, stackTrace) => SahayogErrorState(
-                      message: 'Unable to load your coin history.',
+                    error: (error, stackTrace) => SahayogErrorState.forError(
+                      error,
+                      fallback: 'Unable to load your coin history.',
                       onRetry: () => ref.invalidate(coinTransactionsProvider),
                     ),
                   ),
@@ -143,7 +144,7 @@ class _TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCredit = transaction.amount > 0;
-    final color = isCredit ? AppColors.success : AppColors.error;
+    final color = isCredit ? context.colors.success : context.colors.error;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),

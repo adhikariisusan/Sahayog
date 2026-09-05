@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/presentation/common/provider_cache.dart';
 import 'package:sahayog_mobile/data/datasources/location_remote_data_source.dart';
 import 'package:sahayog_mobile/data/repositories/location_repository_impl.dart';
 import 'package:sahayog_mobile/domain/entities/job_route.dart';
@@ -19,6 +20,7 @@ final locationRepositoryProvider = Provider<LocationRepository>((ref) {
 
 /// Distance/ETA from the current user to one job — see the backend's
 /// GET /jobs/{id}/route for what this actually computes.
-final jobRouteProvider = FutureProvider.family<JobRoute, String>((ref, jobId) {
+final jobRouteProvider = FutureProvider.autoDispose.family<JobRoute, String>((ref, jobId) {
+  cacheFor(ref);
   return ref.watch(locationRepositoryProvider).getRoute(jobId);
 });

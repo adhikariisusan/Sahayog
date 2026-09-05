@@ -80,7 +80,7 @@ class _SplashDots extends StatelessWidget {
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      children: [dot(8, AppColors.border), dot(24, AppColors.accentBlue), dot(8, AppColors.border)],
+      children: [dot(8, context.colors.border), dot(24, context.colors.primary), dot(8, context.colors.border)],
     );
   }
 }

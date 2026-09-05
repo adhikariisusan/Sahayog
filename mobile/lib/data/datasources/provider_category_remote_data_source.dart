@@ -26,7 +26,7 @@ class ProviderCategoryRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => CategoryModel.fromJson(json as Map<String, dynamic>)).toList();
@@ -43,7 +43,7 @@ class ProviderCategoryRemoteDataSource {
       body: jsonEncode({'category_ids': categoryIds.map(int.parse).toList()}),
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => CategoryModel.fromJson(json as Map<String, dynamic>)).toList();

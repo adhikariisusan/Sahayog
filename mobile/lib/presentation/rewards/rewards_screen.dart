@@ -25,33 +25,35 @@ class RewardsScreen extends ConsumerWidget {
             const SahayogAppBar(title: 'Rewards', subtitle: 'Spend your Sahayog Coins'),
             Expanded(
               child: walletAsync.when(
-          data: (wallet) => rewardsAsync.when(
-            data: (rewards) {
-              if (rewards.isEmpty) {
-                return const SahayogEmptyState(
-                  icon: Icons.card_giftcard_outlined,
-                  title: 'No rewards available yet',
-                );
-              }
-              return ListView.separated(
-                padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
-                itemCount: rewards.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 10),
-                itemBuilder: (context, index) =>
-                    _RewardCard(reward: rewards[index], balance: wallet.balance),
-              );
-            },
-            loading: () => const SahayogLoadingState(),
-            error: (error, stackTrace) => SahayogErrorState(
-              message: 'Unable to load rewards.',
-              onRetry: () => ref.invalidate(rewardsProvider),
-            ),
-          ),
-          loading: () => const SahayogLoadingState(),
-          error: (error, stackTrace) => SahayogErrorState(
-            message: 'Unable to load your balance.',
-            onRetry: () => ref.invalidate(coinWalletProvider),
-          ),
+                data: (wallet) => rewardsAsync.when(
+                  data: (rewards) {
+                    if (rewards.isEmpty) {
+                      return const SahayogEmptyState(
+                        icon: Icons.card_giftcard_outlined,
+                        title: 'No rewards available yet',
+                      );
+                    }
+                    return ListView.separated(
+                      padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
+                      itemCount: rewards.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) =>
+                          _RewardCard(reward: rewards[index], balance: wallet.balance),
+                    );
+                  },
+                  loading: () => const SahayogLoadingState(),
+                  error: (error, stackTrace) => SahayogErrorState.forError(
+                    error,
+                    fallback: 'Unable to load rewards.',
+                    onRetry: () => ref.invalidate(rewardsProvider),
+                  ),
+                ),
+                loading: () => const SahayogLoadingState(),
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load your balance.',
+                  onRetry: () => ref.invalidate(coinWalletProvider),
+                ),
               ),
             ),
           ],
@@ -83,15 +85,13 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
       ref.invalidate(coinWalletProvider);
       ref.invalidate(coinTransactionsProvider);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Redeemed: ${widget.reward.name}')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Redeemed: ${widget.reward.name}')));
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to redeem this reward. Please try again.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to redeem this reward. Please try again.')));
       }
     } finally {
       if (mounted) setState(() => _isRedeeming = false);
@@ -111,10 +111,10 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.13),
+                  color: context.colors.coin.withValues(alpha: 0.13),
                   borderRadius: AppRadius.mdAll,
                 ),
-                child: const Icon(Icons.card_giftcard_outlined, color: AppColors.gold, size: 21),
+                child: Icon(Icons.card_giftcard_outlined, color: context.colors.coin, size: 21),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -132,16 +132,13 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          const Divider(height: 1, color: AppColors.borderSoft),
+          Divider(height: 1, color: context.colors.borderSoft),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              const Icon(Icons.monetization_on_rounded, size: 17, color: AppColors.gold),
+              Icon(Icons.monetization_on_rounded, size: 17, color: context.colors.coin),
               const SizedBox(width: 5),
-              Text(
-                '${widget.reward.cost} coins',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              Text('${widget.reward.cost} coins', style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),
               SizedBox(
                 width: 120,

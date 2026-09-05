@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
@@ -90,10 +91,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           role: widget.role,
         );
       } else {
-        await authRepository.login(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-        );
+        await authRepository.login(email: _emailController.text.trim(), password: _passwordController.text);
       }
       // These are plain (non-autoDispose) providers, so without this they
       // would keep serving whichever account last populated them — e.g. a
@@ -130,20 +128,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
-  /// The API's own error detail is already written for humans ("Incorrect
-  /// email or password"), so it is worth showing — but Dart's `toString()`
-  /// prefixes it with "Exception: ", which is not. Strip that, and fall back
-  /// to a plain message if what's left looks like a raw type name.
+  /// Turns whatever was thrown into something worth showing a person.
+  ///
+  /// Only an [AppFailure] carries a message written for a human — the data
+  /// layer guarantees that, including for transport errors, which is why a
+  /// raw `SocketException: Failed host lookup...` can no longer reach this
+  /// screen. Anything else is a bug in our code, not a condition the user can
+  /// act on, so it gets a generic line rather than its `toString()`.
   String _humanize(Object error) {
-    var message = error.toString();
-    for (final prefix in const ['Exception: ', 'Error: ']) {
-      if (message.startsWith(prefix)) message = message.substring(prefix.length);
-    }
-    message = message.trim();
-    if (message.isEmpty || message.contains('Instance of')) {
-      return 'Something went wrong. Please try again.';
-    }
-    return message;
+    if (error is AppFailure) return error.message;
+    return 'Something went wrong. Please try again.';
   }
 
   /// Sends the user back to [RoleSelectionScreen] to pick CLIENT vs
@@ -155,9 +149,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
-      );
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const RoleSelectionScreen()));
     }
   }
 
@@ -191,7 +183,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     icon: const Icon(Icons.arrow_back, size: 18),
                     label: const Text('Change Account Type'),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textMuted,
+                      foregroundColor: context.colors.textMuted,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                     ),
                   ),
@@ -202,16 +194,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 7),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: context.colors.surface,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(color: AppColors.borderSoft),
+                      border: Border.all(color: context.colors.borderSoft),
                     ),
                     child: Text(
                       _roleLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.accentBlue,
+                        color: context.colors.primary,
                       ),
                     ),
                   ),
@@ -222,6 +214,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 if (_isRegistering) ...[
                   SahayogTextField(
                     labelText: 'Full name',
+                  textInputAction: TextInputAction.next,
                     controller: _fullNameController,
                     icon: Icons.person_outline,
                     validator: (value) => (value == null || value.isEmpty) ? 'Full name is required' : null,
@@ -229,6 +222,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   const SizedBox(height: 14),
                   SahayogTextField(
                     labelText: 'Phone number',
+                  textInputAction: TextInputAction.next,
                     controller: _phoneNumberController,
                     icon: Icons.phone_outlined,
                     keyboardType: TextInputType.phone,
@@ -239,6 +233,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ],
                 SahayogTextField(
                   labelText: 'Email',
+                  textInputAction: TextInputAction.next,
                   controller: _emailController,
                   icon: Icons.mail_outline,
                   keyboardType: TextInputType.emailAddress,
@@ -260,8 +255,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     controller: _confirmPasswordController,
                     icon: Icons.lock_outline,
                     obscureText: true,
-                    validator: (value) =>
-                        value != _passwordController.text ? 'Passwords do not match' : null,
+                    validator: (value) => value != _passwordController.text ? 'Passwords do not match' : null,
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -275,20 +269,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         child: Wrap(
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Text('I agree to the ', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                            Text(
+                              'I agree to the ',
+                              style: TextStyle(fontSize: 13, color: context.colors.textMuted),
+                            ),
                             GestureDetector(
                               onTap: () => _showComingSoon('Terms & Conditions'),
-                              child: const Text(
+                              child: Text(
                                 'Terms & Conditions',
-                                style: TextStyle(fontSize: 13, color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: context.colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                            const Text(' and ', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                            Text(' and ', style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
                             GestureDetector(
                               onTap: () => _showComingSoon('Privacy Policy'),
-                              child: const Text(
+                              child: Text(
                                 'Privacy Policy',
-                                style: TextStyle(fontSize: 13, color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: context.colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
@@ -302,17 +307,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.08),
+                      color: context.colors.error.withValues(alpha: 0.08),
                       borderRadius: AppRadius.mdAll,
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+                        Icon(Icons.error_outline_rounded, color: context.colors.error, size: 18),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(color: AppColors.error, fontSize: 13, height: 1.35),
+                            style: TextStyle(color: context.colors.error, fontSize: 13, height: 1.35),
                           ),
                         ),
                       ],
@@ -328,12 +333,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 const SizedBox(height: 20),
                 Row(
                   children: [
-                    const Expanded(child: Divider(color: AppColors.border)),
+                    Expanded(child: Divider(color: context.colors.border)),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('or continue with', style: TextStyle(color: AppColors.textMuted, fontSize: 12.5)),
+                      child: Text(
+                        'or continue with',
+                        style: TextStyle(color: context.colors.textMuted, fontSize: 12.5),
+                      ),
                     ),
-                    const Expanded(child: Divider(color: AppColors.border)),
+                    Expanded(child: Divider(color: context.colors.border)),
                   ],
                 ),
                 const SizedBox(height: 20),

@@ -19,7 +19,7 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: context.colors.surface,
     builder: (context) => Padding(
       // Lifts the sheet above the keyboard rather than letting it cover the
       // field the user is typing into.
@@ -39,7 +39,7 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.border,
+                      color: context.colors.border,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                     ),
                   ),
@@ -49,18 +49,12 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
                 const SizedBox(height: AppSpacing.xl),
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceTint,
-                    borderRadius: AppRadius.mdAll,
-                  ),
+                  decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.mdAll),
                   child: Row(
                     children: [
                       Text('Client offered', style: Theme.of(context).textTheme.bodyMedium),
                       const Spacer(),
-                      Text(
-                        'Rs. ${job.offeredAmount}',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      Text('Rs. ${job.offeredAmount}', style: Theme.of(context).textTheme.titleMedium),
                     ],
                   ),
                 ),
@@ -86,10 +80,7 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
                   },
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
-                ),
+                TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
               ],
             ),
           ),

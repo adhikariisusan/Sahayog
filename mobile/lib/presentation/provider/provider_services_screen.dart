@@ -54,7 +54,7 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
 
     return SahayogScaffold(
       gradient: true,
-      gradientColors: AppColors.workGradient,
+      gradientColors: context.colors.headerWash,
       body: SafeArea(
         bottom: false,
         child: categoriesAsync.when(
@@ -68,10 +68,7 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
 
               return Column(
                 children: [
-                  SahayogAppBar(
-                    title: 'My Services',
-                    subtitle: '${_selected!.length} selected',
-                  ),
+                  SahayogAppBar(title: 'My Services', subtitle: '${_selected!.length} selected'),
                   Padding(
                     padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.lg),
                     child: SahayogSearchBar(
@@ -108,9 +105,9 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
                   ),
                   Container(
                     padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.md),
-                    decoration: const BoxDecoration(
-                      color: AppColors.surface,
-                      border: Border(top: BorderSide(color: AppColors.borderSoft)),
+                    decoration: BoxDecoration(
+                      color: context.colors.surface,
+                      border: Border(top: BorderSide(color: context.colors.borderSoft)),
                     ),
                     child: SafeArea(
                       top: false,
@@ -121,14 +118,16 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
               );
             },
             loading: () => const SahayogListSkeleton(),
-            error: (error, stackTrace) => SahayogErrorState(
-              message: 'Unable to load your services.',
+            error: (error, stackTrace) => SahayogErrorState.forError(
+              error,
+              fallback: 'Unable to load your services.',
               onRetry: () => ref.invalidate(myCategoriesProvider),
             ),
           ),
           loading: () => const SahayogListSkeleton(),
-          error: (error, stackTrace) => SahayogErrorState(
-            message: 'Unable to load services.',
+          error: (error, stackTrace) => SahayogErrorState.forError(
+            error,
+            fallback: 'Unable to load services.',
             onRetry: () => ref.invalidate(categoriesProvider),
           ),
         ),
@@ -151,18 +150,20 @@ class _ServiceToggle extends StatelessWidget {
     return AppSurface(
       onTap: () => onChanged(!selected),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-      color: selected ? AppColors.surfaceTint : AppColors.surface,
-      border: Border.all(color: selected ? AppColors.accentBlue.withValues(alpha: 0.35) : AppColors.borderSoft),
+      color: selected ? context.colors.primarySoft : context.colors.surface,
+      border: Border.all(
+        color: selected ? context.colors.primary.withValues(alpha: 0.35) : context.colors.borderSoft,
+      ),
       child: Row(
         children: [
           Container(
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: selected ? AppColors.accentBlue.withValues(alpha: 0.12) : AppColors.fieldFill,
+              color: selected ? context.colors.primary.withValues(alpha: 0.12) : context.colors.surfaceSubtle,
               borderRadius: AppRadius.smAll,
             ),
-            child: Icon(iconForCategorySlug(category.slug), color: AppColors.accentBlue, size: 18),
+            child: Icon(iconForCategorySlug(category.slug), color: context.colors.primary, size: 18),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(

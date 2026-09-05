@@ -43,7 +43,7 @@ class AuthRemoteDataSource {
     );
 
     if (response.statusCode >= 400) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;

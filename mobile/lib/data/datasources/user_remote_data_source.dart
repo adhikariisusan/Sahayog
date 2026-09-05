@@ -25,7 +25,7 @@ class UserRemoteDataSource {
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
-      throw Exception(extractErrorDetail(response));
+      throwFailure(response);
     }
     return UserModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }

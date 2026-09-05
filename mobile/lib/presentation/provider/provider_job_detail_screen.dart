@@ -56,8 +56,9 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -95,13 +96,14 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
     final isOpen = job.status == 'PUBLISHED' || job.status == 'BIDS_RECEIVED';
 
     Category? category;
-    for (final c in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
+    for (final c
+        in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
       if (c.id == job.categoryId) category = c;
     }
 
     return SahayogScaffold(
       gradient: true,
-      gradientColors: AppColors.workGradient,
+      gradientColors: context.colors.headerWash,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -117,10 +119,10 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                       Container(
                         width: 48,
                         height: 48,
-                        decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
+                        decoration: BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdAll),
                         child: Icon(
                           iconForCategorySlug(category?.slug ?? ''),
-                          color: AppColors.accentBlue,
+                          color: context.colors.primary,
                           size: 23,
                         ),
                       ),
@@ -132,8 +134,10 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                             if (category != null)
                               Text(
                                 category.name,
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: context.colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             Text(job.title, style: theme.textTheme.headlineSmall),
                           ],
@@ -178,8 +182,11 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                               label: 'Photos',
                               child: Row(
                                 children: [
-                                  const Icon(Icons.photo_library_outlined,
-                                      size: 16, color: AppColors.textMuted),
+                                  Icon(
+                                    Icons.photo_library_outlined,
+                                    size: 16,
+                                    color: context.colors.textMuted,
+                                  ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Text(
                                     '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
@@ -197,9 +204,9 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
             if (isOpen)
               Container(
                 padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.md),
-                decoration: const BoxDecoration(
-                  color: AppColors.surface,
-                  border: Border(top: BorderSide(color: AppColors.borderSoft)),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  border: Border(top: BorderSide(color: context.colors.borderSoft)),
                 ),
                 child: SafeArea(
                   top: false,

@@ -57,7 +57,7 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
 
     return SahayogScaffold(
       gradient: true,
-      gradientColors: AppColors.workGradient,
+      gradientColors: context.colors.headerWash,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -87,14 +87,12 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
             ),
             Expanded(
               child: myCategoriesAsync.when(
-                data: (categories) => _TabBody(
-                  tab: _tab,
-                  categoryIds: categories.map((c) => c.id).toList(),
-                  query: _query,
-                ),
+                data: (categories) =>
+                    _TabBody(tab: _tab, categoryIds: categories.map((c) => c.id).toList(), query: _query),
                 loading: () => const SahayogListSkeleton(),
-                error: (error, stackTrace) => SahayogErrorState(
-                  message: 'Unable to load your services.',
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load your services.',
                   onRetry: () => ref.invalidate(myCategoriesProvider),
                 ),
               ),
@@ -126,10 +124,9 @@ class _ProviderHeader extends ConsumerWidget {
       data: (user) => user.fullName.trim().split(' ').first,
       orElse: () => null,
     );
-    final hasUnread = ref.watch(notificationsProvider).maybeWhen(
-      data: (notifications) => notifications.any((n) => !n.isRead),
-      orElse: () => false,
-    );
+    final hasUnread = ref
+        .watch(notificationsProvider)
+        .maybeWhen(data: (notifications) => notifications.any((n) => !n.isRead), orElse: () => false);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,9 +153,8 @@ class _ProviderHeader extends ConsumerWidget {
           icon: Icons.notifications_none_rounded,
           badge: hasUnread,
           semanticLabel: 'Notifications',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-          ),
+          onPressed: () =>
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),
         ),
       ],
     );
@@ -181,17 +177,21 @@ class _CoinBadge extends ConsumerWidget {
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           decoration: BoxDecoration(
-            color: AppColors.gold.withValues(alpha: 0.13),
+            color: context.colors.coin.withValues(alpha: 0.13),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.monetization_on_rounded, size: 17, color: AppColors.gold),
+              Icon(Icons.monetization_on_rounded, size: 17, color: context.colors.coin),
               const SizedBox(width: 5),
               Text(
                 '${wallet.balance}',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.goldText),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  color: context.colors.coinText,
+                ),
               ),
             ],
           ),
@@ -208,36 +208,37 @@ class _MyServicesStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref.watch(myCategoriesProvider).maybeWhen(
-      data: (categories) => Row(
-        children: [
-          const Icon(Icons.handyman_outlined, size: 15, color: AppColors.textMuted),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              categories.isEmpty
-                  ? 'No services selected yet'
-                  : categories.map((c) => c.name).join('  ·  '),
-              style: Theme.of(context).textTheme.bodySmall,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+    return ref
+        .watch(myCategoriesProvider)
+        .maybeWhen(
+          data: (categories) => Row(
+            children: [
+              Icon(Icons.handyman_outlined, size: 15, color: context.colors.textMuted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  categories.isEmpty
+                      ? 'No services selected yet'
+                      : categories.map((c) => c.name).join('  ·  '),
+                  style: Theme.of(context).textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  minimumSize: const Size(48, 44),
+                ),
+                onPressed: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => const ProviderServicesScreen())),
+                child: const Text('Manage', style: TextStyle(fontSize: 12.5)),
+              ),
+            ],
           ),
-          TextButton(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ProviderServicesScreen()),
-            ),
-            child: const Text('Manage', style: TextStyle(fontSize: 12.5)),
-          ),
-        ],
-      ),
-      orElse: () => const SizedBox.shrink(),
-    );
+          orElse: () => const SizedBox.shrink(),
+        );
   }
 }
 
@@ -301,9 +302,8 @@ class _JobsFeed extends ConsumerWidget {
         title: 'No services selected',
         message: 'Choose the services you offer to start seeing matching jobs.',
         actionLabel: 'Choose Services',
-        onAction: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const ProviderServicesScreen()),
-        ),
+        onAction: () =>
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProviderServicesScreen())),
       );
     }
 
@@ -313,9 +313,11 @@ class _JobsFeed extends ConsumerWidget {
         final filtered = query.isEmpty
             ? open.toList()
             : open
-                .where((j) =>
-                    j.title.toLowerCase().contains(query) || j.description.toLowerCase().contains(query))
-                .toList();
+                  .where(
+                    (j) =>
+                        j.title.toLowerCase().contains(query) || j.description.toLowerCase().contains(query),
+                  )
+                  .toList();
 
         if (filtered.isEmpty) {
           return const SahayogEmptyState(
@@ -328,16 +330,20 @@ class _JobsFeed extends ConsumerWidget {
         return RefreshIndicator(
           onRefresh: () async => ref.invalidate(providerFeedJobsProvider(familyArg)),
           child: ListView.separated(
-            padding: AppSpacing.page.copyWith(top: AppSpacing.lg, bottom: AppSpacing.navBarClearance),
+            padding: AppSpacing.page.copyWith(
+              top: AppSpacing.lg,
+              bottom: AppSpacing.navBarClearance(context),
+            ),
             itemCount: filtered.length,
             separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) => _AvailableJobCard(job: filtered[index]),
+            itemBuilder: (context, index) => RepaintBoundary(child: _AvailableJobCard(job: filtered[index])),
           ),
         );
       },
       loading: () => const SahayogListSkeleton(),
-      error: (error, stackTrace) => SahayogErrorState(
-        message: 'Unable to load jobs right now.',
+      error: (error, stackTrace) => SahayogErrorState.forError(
+        error,
+        fallback: 'Unable to load jobs right now.',
         onRetry: () => ref.invalidate(providerFeedJobsProvider(familyArg)),
       ),
     );
@@ -380,8 +386,9 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -417,11 +424,13 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
     // the provider hasn't set their own location yet).
     final hasCoords = widget.job.latitude != null && widget.job.longitude != null;
     final metaLine = hasCoords
-        ? ref.watch(jobRouteProvider(widget.job.id)).maybeWhen(
-            data: (route) =>
-                '${route.distanceKm.toStringAsFixed(1)} km · ~${route.estimatedTravelTimeMinutes} min',
-            orElse: () => null,
-          )
+        ? ref
+              .watch(jobRouteProvider(widget.job.id))
+              .maybeWhen(
+                data: (route) =>
+                    '${route.distanceKm.toStringAsFixed(1)} km · ~${route.estimatedTravelTimeMinutes} min',
+                orElse: () => null,
+              )
         : null;
 
     return SahayogJobCard(
@@ -429,9 +438,9 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
       categoryName: label.name,
       categorySlug: label.slug,
       metaLine: metaLine,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ProviderJobDetailScreen(job: widget.job)),
-      ),
+      onTap: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => ProviderJobDetailScreen(job: widget.job))),
       trailingActions: Row(
         children: [
           Expanded(
@@ -503,7 +512,10 @@ class _MyBidsList extends ConsumerWidget {
           }
 
           return ListView.separated(
-            padding: AppSpacing.page.copyWith(top: AppSpacing.lg, bottom: AppSpacing.navBarClearance),
+            padding: AppSpacing.page.copyWith(
+              top: AppSpacing.lg,
+              bottom: AppSpacing.navBarClearance(context),
+            ),
             itemCount: pairs.length,
             separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
             itemBuilder: (context, index) {
@@ -516,7 +528,7 @@ class _MyBidsList extends ConsumerWidget {
                   categorySlug: label.slug,
                   trailingActions: Row(
                     children: [
-                      const Icon(Icons.schedule_rounded, size: 15, color: AppColors.textMuted),
+                      Icon(Icons.schedule_rounded, size: 15, color: context.colors.textMuted),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -533,11 +545,13 @@ class _MyBidsList extends ConsumerWidget {
           );
         },
         loading: () => const SahayogListSkeleton(),
-        error: (error, stackTrace) => const SahayogErrorState(message: 'Unable to load jobs right now.'),
+        error: (error, stackTrace) =>
+            SahayogErrorState.forError(error, fallback: 'Unable to load jobs right now.'),
       ),
       loading: () => const SahayogListSkeleton(),
-      error: (error, stackTrace) => SahayogErrorState(
-        message: 'Unable to load your offers.',
+      error: (error, stackTrace) => SahayogErrorState.forError(
+        error,
+        fallback: 'Unable to load your offers.',
         onRetry: () => ref.invalidate(myBidsProvider),
       ),
     );
@@ -617,7 +631,11 @@ class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
       if (mounted) {
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ChatScreen(conversation: conversation, jobTitle: widget.job.title),
+            builder: (_) => ChatScreen(
+              conversation: conversation,
+              jobTitle: widget.job.title,
+              job: widget.job,
+            ),
           ),
         );
       }
@@ -645,7 +663,7 @@ class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
         children: [
           Row(
             children: [
-              const Icon(Icons.handshake_outlined, size: 15, color: AppColors.textMuted),
+              Icon(Icons.handshake_outlined, size: 15, color: context.colors.textMuted),
               const SizedBox(width: 6),
               Text('Agreed price: Rs. ${widget.agreedAmount}', style: theme.textTheme.bodySmall),
             ],
@@ -691,35 +709,33 @@ class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
           const SizedBox(height: AppSpacing.lg),
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(color: AppColors.fieldFill, borderRadius: AppRadius.mdAll),
+            decoration: BoxDecoration(color: context.colors.surfaceSubtle, borderRadius: AppRadius.mdAll),
             child: Row(
               children: [
                 Icon(
                   job.status == 'COMPLETED' ? Icons.phone_rounded : Icons.lock_outline_rounded,
                   size: 16,
-                  color: job.status == 'COMPLETED' ? AppColors.accentBlue : AppColors.textMuted,
+                  color: job.status == 'COMPLETED' ? context.colors.primary : context.colors.textMuted,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: job.status != 'COMPLETED'
-                      ? const Text(
+                      ? Text(
                           '🔒 Available after job completion',
-                          style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                          style: TextStyle(color: context.colors.textMuted, fontSize: 12.5),
                         )
                       : contactAsync!.when(
                           data: (phone) => Text(
                             '📞 $phone',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13.5,
-                              color: AppColors.accentBlue,
+                              color: context.colors.primary,
                             ),
                           ),
                           loading: () => const SahayogSkeletonBox(width: 140, height: 13),
-                          error: (error, stackTrace) => Text(
-                            'Unable to load contact.',
-                            style: theme.textTheme.bodySmall,
-                          ),
+                          error: (error, stackTrace) =>
+                              Text('Unable to load contact.', style: theme.textTheme.bodySmall),
                         ),
                 ),
               ],

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/presentation/common/provider_cache.dart';
 import 'package:sahayog_mobile/data/datasources/bid_remote_data_source.dart';
 import 'package:sahayog_mobile/data/repositories/bid_repository_impl.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
@@ -25,6 +26,7 @@ final myBidsProvider = FutureProvider<List<Bid>>((ref) {
 });
 
 /// Offers received on one job — backs the Request Details screen.
-final jobBidsProvider = FutureProvider.family<List<Bid>, String>((ref, jobId) {
+final jobBidsProvider = FutureProvider.autoDispose.family<List<Bid>, String>((ref, jobId) {
+  cacheFor(ref);
   return ref.watch(bidRepositoryProvider).getJobBids(jobId);
 });

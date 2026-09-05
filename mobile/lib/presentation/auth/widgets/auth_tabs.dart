@@ -18,14 +18,18 @@ class AuthTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: AppColors.fieldFill,
+        color: context.colors.surfaceSubtle,
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: AppColors.borderSoft),
+        border: Border.all(color: context.colors.borderSoft),
       ),
       child: Row(
         children: [
-          Expanded(child: _Tab(label: 'Login', selected: !isRegistering, onTap: () => onChanged(false))),
-          Expanded(child: _Tab(label: 'Sign Up', selected: isRegistering, onTap: () => onChanged(true))),
+          Expanded(
+            child: _Tab(label: 'Login', selected: !isRegistering, onTap: () => onChanged(false)),
+          ),
+          Expanded(
+            child: _Tab(label: 'Sign Up', selected: isRegistering, onTap: () => onChanged(true)),
+          ),
         ],
       ),
     );
@@ -53,16 +57,16 @@ class _Tab extends StatelessWidget {
           height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? AppColors.surface : Colors.transparent,
+            color: selected ? context.colors.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            boxShadow: selected ? AppShadows.card : AppShadows.none,
+            boxShadow: selected ? AppShadows.card(context) : AppShadows.none,
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
-              color: selected ? AppColors.accentBlue : AppColors.textMuted,
+              color: selected ? context.colors.primary : context.colors.textMuted,
             ),
           ),
         ),

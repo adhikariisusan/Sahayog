@@ -50,8 +50,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   /// so it can headline the scheduling step instead.
   static const _whenKey = 'when';
 
-  List<RequestQuestion> get _detailQuestions =>
-      _spec.questions.where((q) => q.key != _whenKey).toList();
+  List<RequestQuestion> get _detailQuestions => _spec.questions.where((q) => q.key != _whenKey).toList();
 
   RequestQuestion? get _whenQuestion {
     for (final q in _spec.questions) {
@@ -150,27 +149,29 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Set Location'),
-        content: Form(
-          key: dialogFormKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SahayogTextField(labelText: 'Address (optional)', controller: addressController),
-              const SizedBox(height: AppSpacing.md),
-              SahayogTextField(
-                labelText: 'Latitude',
-                controller: latController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SahayogTextField(
-                labelText: 'Longitude',
-                controller: lngController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-              ),
-            ],
+        content: SingleChildScrollView(
+          child: Form(
+            key: dialogFormKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SahayogTextField(labelText: 'Address (optional)', controller: addressController),
+                const SizedBox(height: AppSpacing.md),
+                SahayogTextField(
+                  labelText: 'Latitude',
+                  controller: latController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SahayogTextField(
+                  labelText: 'Longitude',
+                  controller: lngController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -202,11 +203,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         bottom: false,
         child: Column(
           children: [
-            _FlowHeader(
-              step: _step,
-              category: widget.category.name,
-              onBack: _back,
-            ),
+            _FlowHeader(step: _step, category: widget.category.name, onBack: _back),
             Expanded(
               child: PageView(
                 controller: _pageController,
@@ -231,10 +228,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     longitude: _longitude,
                     onSetLocation: _setLocation,
                   ),
-                  _BudgetStep(
-                    formKey: _budgetFormKey,
-                    controller: _offeredAmountController,
-                  ),
+                  _BudgetStep(formKey: _budgetFormKey, controller: _offeredAmountController),
                 ],
               ),
             ),
@@ -270,6 +264,11 @@ class _FlowHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // With the keyboard up, the full header (back row, rail, title, subtitle)
+    // plus the pinned Continue button leaves almost nothing for the form on a
+    // short device. Collapse to the rail and the back row while typing.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Padding(
       padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.lg),
       child: Column(
@@ -282,24 +281,23 @@ class _FlowHeader extends StatelessWidget {
               Expanded(
                 child: Text(
                   category,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: context.colors.primary, fontWeight: FontWeight.w600),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text('Step ${step + 1} of $requestFlowStepCount',
-                  style: Theme.of(context).textTheme.bodySmall),
+              Text('Step ${step + 1} of $requestFlowStepCount', style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
           SahayogStepProgress(stepCount: requestFlowStepCount, currentStep: step),
-          const SizedBox(height: AppSpacing.xl),
-          Text(_titles[step], style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(_subtitles[step], style: Theme.of(context).textTheme.bodyMedium),
+          if (!keyboardOpen) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text(_titles[step], style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(_subtitles[step], style: Theme.of(context).textTheme.bodyMedium),
+          ],
         ],
       ),
     );
@@ -402,15 +400,15 @@ class _PhotoUploadZone extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: AppRadius.lgAll,
-      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Photo uploads aren\'t available yet.')),
-      ),
+      onTap: () =>
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('Photo uploads aren\'t available yet.'))),
       child: Container(
         height: 130,
         decoration: BoxDecoration(
-          color: AppColors.fieldFill,
+          color: context.colors.surfaceSubtle,
           borderRadius: AppRadius.lgAll,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: context.colors.border),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -418,14 +416,14 @@ class _PhotoUploadZone extends StatelessWidget {
             Container(
               width: 42,
               height: 42,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceTint,
-                borderRadius: AppRadius.mdAll,
-              ),
-              child: const Icon(Icons.add_photo_alternate_outlined, color: AppColors.textMuted, size: 20),
+              decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.mdAll),
+              child: Icon(Icons.add_photo_alternate_outlined, color: context.colors.textMuted, size: 20),
             ),
             const SizedBox(height: AppSpacing.md),
-            Text('Upload photos', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: AppColors.textMuted)),
+            Text(
+              'Upload photos',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: context.colors.textMuted),
+            ),
             const SizedBox(height: 2),
             Text('Coming soon', style: Theme.of(context).textTheme.bodySmall),
           ],
@@ -486,12 +484,12 @@ class _ScheduleStep extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: hasLocation ? AppColors.accentBlue.withValues(alpha: 0.1) : AppColors.surfaceTint,
+                  color: hasLocation ? context.colors.primary.withValues(alpha: 0.1) : context.colors.primarySoft,
                   borderRadius: AppRadius.mdAll,
                 ),
                 child: Icon(
                   hasLocation ? Icons.place_rounded : Icons.add_location_alt_outlined,
-                  color: AppColors.accentBlue,
+                  color: context.colors.primary,
                   size: 20,
                 ),
               ),
@@ -509,8 +507,8 @@ class _ScheduleStep extends StatelessWidget {
                       !hasLocation
                           ? 'Helps nearby providers find your job'
                           : (address?.isNotEmpty ?? false)
-                              ? address!
-                              : '${latitude!.toStringAsFixed(4)}, ${longitude!.toStringAsFixed(4)}',
+                          ? address!
+                          : '${latitude!.toStringAsFixed(4)}, ${longitude!.toStringAsFixed(4)}',
                       style: Theme.of(context).textTheme.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -518,7 +516,7 @@ class _ScheduleStep extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+              Icon(Icons.chevron_right_rounded, color: context.colors.textMuted),
             ],
           ),
         ),
@@ -555,11 +553,11 @@ class _BudgetStep extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Container(
             padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(color: AppColors.surfaceTint, borderRadius: AppRadius.lgAll),
+            decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.lgAll),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.lightbulb_outline_rounded, size: 18, color: AppColors.accentBlue),
+                Icon(Icons.lightbulb_outline_rounded, size: 18, color: context.colors.primary),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
@@ -646,14 +644,14 @@ class _ChoicePill extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
         decoration: BoxDecoration(
-          color: selected ? AppColors.accentBlue : AppColors.surface,
+          color: selected ? context.colors.primary : context.colors.surface,
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: selected ? AppColors.accentBlue : AppColors.border),
+          border: Border.all(color: selected ? context.colors.primary : context.colors.border),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : context.colors.textSecondary,
             fontSize: 13.5,
             fontWeight: FontWeight.w500,
           ),

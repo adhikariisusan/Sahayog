@@ -2,28 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
-/// A labelled block on a detail screen — a small caps-ish label above its
-/// content. Keeps every detail page using the same rhythm instead of each
-/// one inventing its own bold-text-then-gap pattern.
+/// A labelled block on a detail screen. Keeps every detail page on the same
+/// rhythm instead of each inventing its own bold-text-then-gap pattern.
 class SahayogDetailSection extends StatelessWidget {
-  const SahayogDetailSection({super.key, required this.label, required this.child});
+  const SahayogDetailSection({super.key, required this.label, required this.child, this.action});
 
   final String label;
   final Widget child;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.7,
-            color: AppColors.textMuted,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
+                color: context.colors.textMuted,
+              ),
+            ),
+            ?action,
+          ],
         ),
         const SizedBox(height: AppSpacing.sm),
         child,
@@ -32,34 +38,42 @@ class SahayogDetailSection extends StatelessWidget {
   }
 }
 
-/// The prominent price readout used on both detail screens.
+/// The prominent price readout used across detail screens.
 class SahayogPriceBlock extends StatelessWidget {
-  const SahayogPriceBlock({super.key, required this.label, required this.amount});
+  const SahayogPriceBlock({super.key, required this.label, required this.amount, this.icon});
 
   final String label;
   final String amount;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surfaceTint,
-        borderRadius: AppRadius.lgAll,
+        color: c.primarySoft,
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: c.primary.withValues(alpha: 0.15)),
       ),
       child: Row(
         children: [
           Container(
             width: 42,
             height: 42,
-            decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
-            child: const Icon(Icons.payments_outlined, color: AppColors.accentBlue, size: 20),
+            decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+            child: Icon(icon ?? Icons.payments_outlined, color: c.primary, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(child: Text(label, style: Theme.of(context).textTheme.bodyMedium)),
           Text(
             'Rs. $amount',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(color: AppColors.primaryBlue),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: c.primary,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
           ),
         ],
       ),

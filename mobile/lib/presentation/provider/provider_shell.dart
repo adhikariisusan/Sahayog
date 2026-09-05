@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sahayog_mobile/presentation/common/lazy_indexed_stack.dart';
+import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_bottom_nav.dart';
 import 'package:sahayog_mobile/presentation/messages/messages_screen.dart';
 import 'package:sahayog_mobile/presentation/profile/profile_screen.dart';
@@ -21,13 +23,16 @@ class ProviderShell extends StatefulWidget {
 class _ProviderShellState extends State<ProviderShell> {
   int _index = 0;
 
-  // Built lazily (one screen at a time) rather than via IndexedStack — see
-  // ClientShell for why.
+  // Built lazily on first visit, then kept alive — see LazyIndexedStack.
   static const _screens = [ProviderHomeScreen(), MessagesScreen(), ProfileScreen()];
 
   static const _items = [
     SahayogNavItem(icon: Icons.work_outline_rounded, activeIcon: Icons.work_rounded, label: 'Work'),
-    SahayogNavItem(icon: Icons.chat_bubble_outline_rounded, activeIcon: Icons.chat_bubble_rounded, label: 'Messages'),
+    SahayogNavItem(
+      icon: Icons.chat_bubble_outline_rounded,
+      activeIcon: Icons.chat_bubble_rounded,
+      label: 'Messages',
+    ),
     SahayogNavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile'),
   ];
 
@@ -35,11 +40,13 @@ class _ProviderShellState extends State<ProviderShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: true,
-      body: _screens[_index],
-      bottomNavigationBar: SahayogBottomNavigation(
-        items: _items,
-        currentIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
+      body: Responsive.constrain(LazyIndexedStack(index: _index, children: _screens)),
+      bottomNavigationBar: Responsive.constrainBar(
+        SahayogBottomNavigation(
+          items: _items,
+          currentIndex: _index,
+          onDestinationSelected: (index) => setState(() => _index = index),
+        ),
       ),
     );
   }

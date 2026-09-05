@@ -11,9 +11,15 @@ import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/client/client_home_screen.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
 
 import 'fakes.dart';
+
+/// Fields are addressed by key rather than by a label rendered inside them:
+/// Sahayog renders the label above the input, so the label text is a sibling
+/// of the field, not a descendant.
+Finder fieldNamed(String label) => find.byKey(ValueKey(fieldKeyFor(label)));
 
 Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
   await pumpAppPastSplash(
@@ -54,8 +60,8 @@ void main() {
     await _pumpApp(tester, mockClient);
 
     expect(find.text('Log in'), findsWidgets);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'client@example.com');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'password123');
+    await tester.enterText(fieldNamed('Email'), 'client@example.com');
+    await tester.enterText(fieldNamed('Password'), 'password123');
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 
@@ -69,8 +75,8 @@ void main() {
 
     await _pumpApp(tester, mockClient);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'client@example.com');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'wrong-pass');
+    await tester.enterText(fieldNamed('Email'), 'client@example.com');
+    await tester.enterText(fieldNamed('Password'), 'wrong-pass');
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 
@@ -86,7 +92,7 @@ void main() {
     await tester.tap(find.text("Don't have an account? Register"));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(TextFormField, 'Full name'), findsOneWidget);
+    expect(fieldNamed('Full name'), findsOneWidget);
     expect(find.text('Client'), findsNothing);
     expect(find.text('Provider'), findsNothing);
   });
@@ -102,11 +108,11 @@ void main() {
     await tester.tap(find.text("Don't have an account? Register"));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'new@example.com');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), 'Newly Registered');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number'), '+9779800000000');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'password123');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Confirm password'), 'password123');
+    await tester.enterText(fieldNamed('Email'), 'new@example.com');
+    await tester.enterText(fieldNamed('Full name'), 'Newly Registered');
+    await tester.enterText(fieldNamed('Phone number'), '+9779800000000');
+    await tester.enterText(fieldNamed('Password'), 'password123');
+    await tester.enterText(fieldNamed('Confirm password'), 'password123');
     await tester.ensureVisible(find.byType(Checkbox));
     await tester.tap(find.byType(Checkbox));
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Create account'));
@@ -125,8 +131,8 @@ void main() {
 
     await _pumpApp(tester, mockClient);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'client@example.com');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'short');
+    await tester.enterText(fieldNamed('Email'), 'client@example.com');
+    await tester.enterText(fieldNamed('Password'), 'short');
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 

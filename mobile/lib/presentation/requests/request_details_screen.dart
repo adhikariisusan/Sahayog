@@ -36,7 +36,8 @@ class RequestDetailsScreen extends ConsumerWidget {
     final attachmentsAsync = ref.watch(jobAttachmentsProvider(job.id));
 
     Category? category;
-    for (final c in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
+    for (final c
+        in ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => const <Category>[])) {
       if (c.id == job.categoryId) category = c;
     }
 
@@ -57,10 +58,10 @@ class RequestDetailsScreen extends ConsumerWidget {
                       Container(
                         width: 48,
                         height: 48,
-                        decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.mdAll),
+                        decoration: BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdAll),
                         child: Icon(
                           iconForCategorySlug(category?.slug ?? ''),
-                          color: AppColors.accentBlue,
+                          color: context.colors.primary,
                           size: 23,
                         ),
                       ),
@@ -72,8 +73,10 @@ class RequestDetailsScreen extends ConsumerWidget {
                             if (category != null)
                               Text(
                                 category.name,
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.accentBlue, fontWeight: FontWeight.w600),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: context.colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             Text(job.title, style: theme.textTheme.headlineSmall),
                           ],
@@ -138,13 +141,16 @@ class RequestDetailsScreen extends ConsumerWidget {
                               width: double.infinity,
                               padding: const EdgeInsets.all(AppSpacing.xl),
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceTint,
+                                color: context.colors.primarySoft,
                                 borderRadius: AppRadius.lgAll,
                               ),
                               child: Column(
                                 children: [
-                                  const Icon(Icons.hourglass_empty_rounded,
-                                      color: AppColors.textMuted, size: 24),
+                                  Icon(
+                                    Icons.hourglass_empty_rounded,
+                                    color: context.colors.textMuted,
+                                    size: 24,
+                                  ),
                                   const SizedBox(height: AppSpacing.sm),
                                   Text('Waiting for offers', style: theme.textTheme.titleSmall),
                                   const SizedBox(height: 2),
@@ -169,10 +175,8 @@ class RequestDetailsScreen extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
                       child: SahayogLoadingState(),
                     ),
-                    error: (error, stackTrace) => Text(
-                      'Unable to load offers.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
+                    error: (error, stackTrace) =>
+                        Text('Unable to load offers.', style: theme.textTheme.bodyMedium),
                   ),
                 ],
               ),
@@ -191,24 +195,26 @@ class _ChatRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref.watch(jobConversationProvider(job.id)).maybeWhen(
-      data: (conversation) => conversation == null
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.lg),
-              child: SahayogSecondaryButton(
-                label: 'Message provider',
-                icon: Icons.chat_bubble_outline_rounded,
-                compact: true,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title),
+    return ref
+        .watch(jobConversationProvider(job.id))
+        .maybeWhen(
+          data: (conversation) => conversation == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.lg),
+                  child: SahayogSecondaryButton(
+                    label: 'Message provider',
+                    icon: Icons.chat_bubble_outline_rounded,
+                    compact: true,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(conversation: conversation, jobTitle: job.title, job: job),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-      orElse: () => const SizedBox.shrink(),
-    );
+          orElse: () => const SizedBox.shrink(),
+        );
   }
 }
 
@@ -252,10 +258,10 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
         children: [
           Row(
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 18,
-                backgroundColor: AppColors.surfaceTint,
-                child: Icon(Icons.person_outline_rounded, color: AppColors.accentBlue, size: 19),
+                backgroundColor: context.colors.primarySoft,
+                child: Icon(Icons.person_outline_rounded, color: context.colors.primary, size: 19),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -265,7 +271,7 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
                     Text('Offer received', style: Theme.of(context).textTheme.bodySmall),
                     Text(
                       'Rs. ${bid.amount}',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.primaryBlue),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: context.colors.primary),
                     ),
                   ],
                 ),
@@ -275,7 +281,7 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
           ),
           if (canRespond) ...[
             const SizedBox(height: AppSpacing.md),
-            const Divider(height: 1, color: AppColors.borderSoft),
+            Divider(height: 1, color: context.colors.borderSoft),
             const SizedBox(height: AppSpacing.md),
             Row(
               children: [
@@ -297,7 +303,9 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
                     onPressed: _isSubmitting
                         ? null
                         : () => _respond(
-                            () => ref.read(bidRepositoryProvider).rejectBid(jobId: widget.job.id, bidId: bid.id),
+                            () => ref
+                                .read(bidRepositoryProvider)
+                                .rejectBid(jobId: widget.job.id, bidId: bid.id),
                           ),
                   ),
                 ),

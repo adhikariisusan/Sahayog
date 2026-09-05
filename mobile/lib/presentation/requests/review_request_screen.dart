@@ -118,8 +118,10 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                         semanticLabel: 'Back',
                       ),
                       const Spacer(),
-                      Text('Step $requestFlowStepCount of $requestFlowStepCount',
-                          style: theme.textTheme.bodySmall),
+                      Text(
+                        'Step $requestFlowStepCount of $requestFlowStepCount',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -152,12 +154,12 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                               width: 44,
                               height: 44,
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceTint,
+                                color: context.colors.primarySoft,
                                 borderRadius: AppRadius.mdAll,
                               ),
                               child: Icon(
                                 iconForCategorySlug(widget.category.slug),
-                                color: AppColors.accentBlue,
+                                color: context.colors.primary,
                                 size: 21,
                               ),
                             ),
@@ -166,8 +168,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (parentName != null)
-                                    Text(parentName, style: theme.textTheme.bodySmall),
+                                  if (parentName != null) Text(parentName, style: theme.textTheme.bodySmall),
                                   Text(widget.category.name, style: theme.textTheme.titleMedium),
                                 ],
                               ),
@@ -203,17 +204,17 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.08),
+                        color: context.colors.error.withValues(alpha: 0.08),
                         borderRadius: AppRadius.mdAll,
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+                          Icon(Icons.error_outline_rounded, color: context.colors.error, size: 18),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(color: AppColors.error, fontSize: 13),
+                              style: TextStyle(color: context.colors.error, fontSize: 13),
                             ),
                           ),
                         ],
@@ -225,11 +226,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
             ),
             Padding(
               padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.xl),
-              child: SahayogPrimaryButton(
-                label: 'Post Request',
-                isLoading: _isSubmitting,
-                onPressed: _post,
-              ),
+              child: SahayogPrimaryButton(label: 'Post Request', isLoading: _isSubmitting, onPressed: _post),
             ),
           ],
         ),
