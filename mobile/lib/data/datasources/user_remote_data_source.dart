@@ -29,4 +29,26 @@ class UserRemoteDataSource {
     }
     return UserModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
+
+  /// Updates the parts of a profile its owner controls. The avatar is what
+  /// the other party sees in a chat header, so it lives on the account
+  /// rather than being invented per screen.
+  Future<UserModel> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.patch(
+      Uri.parse('$_baseUrl/users/me'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'full_name': ?fullName,
+        if (clearAvatar) 'avatar_url': null else 'avatar_url': ?avatarUrl,
+      }),
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return UserModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
 }

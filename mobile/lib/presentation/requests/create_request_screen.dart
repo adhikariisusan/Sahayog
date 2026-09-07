@@ -148,14 +148,22 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Set Location'),
+        title: const Text('Where is the work?'),
         content: SingleChildScrollView(
           child: Form(
             key: dialogFormKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SahayogTextField(labelText: 'Address (optional)', controller: addressController),
+                Text(
+                  'Providers use this to see how far away the job is.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SahayogTextField(
+                  labelText: 'Address or landmark (optional)',
+                  controller: addressController,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 SahayogTextField(
                   labelText: 'Latitude',
@@ -235,7 +243,9 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             Padding(
               padding: AppSpacing.page.copyWith(top: AppSpacing.md, bottom: AppSpacing.xl),
               child: SahayogPrimaryButton(
-                label: _step == 2 ? 'Review Request' : 'Continue',
+                // Says where the button goes. "Continue" on the last step
+                // left people unsure whether they were about to post.
+                label: _step == 2 ? 'Check before posting' : 'Continue',
                 onPressed: _next,
               ),
             ),
@@ -255,11 +265,11 @@ class _FlowHeader extends StatelessWidget {
   final String category;
   final VoidCallback onBack;
 
-  static const _titles = ['Tell us more', 'When and where?', "What's your budget?"];
+  static const _titles = ['About the job', 'When and where', 'What you will pay'];
   static const _subtitles = [
-    'Describe what you need help with.',
-    'Let providers know your timing and location.',
-    'Offer a price to start the conversation.',
+    'Tell providers what the work involves.',
+    'When you need it done, and where the work is.',
+    'Name a price. Providers can accept it or suggest a different one.',
   ];
 
   @override
@@ -373,13 +383,13 @@ class _DetailsStep extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xl),
           ],
-          const _FieldLabel('Photos', optional: true),
+          const _FieldLabel('Photos of the job', optional: true),
           const _PhotoUploadZone(),
           const SizedBox(height: AppSpacing.xl),
-          const _FieldLabel('Additional notes', optional: true),
+          const _FieldLabel('Anything else the provider should know', optional: true),
           SahayogTextField(
-            labelText: 'Additional notes',
-            hintText: 'Any special instructions or details...',
+            labelText: 'Anything else the provider should know',
+            hintText: 'Access, parking, timings, or anything unusual...',
             controller: notesController,
             maxLines: 3,
           ),
@@ -474,7 +484,7 @@ class _ScheduleStep extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xxl),
         ],
-        const _FieldLabel('Location', optional: true),
+        const _FieldLabel('Where is the work?', optional: true),
         AppSurface(
           onTap: onSetLocation,
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -537,10 +547,12 @@ class _BudgetStep extends StatelessWidget {
       key: formKey,
       child: _StepBody(
         children: [
-          const _FieldLabel('Your offered price'),
+          const _FieldLabel('How much will you pay for this job?'),
           SahayogTextField(
-            labelText: 'Your offered price',
-            hintText: 'Amount in Rs.',
+            labelText: 'How much will you pay for this job?',
+            // Names both the currency and the fact that it is the whole job,
+            // not an hourly rate — the two readings people actually differ on.
+            hintText: 'Total for the whole job, in Rs.',
             controller: controller,
             icon: Icons.payments_outlined,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -561,7 +573,9 @@ class _BudgetStep extends StatelessWidget {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
-                    'This is a starting offer. Providers can accept it or suggest a different price.',
+                    'This is your starting offer for the whole job. A provider can take it at this '
+                    'price, or suggest a different one with their reason — nothing is agreed until '
+                    'you accept.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -594,6 +608,7 @@ class _QuestionField extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _FieldLabel(question.label),
+          if (question.helpText != null) _HelpText(question.helpText!),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
@@ -614,16 +629,36 @@ class _QuestionField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _FieldLabel(question.label),
+        if (question.helpText != null) _HelpText(question.helpText!),
         SahayogTextField(
           labelText: question.label,
           // The question is already the heading above — repeating it inside
-          // the field would print the same words twice.
-          hintText: question.isNumeric ? 'Enter a number' : 'Type your answer',
+          // the field would print the same words twice. The hint instead
+          // names the unit, so a number field never leaves the person
+          // guessing what is being counted.
+          hintText: question.unitHint ??
+              (question.isNumeric ? 'Enter a number' : 'Type your answer'),
           controller: controller!,
           keyboardType: question.isNumeric ? TextInputType.number : TextInputType.text,
           maxLines: question.isNumeric ? 1 : 2,
         ),
       ],
+    );
+  }
+}
+
+/// A short clarifying line under a field label, for the cases where the
+/// label alone can be read two ways.
+class _HelpText extends StatelessWidget {
+  const _HelpText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Text(text, style: Theme.of(context).textTheme.bodySmall),
     );
   }
 }

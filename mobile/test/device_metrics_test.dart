@@ -155,10 +155,10 @@ void main() {
     testWidgets('the Set Location dialog survives the keyboard on a small screen', (tester) async {
       await _pumpShell(tester, provider: true, size: const Size(360, 640));
 
-      // Profile is the third tab in the provider shell.
+      // Profile is the last tab in the provider shell.
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Set My Location'));
+      await tester.tap(find.text('My location'));
       await tester.pumpAndSettle();
 
       expect(find.text('Latitude'), findsOneWidget);

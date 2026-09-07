@@ -2,7 +2,7 @@ import decimal
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.models import Bid, Job, JobStatus, User, UserRole
 from app.security import hash_password
@@ -87,3 +87,100 @@ def test_bid_amount_exceeding_precision_is_rejected(db_session) -> None:
         db_session.commit()
 
     db_session.rollback()
+
+
+class TestOfferConstraintsAreEnforcedByTheDatabase:
+    """The business rules that matter are enforced by indexes, so they hold
+    even against a direct INSERT — not only against requests that happen to
+    go through the endpoint."""
+
+    def _job_and_provider(self, pg_engine):
+        with pg_engine.begin() as conn:
+            client_id = conn.execute(
+                text(
+                    "INSERT INTO users (email, full_name, phone_number, hashed_password, role) "
+                    "VALUES ('c@example.com', 'C', '+977', 'x', 'CLIENT') RETURNING id"
+                )
+            ).scalar_one()
+            provider_id = conn.execute(
+                text(
+                    "INSERT INTO users (email, full_name, phone_number, hashed_password, role) "
+                    "VALUES ('p@example.com', 'P', '+977', 'x', 'PROVIDER') RETURNING id"
+                )
+            ).scalar_one()
+            job_id = conn.execute(
+                text(
+                    "INSERT INTO jobs (title, description, category_id, offered_amount, status, client_id) "
+                    "VALUES ('t', 'd', 1, 100, 'BIDS_RECEIVED', :client_id) RETURNING id"
+                ),
+                {"client_id": client_id},
+            ).scalar_one()
+        return job_id, provider_id
+
+    def _insert_bid(self, conn, job_id, provider_id, amount, status):
+        conn.execute(
+            text(
+                "INSERT INTO bids (job_id, provider_id, amount, status) "
+                "VALUES (:job_id, :provider_id, :amount, :status)"
+            ),
+            {"job_id": job_id, "provider_id": provider_id, "amount": amount, "status": status},
+        )
+
+    def test_a_provider_cannot_hold_two_pending_offers_on_one_job(self, pg_engine) -> None:
+        job_id, provider_id = self._job_and_provider(pg_engine)
+        with pg_engine.begin() as conn:
+            self._insert_bid(conn, job_id, provider_id, 90, "PENDING")
+
+        with pytest.raises(IntegrityError):
+            with pg_engine.begin() as conn:
+                self._insert_bid(conn, job_id, provider_id, 95, "PENDING")
+
+    def test_retired_offers_do_not_block_a_new_one(self, pg_engine) -> None:
+        job_id, provider_id = self._job_and_provider(pg_engine)
+        with pg_engine.begin() as conn:
+            self._insert_bid(conn, job_id, provider_id, 90, "SUPERSEDED")
+            self._insert_bid(conn, job_id, provider_id, 92, "REJECTED")
+            self._insert_bid(conn, job_id, provider_id, 95, "PENDING")
+
+        with pg_engine.begin() as conn:
+            count = conn.execute(
+                text("SELECT count(*) FROM bids WHERE job_id = :job_id"), {"job_id": job_id}
+            ).scalar_one()
+        assert count == 3
+
+    def test_a_job_cannot_have_two_accepted_offers(self, pg_engine) -> None:
+        job_id, provider_id = self._job_and_provider(pg_engine)
+        with pg_engine.begin() as conn:
+            other_provider = conn.execute(
+                text(
+                    "INSERT INTO users (email, full_name, phone_number, hashed_password, role) "
+                    "VALUES ('p2@example.com', 'P2', '+977', 'x', 'PROVIDER') RETURNING id"
+                )
+            ).scalar_one()
+            self._insert_bid(conn, job_id, provider_id, 90, "ACCEPTED")
+
+        with pytest.raises(IntegrityError):
+            with pg_engine.begin() as conn:
+                self._insert_bid(conn, job_id, other_provider, 95, "ACCEPTED")
+
+    def test_a_job_cannot_have_two_payments(self, pg_engine) -> None:
+        job_id, provider_id = self._job_and_provider(pg_engine)
+
+        with pg_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO job_payments (job_id, amount, method, confirmed_by_user_id) "
+                    "VALUES (:job_id, 100, 'CASH_ON_COMPLETION', :user_id)"
+                ),
+                {"job_id": job_id, "user_id": provider_id},
+            )
+
+        with pytest.raises(IntegrityError):
+            with pg_engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "INSERT INTO job_payments (job_id, amount, method, confirmed_by_user_id) "
+                        "VALUES (:job_id, 100, 'CASH_ON_COMPLETION', :user_id)"
+                    ),
+                    {"job_id": job_id, "user_id": provider_id},
+                )

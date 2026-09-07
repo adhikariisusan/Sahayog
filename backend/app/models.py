@@ -17,7 +17,15 @@ class JobStatus(str, enum.Enum):
     BIDS_RECEIVED = "BIDS_RECEIVED"
     ACCEPTED = "ACCEPTED"
     IN_PROGRESS = "IN_PROGRESS"
+    # The work itself is finished, but the job is NOT over: money still has
+    # to change hands. No payment gateway is integrated, so payment happens
+    # outside the app and the provider confirms receipt, which is what moves
+    # the job to CLOSED. COMPLETED is therefore "work done, awaiting
+    # payment", never a final state.
     COMPLETED = "COMPLETED"
+    # The one and only terminal state. Reached exclusively through
+    # app.services.payment_service.confirm_payment.
+    CLOSED = "CLOSED"
 
 
 class UserRole(str, enum.Enum):
@@ -30,6 +38,11 @@ class BidStatus(str, enum.Enum):
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
     WITHDRAWN = "WITHDRAWN"
+    # A provider revised their own offer: the previous one is retired in the
+    # same transaction that inserts the replacement, so a provider never has
+    # more than one live offer on a job (enforced by
+    # uq_bids_one_pending_per_provider_job below).
+    SUPERSEDED = "SUPERSEDED"
 
 
 class CoinTransactionType(str, enum.Enum):
@@ -39,11 +52,36 @@ class CoinTransactionType(str, enum.Enum):
 
 class NotificationType(str, enum.Enum):
     OFFER_RECEIVED = "OFFER_RECEIVED"
+    # A provider proposing a *different* price than the client asked for.
+    # Distinct from OFFER_RECEIVED so the client's feed can say what actually
+    # happened, and so the red dot can distinguish "someone wants the job at
+    # my price" from "someone wants to renegotiate".
+    COUNTER_OFFER_RECEIVED = "COUNTER_OFFER_RECEIVED"
     OFFER_ACCEPTED = "OFFER_ACCEPTED"
+    OFFER_REJECTED = "OFFER_REJECTED"
+    # Sent to the CLIENT when a provider takes the job at the client's own
+    # asking price. Previously nothing at all reached the client here, which
+    # is why a job could appear to "just become accepted" on its own.
+    JOB_ACCEPTED = "JOB_ACCEPTED"
     JOB_STARTED = "JOB_STARTED"
     JOB_COMPLETED = "JOB_COMPLETED"
+    PAYMENT_CONFIRMED = "PAYMENT_CONFIRMED"
     COINS_EARNED = "COINS_EARNED"
     MESSAGE_RECEIVED = "MESSAGE_RECEIVED"
+
+
+class PaymentMethod(str, enum.Enum):
+    """How a job was paid for.
+
+    Only CASH_ON_COMPLETION exists today — payment happens outside the app
+    and the provider confirms receipt. GATEWAY is declared now so wiring a
+    real payment provider later is a new value plus a new confirmation
+    source, not a redesign of the job lifecycle: the state transition
+    (COMPLETED -> CLOSED) and the JobPayment row stay exactly as they are.
+    """
+
+    CASH_ON_COMPLETION = "CASH_ON_COMPLETION"
+    GATEWAY = "GATEWAY"
 
 
 class User(Base):
@@ -58,6 +96,11 @@ class User(Base):
     phone_number: Mapped[str]
     hashed_password: Mapped[str]
     role: Mapped[UserRole]
+    # Public-facing profile image. Nullable, and deliberately so: the chat
+    # header renders initials when it is null rather than inventing a
+    # placeholder person. Unlike phone_number this IS safe to show to the
+    # other party in an accepted job (see schemas.ParticipantRead).
+    avatar_url: Mapped[str | None] = mapped_column(default=None)
     # A PROVIDER's current/selected location, used to compute distance to
     # jobs (see app/services/location_service.py). Nullable — set via
     # PUT /users/me/location; falls back to device GPS when available, a
@@ -163,21 +206,53 @@ class Job(Base):
         back_populates="job", order_by="JobAttachment.sort_order"
     )
     conversation: Mapped["Conversation | None"] = relationship(back_populates="job")
+    payment: Mapped["JobPayment | None"] = relationship(back_populates="job")
 
 
 class Bid(Base):
-    """One provider's offer on a job. A counter-offer is simply another Bid
-    row from the same provider on the same job — the existing create-bid
-    endpoint already allows multiple bids per provider per job, so no
-    separate "counter" concept or amount-history field is needed; the full
-    negotiation history is just every Bid row for that job."""
+    """One provider's offer on a job.
+
+    The negotiation history is every Bid row for a job, but at most ONE of
+    them per provider may be live at a time, and at most one across the
+    whole job may be ACCEPTED. Both are enforced by partial unique indexes
+    below rather than by application-level checks, so a double-tapped
+    button, a retried request or two concurrent workers cannot open a
+    second live offer or hand the same job to two providers. Superseding a
+    previous offer happens in the same transaction as inserting its
+    replacement (see app/services/bid_service.submit_offer).
+    """
 
     __tablename__ = "bids"
+    __table_args__ = (
+        # One live offer per provider per job. Declared here (not only in
+        # the migration) so `create_all` — what the test suite uses to build
+        # its schema — creates it too.
+        Index(
+            "uq_bids_one_pending_per_provider_job",
+            "job_id",
+            "provider_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+        # One accepted offer per job, full stop. jobs.accepted_bid_id is the
+        # pointer; this is the guarantee.
+        Index(
+            "uq_bids_one_accepted_per_job",
+            "job_id",
+            unique=True,
+            postgresql_where=text("status = 'ACCEPTED'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), index=True)
     provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     amount: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
+    # Why the provider is proposing this price ("Extra plumbing work is
+    # required based on the description."). Persisted with the offer it
+    # belongs to, so it survives refresh, re-login, and later review of the
+    # negotiation — it is part of the offer, not UI state.
+    note: Mapped[str | None] = mapped_column(default=None)
     status: Mapped[BidStatus] = mapped_column(default=BidStatus.PENDING, index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime.datetime] = mapped_column(
@@ -213,6 +288,38 @@ class JobAttachment(Base):
     uploaded_by: Mapped["User"] = relationship()
 
 
+class JobPayment(Base):
+    """Proof that a job was paid for — one row per job, at most.
+
+    The `job_id` unique constraint is the whole point: confirming payment is
+    an operation a provider may well fire twice (a double tap, a retry after
+    a timeout), and the database, not the button, is what makes the second
+    one a no-op instead of a second payment record.
+
+    Deliberately its own table rather than a `paid` flag on Job: a real
+    payment gateway later needs an amount, a method and an external
+    reference, and this already has all three, so integrating one means
+    writing this row from a webhook instead of from a provider tap — the
+    job lifecycle itself does not change.
+    """
+
+    __tablename__ = "job_payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True, index=True)
+    # What was actually agreed (the accepted bid's amount), captured at
+    # confirmation time so the record stands on its own.
+    amount: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
+    method: Mapped[PaymentMethod] = mapped_column(default=PaymentMethod.CASH_ON_COMPLETION)
+    confirmed_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+    # A gateway transaction id once there is a gateway. Always None today.
+    external_reference: Mapped[str | None] = mapped_column(default=None)
+
+    job: Mapped["Job"] = relationship(back_populates="payment")
+    confirmed_by: Mapped["User"] = relationship()
+
+
 class Conversation(Base):
     """A chat thread tied to exactly one job. Created automatically the
     moment a bid is accepted (see app/services/bid_service.accept_bid) —
@@ -240,6 +347,10 @@ class Message(Base):
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), index=True)
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str]
+    # Written by the system, not typed by `sender`, e.g. the opening line
+    # recording the agreed price. Rendered as a centred notice rather than a
+    # chat bubble, and never attributed to a person in the UI.
+    is_system: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
     read_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
 

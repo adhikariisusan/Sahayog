@@ -50,21 +50,18 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
     });
 
     try {
-      final jobRepository = ref.read(jobRepositoryProvider);
-      final job = await jobRepository.createJob(
-        title: widget.title,
-        description: widget.description.isEmpty ? widget.title : widget.description,
-        categoryId: widget.category.id,
-        offeredAmount: widget.offeredAmount,
-        latitude: widget.latitude,
-        longitude: widget.longitude,
-        address: widget.address,
-      );
-      // Immediately publish — a request the client just reviewed and
-      // confirmed should be visible to providers right away, not sit as an
-      // invisible draft until some later, separate "publish" action.
-      await jobRepository.publishJob(job.id);
-      ref.invalidate(jobsProvider);
+      // Created and posted in one request. This used to be two calls, so a
+      // failure between them left a request the client had just confirmed
+      // sitting invisible as a draft with no way back to it.
+      await ref.read(jobRepositoryProvider).createJob(
+            title: widget.title,
+            description: widget.description.isEmpty ? widget.title : widget.description,
+            categoryId: widget.category.id,
+            offeredAmount: widget.offeredAmount,
+            latitude: widget.latitude,
+            longitude: widget.longitude,
+            address: widget.address,
+          );
       ref.invalidate(myJobsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request posted!')));

@@ -1,7 +1,13 @@
 import 'package:sahayog_mobile/domain/entities/user.dart';
 
 class UserModel extends User {
-  const UserModel({required super.id, required super.email, required super.fullName, required super.role});
+  const UserModel({
+    required super.id,
+    required super.email,
+    required super.fullName,
+    required super.role,
+    super.avatarUrl,
+  });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
@@ -9,6 +15,7 @@ class UserModel extends User {
       email: json['email'] as String,
       fullName: json['full_name'] as String,
       role: json['role'] as String,
+      avatarUrl: json['avatar_url'] as String?,
     );
   }
 }

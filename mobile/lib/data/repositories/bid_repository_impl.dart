@@ -8,8 +8,8 @@ class BidRepositoryImpl implements BidRepository {
   final BidRemoteDataSource _remoteDataSource;
 
   @override
-  Future<Bid> submitBid({required String jobId, required String amount}) =>
-      _remoteDataSource.submitBid(jobId: jobId, amount: amount);
+  Future<Bid> submitBid({required String jobId, required String amount, String? note}) =>
+      _remoteDataSource.submitBid(jobId: jobId, amount: amount, note: note);
 
   @override
   Future<List<Bid>> getJobBids(String jobId) => _remoteDataSource.fetchJobBids(jobId);

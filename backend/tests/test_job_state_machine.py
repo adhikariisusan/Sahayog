@@ -12,6 +12,9 @@ VALID_TRANSITIONS = {
     (JobStatus.BIDS_RECEIVED, JobStatus.ACCEPTED),
     (JobStatus.ACCEPTED, JobStatus.IN_PROGRESS),
     (JobStatus.IN_PROGRESS, JobStatus.COMPLETED),
+    # COMPLETED means the work is finished, not that the job is over: the
+    # provider still has to be paid. Confirming payment is what closes it.
+    (JobStatus.COMPLETED, JobStatus.CLOSED),
 }
 
 ALL_PAIRS = [(a, b) for a in JobStatus for b in JobStatus]
@@ -24,6 +27,7 @@ LIFECYCLE_ORDER = [
     JobStatus.ACCEPTED,
     JobStatus.IN_PROGRESS,
     JobStatus.COMPLETED,
+    JobStatus.CLOSED,
 ]
 
 
@@ -74,11 +78,25 @@ def test_full_lifecycle_sequence_succeeds_in_order() -> None:
         assert job.status == target
 
 
-def test_completed_is_a_terminal_state() -> None:
-    job = make_job(JobStatus.COMPLETED)
+def test_completed_is_not_terminal_and_leads_only_to_closed() -> None:
+    """Marking the work complete must not end the job — the money hasn't
+    moved yet. CLOSED is the only place COMPLETED can go."""
+    for target in JobStatus:
+        job = make_job(JobStatus.COMPLETED)
+        if target is JobStatus.CLOSED:
+            transition_job_status(job, target)
+            assert job.status is JobStatus.CLOSED
+            continue
+        with pytest.raises(InvalidJobTransitionError):
+            transition_job_status(job, target)
+
+
+def test_closed_is_the_only_terminal_state() -> None:
+    job = make_job(JobStatus.CLOSED)
     for target in JobStatus:
         with pytest.raises(InvalidJobTransitionError):
             transition_job_status(job, target)
+        assert job.status is JobStatus.CLOSED
 
 
 def test_no_transition_skips_a_step() -> None:

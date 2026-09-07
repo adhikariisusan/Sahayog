@@ -5,18 +5,31 @@ import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 
-/// Shows the "Suggest Price" sheet for a job and returns the entered amount,
-/// or null if the provider cancelled.
+/// What a provider is proposing, and why.
+class SuggestedPrice {
+  const SuggestedPrice({required this.amount, this.note});
+
+  final String amount;
+
+  /// The reason for the price. Persisted with the offer by the backend, so
+  /// the client sees it in their notification, in the offer itself, and
+  /// still later when they look back at the negotiation.
+  final String? note;
+}
+
+/// Shows the "Suggest a different price" sheet and returns what the provider
+/// proposed, or null if they cancelled.
 ///
 /// A bottom sheet rather than a dialog: it keeps the job visible behind it
-/// and puts the field within thumb reach. Deliberately not called "Counter
-/// Bid" anywhere in the worker-facing copy — this is one number, not an
-/// auction.
-Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
-  final controller = TextEditingController();
+/// and puts the fields within thumb reach. Deliberately not called "Counter
+/// Bid" anywhere in the worker-facing copy — this is one number and a
+/// sentence, not an auction.
+Future<SuggestedPrice?> showSuggestPriceDialog(BuildContext context, Job job) {
+  final amountController = TextEditingController();
+  final noteController = TextEditingController();
   final formKey = GlobalKey<FormState>();
 
-  return showModalBottomSheet<String>(
+  return showModalBottomSheet<SuggestedPrice>(
     context: context,
     isScrollControlled: true,
     backgroundColor: context.colors.surface,
@@ -26,7 +39,7 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.xl),
           child: Form(
             key: formKey,
@@ -45,14 +58,25 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                Text('Suggest your price', style: Theme.of(context).textTheme.headlineSmall),
+                Text('Suggest a different price', style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: AppSpacing.xs),
+                // Says plainly what pressing the button does, so nobody
+                // expects the job to be theirs afterwards.
+                Text(
+                  'The client will see your price and your reason, and can accept or decline it. '
+                  'The job is not yours until they accept.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SizedBox(height: AppSpacing.xl),
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(color: context.colors.primarySoft, borderRadius: AppRadius.mdAll),
                   child: Row(
                     children: [
-                      Text('Client offered', style: Theme.of(context).textTheme.bodyMedium),
+                      Text(
+                        'Client is offering',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
                       const Spacer(),
                       Text('Rs. ${job.offeredAmount}', style: Theme.of(context).textTheme.titleMedium),
                     ],
@@ -60,8 +84,9 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 SahayogTextField(
-                  labelText: 'Your price',
-                  controller: controller,
+                  labelText: 'Your price (Rs.)',
+                  hintText: 'The total you want to be paid',
+                  controller: amountController,
                   icon: Icons.payments_outlined,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
@@ -70,13 +95,35 @@ Future<String?> showSuggestPriceDialog(BuildContext context, Job job) {
                     return null;
                   },
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                SahayogTextField(
+                  labelText: 'Why this price?',
+                  hintText: 'e.g. Extra plumbing work is required based on the description.',
+                  controller: noteController,
+                  icon: Icons.notes_outlined,
+                  maxLines: 3,
+                  validator: (value) =>
+                      (value != null && value.trim().length > 500)
+                          ? 'Keep this under 500 characters'
+                          : null,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'A short reason makes clients far more likely to accept.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SizedBox(height: AppSpacing.xl),
                 SahayogPrimaryButton(
-                  label: 'Send Offer',
+                  label: 'Send to client',
                   onPressed: () {
-                    if (formKey.currentState!.validate()) {
-                      Navigator.of(context).pop(controller.text.trim());
-                    }
+                    if (!formKey.currentState!.validate()) return;
+                    final note = noteController.text.trim();
+                    Navigator.of(context).pop(
+                      SuggestedPrice(
+                        amount: amountController.text.trim(),
+                        note: note.isEmpty ? null : note,
+                      ),
+                    );
                   },
                 ),
                 const SizedBox(height: AppSpacing.sm),

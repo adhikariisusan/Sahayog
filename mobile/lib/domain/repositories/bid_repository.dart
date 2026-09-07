@@ -1,12 +1,17 @@
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 
 abstract class BidRepository {
-  Future<Bid> submitBid({required String jobId, required String amount});
+  /// Submits or revises this provider's offer on a job, with an optional
+  /// note explaining the price. Never accepts anything: a counter-offer is
+  /// a proposal, and the job stays open until somebody explicitly agrees.
+  Future<Bid> submitBid({required String jobId, required String amount, String? note});
 
   Future<List<Bid>> getJobBids(String jobId);
 
-  /// Every bid the current user has submitted as a provider — the basis
-  /// for the Pending/Accepted/Completed provider tabs.
+  /// The raw history of every offer this provider has made, superseded ones
+  /// included. For the provider's actual work list use
+  /// [JobRepository.getMyEngagements], which collapses this to one row per
+  /// job and says what stage each is at.
   Future<List<Bid>> getMyBids();
 
   /// A provider agreeing to the job's offered amount directly, without

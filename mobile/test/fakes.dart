@@ -5,14 +5,24 @@ import 'package:sahayog_mobile/domain/entities/app_notification.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/coin_transaction.dart';
+import 'package:sahayog_mobile/domain/entities/chat_message.dart';
 import 'package:sahayog_mobile/domain/entities/coin_wallet.dart';
+import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/job_attachment.dart';
+import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
+import 'package:sahayog_mobile/domain/entities/job_payment.dart';
+import 'package:sahayog_mobile/domain/entities/notification_summary.dart';
+import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/bid_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/category_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/chat_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/job_attachment_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/job_lifecycle_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/job_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/notification_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/provider_category_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/reward_repository.dart';
@@ -57,10 +67,22 @@ const fakeProviderUser = User(id: '2', email: 'provider@example.com', fullName: 
 class FakeUserRepository implements UserRepository {
   FakeUserRepository([this.user = fakeClientUser]);
 
-  final User user;
+  User user;
 
   @override
   Future<User> getMe() async => user;
+
+  @override
+  Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async {
+    user = User(
+      id: user.id,
+      email: user.email,
+      fullName: fullName ?? user.fullName,
+      role: user.role,
+      avatarUrl: clearAvatar ? null : (avatarUrl ?? user.avatarUrl),
+    );
+    return user;
+  }
 }
 
 class FakeProviderCategoryRepository implements ProviderCategoryRepository {
@@ -76,27 +98,80 @@ class FakeProviderCategoryRepository implements ProviderCategoryRepository {
 }
 
 class FakeBidRepository implements BidRepository {
-  FakeBidRepository({this.myBids = const []});
+  FakeBidRepository({this.myBids = const [], this.jobBids = const []});
 
   final List<Bid> myBids;
+  List<Bid> jobBids;
+
+  /// Every call recorded, so a test can assert that a double tap produced
+  /// exactly one request rather than merely that the screen looked right.
+  final List<({String jobId, String amount, String? note})> submitted = [];
+  final List<String> acceptedOffers = [];
+  final List<String> acceptedBids = [];
+  final List<String> rejectedBids = [];
+
+  /// Set to make the next call fail, the way a job taken by someone else
+  /// would.
+  Object? failure;
 
   @override
   Future<List<Bid>> getMyBids() async => myBids;
 
   @override
-  Future<List<Bid>> getJobBids(String jobId) async => [];
+  Future<List<Bid>> getJobBids(String jobId) async => jobBids;
 
   @override
-  Future<Bid> submitBid({required String jobId, required String amount}) => throw UnimplementedError();
+  Future<Bid> submitBid({required String jobId, required String amount, String? note}) async {
+    submitted.add((jobId: jobId, amount: amount, note: note));
+    if (failure != null) throw failure!;
+    return Bid(
+      id: 'bid-${submitted.length}',
+      jobId: jobId,
+      providerId: fakeProviderUser.id,
+      amount: amount,
+      note: note,
+      status: 'PENDING',
+    );
+  }
 
   @override
-  Future<Bid> acceptOffer(String jobId) => throw UnimplementedError();
+  Future<Bid> acceptOffer(String jobId) async {
+    acceptedOffers.add(jobId);
+    if (failure != null) throw failure!;
+    return Bid(
+      id: 'bid-accepted',
+      jobId: jobId,
+      providerId: fakeProviderUser.id,
+      amount: '1000.00',
+      status: 'ACCEPTED',
+    );
+  }
 
   @override
-  Future<Bid> acceptBid({required String jobId, required String bidId}) => throw UnimplementedError();
+  Future<Bid> acceptBid({required String jobId, required String bidId}) async {
+    acceptedBids.add(bidId);
+    if (failure != null) throw failure!;
+    return Bid(
+      id: bidId,
+      jobId: jobId,
+      providerId: fakeProviderUser.id,
+      amount: '800.00',
+      status: 'ACCEPTED',
+    );
+  }
 
   @override
-  Future<Bid> rejectBid({required String jobId, required String bidId}) => throw UnimplementedError();
+  Future<Bid> rejectBid({required String jobId, required String bidId}) async {
+    rejectedBids.add(bidId);
+    if (failure != null) throw failure!;
+    return Bid(
+      id: bidId,
+      jobId: jobId,
+      providerId: fakeProviderUser.id,
+      amount: '800.00',
+      status: 'REJECTED',
+    );
+  }
 }
 
 class FakeRewardRepository implements RewardRepository {
@@ -136,12 +211,54 @@ class FakeRewardRepository implements RewardRepository {
 }
 
 class FakeNotificationRepository implements NotificationRepository {
-  FakeNotificationRepository({this.notifications = const []});
+  FakeNotificationRepository({this.notifications = const [], NotificationSummary? summary})
+    : summary = summary ?? NotificationSummary.empty;
 
   List<AppNotification> notifications;
+  NotificationSummary summary;
+
+  /// Which jobs were explicitly marked read, so a test can check that
+  /// opening a job actually cleared its dot server-side rather than just
+  /// hiding it.
+  final List<String> markedJobsRead = [];
+  int markAllReadCalls = 0;
 
   @override
   Future<List<AppNotification>> getNotifications() async => notifications;
+
+  @override
+  Future<NotificationSummary> getSummary() async => summary;
+
+  @override
+  Future<NotificationSummary> markJobRead(String jobId) async {
+    markedJobsRead.add(jobId);
+    final remaining = Map<String, int>.from(summary.unreadByJob)..remove(jobId);
+    summary = NotificationSummary(
+      unreadTotal: remaining.values.fold(0, (a, b) => a + b),
+      unreadMessages: summary.unreadMessages,
+      unreadByJob: remaining,
+    );
+    return summary;
+  }
+
+  @override
+  Future<NotificationSummary> markAllRead() async {
+    markAllReadCalls++;
+    notifications = notifications
+        .map(
+          (n) => AppNotification(
+            id: n.id,
+            type: n.type,
+            title: n.title,
+            body: n.body,
+            referenceId: n.referenceId,
+            isRead: true,
+          ),
+        )
+        .toList();
+    summary = NotificationSummary.empty;
+    return summary;
+  }
 
   @override
   Future<AppNotification> markAsRead(String notificationId) async {
@@ -168,38 +285,189 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
   FakeJobLifecycleRepository({required this.job});
 
   Job job;
+  JobPayment? payment;
+
+  /// Every payment confirmation attempt, so a test can prove a double tap
+  /// reached the backend at most as many times as it was allowed to and
+  /// still produced one payment.
+  int paymentConfirmations = 0;
+
+  Job _withStatus(String status, {bool paid = false}) => Job(
+        id: job.id,
+        title: job.title,
+        description: job.description,
+        categoryId: job.categoryId,
+        offeredAmount: job.offeredAmount,
+        agreedAmount: job.agreedAmount,
+        acceptedProvider: job.acceptedProvider,
+        client: job.client,
+        status: status,
+        paymentConfirmed: paid,
+        latitude: job.latitude,
+        longitude: job.longitude,
+        address: job.address,
+      );
 
   @override
   Future<Job> startWork(String jobId) async {
-    job = Job(
-      id: job.id,
-      title: job.title,
-      description: job.description,
-      categoryId: job.categoryId,
-      offeredAmount: job.offeredAmount,
-      status: 'IN_PROGRESS',
-      latitude: job.latitude,
-      longitude: job.longitude,
-      address: job.address,
-    );
+    job = _withStatus('IN_PROGRESS');
     return job;
   }
 
   @override
   Future<Job> completeWork(String jobId) async {
-    job = Job(
-      id: job.id,
-      title: job.title,
-      description: job.description,
-      categoryId: job.categoryId,
-      offeredAmount: job.offeredAmount,
-      status: 'COMPLETED',
-      latitude: job.latitude,
-      longitude: job.longitude,
-      address: job.address,
-    );
+    // Deliberately NOT closed: the work is finished, the money is not.
+    job = _withStatus('COMPLETED');
     return job;
   }
+
+  @override
+  Future<JobPayment> confirmPaymentReceived(String jobId) async {
+    paymentConfirmations++;
+    // Mirrors the backend: one payment per job however many times this is
+    // called, and confirming is what closes the job.
+    payment ??= JobPayment(
+      id: 'pay-1',
+      jobId: jobId,
+      amount: job.agreedAmount ?? job.offeredAmount,
+      method: 'CASH_ON_COMPLETION',
+    );
+    job = _withStatus('CLOSED', paid: true);
+    return payment!;
+  }
+
+  @override
+  Future<JobPayment?> getPayment(String jobId) async => payment;
+}
+
+/// A job repository backed by a plain in-memory list.
+///
+/// Deliberately mirrors what the real API does rather than what the old
+/// client-side filtering did: [getJobs] returns the discovery feed exactly
+/// as given, ranking by `matchesMyServices` but never filtering by it, so a
+/// test can prove the screen shows every open job when no services are set.
+class FakeJobRepository implements JobRepository {
+  FakeJobRepository({
+    this.feed = const [],
+    this.myJobs = const [],
+    this.engagements = const [],
+  });
+
+  List<Job> feed;
+  List<Job> myJobs;
+  List<JobEngagement> engagements;
+
+  /// Records every call, so a test can show the feed was fetched without any
+  /// category filter at all.
+  final List<List<String>?> feedRequests = [];
+
+  @override
+  Future<List<Job>> getJobs({List<String>? categoryIds}) async {
+    feedRequests.add(categoryIds);
+    final matching = feed.where((j) => j.matchesMyServices);
+    final rest = feed.where((j) => !j.matchesMyServices);
+    return [...matching, ...rest];
+  }
+
+  @override
+  Future<Job> getJob(String jobId) async =>
+      [...feed, ...myJobs, ...engagements.map((e) => e.job)].firstWhere((j) => j.id == jobId);
+
+  @override
+  Future<List<Job>> getMyJobs() async => myJobs;
+
+  @override
+  Future<List<JobEngagement>> getMyEngagements() async => engagements;
+
+  @override
+  Future<Job> createJob({
+    required String title,
+    required String description,
+    required String categoryId,
+    required String offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
+  }) async => Job(
+    id: 'job-${myJobs.length + 1}',
+    title: title,
+    description: description,
+    categoryId: categoryId,
+    offeredAmount: offeredAmount,
+    status: 'PUBLISHED',
+    latitude: latitude,
+    longitude: longitude,
+    address: address,
+  );
+
+  @override
+  Future<Job> publishJob(String jobId) async => getJob(jobId);
+}
+
+const fakeProviderParticipant = Participant(
+  id: '2',
+  fullName: 'Ram Bahadur',
+  role: 'PROVIDER',
+);
+
+const fakeClientParticipant = Participant(
+  id: '1',
+  fullName: 'Sita Sharma',
+  role: 'CLIENT',
+);
+
+/// A chat repository with a fixed conversation, whose participants come
+/// from the "server" rather than being inferred by the screen.
+class FakeChatRepository implements ChatRepository {
+  FakeChatRepository({required this.conversation, this.messages = const []});
+
+  Conversation conversation;
+  List<ChatMessage> messages;
+
+  @override
+  Future<List<Conversation>> getMyConversations() async => [conversation];
+
+  @override
+  Future<Conversation?> getConversationForJob(String jobId) async =>
+      conversation.jobId == jobId ? conversation : null;
+
+  @override
+  Future<Conversation> getConversation(String conversationId) async => conversation;
+
+  @override
+  Future<List<ChatMessage>> getMessages(String conversationId) async => messages;
+
+  @override
+  Future<ChatMessage> sendMessage({required String conversationId, required String body}) async {
+    final message = ChatMessage(
+      id: 'msg-${messages.length + 1}',
+      conversationId: conversationId,
+      senderId: fakeClientParticipant.id,
+      body: body,
+    );
+    messages = [...messages, message];
+    return message;
+  }
+
+  @override
+  Stream<ChatMessage> connect(String conversationId) => const Stream.empty();
+
+  @override
+  void disconnect() {}
+}
+
+class FakeJobAttachmentRepository implements JobAttachmentRepository {
+  @override
+  Future<List<JobAttachment>> getAttachments(String jobId) async => const [];
+
+  @override
+  Future<JobAttachment> createAttachment({
+    required String jobId,
+    required String storageKey,
+    required String originalFileName,
+    required String mimeType,
+    required int fileSizeBytes,
+  }) => throw UnimplementedError();
 }
 
 /// A user repository whose `getMe` always fails — for asserting that a
@@ -207,4 +475,8 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
 class FailingUserRepository implements UserRepository {
   @override
   Future<User> getMe() async => throw const AppFailure.offline();
+
+  @override
+  Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async =>
+      throw const AppFailure.offline();
 }

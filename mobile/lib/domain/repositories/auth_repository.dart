@@ -5,6 +5,7 @@ abstract class AuthRepository {
     required String phoneNumber,
     required String password,
     required String role,
+    List<String> categoryIds,
   });
 
   Future<void> login({required String email, required String password});

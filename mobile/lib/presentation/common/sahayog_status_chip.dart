@@ -30,15 +30,24 @@ class SahayogStatusChip extends StatelessWidget {
         // Status is never signalled by colour alone — the word carries it,
         // which matters for colour-blind users and in high-contrast modes.
         style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.2),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
 }
 
+/// Plain words for a raw backend status.
+///
+/// The wording is chosen so a person can tell what is happening and who is
+/// holding it up, without knowing the state machine. In particular
+/// COMPLETED reads as "Awaiting payment", not "Done": the work is finished
+/// but the provider has not been paid, and calling that "Done" is what made
+/// a job look closed while somebody was still owed money.
 String statusLabel(String status) {
   switch (status.toUpperCase()) {
     case 'DRAFT':
-      return 'Draft';
+      return 'Not posted';
     case 'PUBLISHED':
       return 'Open';
     case 'BIDS_RECEIVED':
@@ -48,11 +57,18 @@ String statusLabel(String status) {
     case 'ACCEPTED':
       return 'Hired';
     case 'IN_PROGRESS':
-      return 'In progress';
+      return 'Working';
+    // Not "Done". The work is finished but the provider has not been paid,
+    // and the job is not over until they confirm they have been. Calling
+    // this "Done" is what made a job look closed while money was still owed.
     case 'COMPLETED':
-      return 'Done';
+      return 'To be paid';
+    case 'CLOSED':
+      return 'Paid';
     case 'REJECTED':
       return 'Declined';
+    case 'SUPERSEDED':
+      return 'Replaced';
     case 'WITHDRAWN':
       return 'Withdrawn';
     case 'CANCELLED':
@@ -77,12 +93,18 @@ Color statusColor(BuildContext context, String status) {
     case 'ACCEPTED':
     case 'IN_PROGRESS':
       return c.info;
+    // Amber, not green: the work is done but somebody is still waiting to
+    // be paid, so this is "waiting on someone", not "finished well".
     case 'COMPLETED':
+      return c.warning;
+    case 'CLOSED':
       return c.verified;
     case 'REJECTED':
     case 'WITHDRAWN':
     case 'CANCELLED':
       return c.error;
+    case 'SUPERSEDED':
+      return c.textMuted;
     default:
       return c.textMuted;
   }

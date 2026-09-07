@@ -32,9 +32,15 @@ class ResilientHttpClient extends http.BaseClient {
 
   final Duration retryBackoff;
 
-  /// Methods that can be repeated without changing server state. A retried
-  /// POST could accept the same job twice, which is worse than showing an
-  /// error, so only these are ever sent again.
+  /// Methods that can be repeated without changing server state.
+  ///
+  /// The backend now makes the job actions idempotent in their own right — a
+  /// repeated accept, offer or payment confirmation resolves to the same
+  /// record — so a retried POST would no longer double-book anything. This
+  /// still doesn't retry them: when a write times out, telling the user
+  /// plainly is better than silently trying again and leaving them unsure
+  /// what happened. The backend guarantees exist for the taps and retries we
+  /// don't control, not as a licence to retry here.
   static const _idempotentMethods = {'GET', 'HEAD'};
 
   @override

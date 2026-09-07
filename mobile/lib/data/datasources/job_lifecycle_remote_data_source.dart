@@ -5,6 +5,7 @@ import 'package:sahayog_mobile/core/app_config.dart';
 import 'package:sahayog_mobile/data/datasources/api_error.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
 import 'package:sahayog_mobile/data/models/job_model.dart';
+import 'package:sahayog_mobile/data/models/job_payment_model.dart';
 
 /// Talks to the backend's provider-side job lifecycle actions
 /// (POST /jobs/{id}/start, POST /jobs/{id}/complete) — deliberately
@@ -22,7 +23,40 @@ class JobLifecycleRemoteDataSource {
 
   Future<JobModel> startWork(String jobId) => _post('/jobs/$jobId/start');
 
+  /// Marks the WORK finished. Does not close the job — the provider still
+  /// has to be paid (see [confirmPaymentReceived]).
   Future<JobModel> completeWork(String jobId) => _post('/jobs/$jobId/complete');
+
+  /// The provider confirming they were paid, which is what closes the job.
+  ///
+  /// 201 the first time and 200 on any repeat, because the backend keeps one
+  /// payment row per job — a double tap or a retry can never record a second
+  /// payment.
+  Future<JobPaymentModel> confirmPaymentReceived(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/payments/confirm'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return JobPaymentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// The payment record for a job, or null if payment hasn't been confirmed.
+  Future<JobPaymentModel?> fetchPayment(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/jobs/$jobId/payment'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return JobPaymentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
 
   Future<JobModel> _post(String path) async {
     final token = await _tokenStorage.read();

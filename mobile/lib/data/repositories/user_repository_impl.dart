@@ -9,4 +9,12 @@ class UserRepositoryImpl implements UserRepository {
 
   @override
   Future<User> getMe() => _remoteDataSource.fetchMe();
+
+  @override
+  Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) =>
+      _remoteDataSource.updateMe(
+        fullName: fullName,
+        avatarUrl: avatarUrl,
+        clearAvatar: clearAvatar,
+      );
 }

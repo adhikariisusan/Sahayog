@@ -6,6 +6,9 @@ abstract class ChatRepository {
 
   Future<Conversation?> getConversationForJob(String jobId);
 
+  /// Re-reads one thread, including who the other participant currently is.
+  Future<Conversation> getConversation(String conversationId);
+
   Future<List<ChatMessage>> getMessages(String conversationId);
 
   Future<ChatMessage> sendMessage({required String conversationId, required String body});

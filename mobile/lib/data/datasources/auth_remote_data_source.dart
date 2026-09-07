@@ -21,6 +21,7 @@ class AuthRemoteDataSource {
     required String phoneNumber,
     required String password,
     required String role,
+    List<String> categoryIds = const [],
   }) {
     return _postForToken('/register', {
       'email': email,
@@ -28,6 +29,10 @@ class AuthRemoteDataSource {
       'phone_number': phoneNumber,
       'password': password,
       'role': role,
+      // A provider's services, registered as part of signing up, so their
+      // very first job feed is already ranked for their trade instead of
+      // demanding they go and pick a category before anything useful shows.
+      'category_ids': categoryIds.map(int.parse).toList(),
     });
   }
 

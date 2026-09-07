@@ -15,6 +15,7 @@ class AuthRepositoryImpl implements AuthRepository {
     required String phoneNumber,
     required String password,
     required String role,
+    List<String> categoryIds = const [],
   }) async {
     final token = await _remoteDataSource.register(
       email: email,
@@ -22,6 +23,7 @@ class AuthRepositoryImpl implements AuthRepository {
       phoneNumber: phoneNumber,
       password: password,
       role: role,
+      categoryIds: categoryIds,
     );
     await _tokenStorage.save(token);
   }

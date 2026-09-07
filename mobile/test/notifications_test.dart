@@ -25,7 +25,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('No notifications yet'), findsOneWidget);
+    expect(find.text('Nothing new'), findsOneWidget);
   });
 
   testWidgets('shows real notifications returned by the API', (WidgetTester tester) async {

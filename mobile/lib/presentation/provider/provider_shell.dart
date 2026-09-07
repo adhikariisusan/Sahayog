@@ -1,51 +1,88 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/presentation/common/lazy_indexed_stack.dart';
 import 'package:sahayog_mobile/presentation/common/responsive.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_bottom_nav.dart';
 import 'package:sahayog_mobile/presentation/messages/messages_screen.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/profile/profile_screen.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_home_screen.dart';
+import 'package:sahayog_mobile/presentation/provider/provider_jobs_screen.dart';
 
-/// The PROVIDER's top-level navigation: Work (an inbox with an internal
-/// Jobs/Pending/Accepted/Completed segmented view — see
-/// provider_home_screen.dart), Messages, Profile. No Buy/Sell concept.
+/// The PROVIDER's top-level navigation: Find Work, My Jobs, Messages,
+/// Profile.
 ///
-/// Pending/Accepted/Completed stay *inside* the work inbox rather than
-/// becoming their own bottom-nav tabs: they're filters over the same list,
-/// and promoting them would make the bar read as a dashboard.
-class ProviderShell extends StatefulWidget {
+/// Finding work and tracking work are separate destinations, because they
+/// answer different questions — "what could I take?" and "what do I have to
+/// do?". They previously shared one screen behind a Jobs/Pending/Accepted/
+/// Completed strip, which made a provider carry the state machine in their
+/// head just to find the job they were in the middle of.
+///
+/// My Jobs and Messages carry a dot when there is something unseen, driven
+/// by the server's per-account unread summary.
+class ProviderShell extends ConsumerStatefulWidget {
   const ProviderShell({super.key});
 
   @override
-  State<ProviderShell> createState() => _ProviderShellState();
+  ConsumerState<ProviderShell> createState() => _ProviderShellState();
 }
 
-class _ProviderShellState extends State<ProviderShell> {
+class _ProviderShellState extends ConsumerState<ProviderShell> {
   int _index = 0;
 
   // Built lazily on first visit, then kept alive — see LazyIndexedStack.
-  static const _screens = [ProviderHomeScreen(), MessagesScreen(), ProfileScreen()];
-
-  static const _items = [
-    SahayogNavItem(icon: Icons.work_outline_rounded, activeIcon: Icons.work_rounded, label: 'Work'),
-    SahayogNavItem(
-      icon: Icons.chat_bubble_outline_rounded,
-      activeIcon: Icons.chat_bubble_rounded,
-      label: 'Messages',
-    ),
-    SahayogNavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile'),
+  static const _screens = [
+    ProviderHomeScreen(),
+    ProviderJobsScreen(),
+    MessagesScreen(),
+    ProfileScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final summary = ref.watch(notificationSummaryProvider).value;
+    final hasJobUpdates = (summary?.unreadByJob.isNotEmpty ?? false);
+    final hasMessages = summary?.hasUnreadMessages ?? false;
+
+    final items = [
+      const SahayogNavItem(
+        icon: Icons.search_rounded,
+        activeIcon: Icons.saved_search_rounded,
+        label: 'Find Work',
+      ),
+      SahayogNavItem(
+        icon: Icons.work_outline_rounded,
+        activeIcon: Icons.work_rounded,
+        label: 'My Jobs',
+        showBadge: hasJobUpdates,
+      ),
+      SahayogNavItem(
+        icon: Icons.chat_bubble_outline_rounded,
+        activeIcon: Icons.chat_bubble_rounded,
+        label: 'Messages',
+        showBadge: hasMessages,
+      ),
+      const SahayogNavItem(
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        label: 'Profile',
+      ),
+    ];
+
     return Scaffold(
       extendBody: true,
       body: Responsive.constrain(LazyIndexedStack(index: _index, children: _screens)),
       bottomNavigationBar: Responsive.constrainBar(
         SahayogBottomNavigation(
-          items: _items,
+          items: items,
           currentIndex: _index,
-          onDestinationSelected: (index) => setState(() => _index = index),
+          onDestinationSelected: (index) {
+            setState(() => _index = index);
+            // Arriving at a list is a good moment to re-check what is
+            // actually outstanding, rather than trusting a summary fetched
+            // when the app started.
+            ref.invalidate(notificationSummaryProvider);
+          },
         ),
       ),
     );

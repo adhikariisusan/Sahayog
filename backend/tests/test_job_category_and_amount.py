@@ -78,13 +78,17 @@ class TestJobOfferedAmount:
 
 
 class TestJobsFilterByCategory:
+    """GET /jobs is the discovery feed: open jobs the CALLER could take. It
+    never includes the caller's own jobs, so these read it as a provider."""
+
     def test_filters_jobs_by_a_single_category(self, client, register, pg_engine) -> None:
         headers = register("client@example.com", role="CLIENT")
+        viewer = register("viewer@example.com", role="PROVIDER")
         plumbing_id = _seed_category(pg_engine, "Plumbing", "plumbing")
         cooking_job = _create_job(client, headers, title="Cook lunch", category_id=1).json()
         plumbing_job = _create_job(client, headers, title="Fix pipe", category_id=plumbing_id).json()
 
-        response = client.get(f"/jobs?category_id={plumbing_id}", headers=headers)
+        response = client.get(f"/jobs?category_id={plumbing_id}", headers=viewer)
 
         body = response.json()
         ids = {j["id"] for j in body}
@@ -93,6 +97,7 @@ class TestJobsFilterByCategory:
 
     def test_filters_jobs_by_multiple_categories(self, client, register, pg_engine) -> None:
         headers = register("client@example.com", role="CLIENT")
+        viewer = register("viewer@example.com", role="PROVIDER")
         plumbing_id = _seed_category(pg_engine, "Plumbing", "plumbing")
         electrical_id = _seed_category(pg_engine, "Electrical", "electrical")
         cooking_job = _create_job(client, headers, title="Cook lunch", category_id=1).json()
@@ -100,18 +105,28 @@ class TestJobsFilterByCategory:
         electrical_job = _create_job(client, headers, title="Fix fan", category_id=electrical_id).json()
 
         response = client.get(
-            f"/jobs?category_id={plumbing_id}&category_id={electrical_id}", headers=headers
+            f"/jobs?category_id={plumbing_id}&category_id={electrical_id}", headers=viewer
         )
 
         ids = {j["id"] for j in response.json()}
         assert ids == {plumbing_job["id"], electrical_job["id"]}
         assert cooking_job["id"] not in ids
 
-    def test_no_filter_returns_all_jobs(self, client, register) -> None:
+    def test_no_filter_returns_every_open_job(self, client, register) -> None:
         headers = register("client@example.com", role="CLIENT")
+        viewer = register("viewer@example.com", role="PROVIDER")
         _create_job(client, headers, title="Job A")
         _create_job(client, headers, title="Job B")
 
-        response = client.get("/jobs", headers=headers)
+        response = client.get("/jobs", headers=viewer)
 
         assert len(response.json()) == 2
+
+    def test_a_client_never_sees_their_own_jobs_in_the_feed(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT")
+        _create_job(client, headers, title="Job A")
+
+        assert client.get("/jobs", headers=headers).json() == []
+        # Their own requests live under /users/me/jobs, which is where the
+        # client app reads them.
+        assert len(client.get("/users/me/jobs", headers=headers).json()) == 1
