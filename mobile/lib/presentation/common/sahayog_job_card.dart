@@ -74,7 +74,11 @@ class SahayogJobCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              SahayogStatusChip(status: job.status, compact: true),
+              // Flexible, not fixed: the chip sits beside an Expanded title,
+              // so an unbounded chip overflows the row the moment a status
+              // label gets longer or the user turns text size up. Shrinking
+              // it is always better than breaking the card.
+              Flexible(child: SahayogStatusChip(status: job.status, compact: true)),
             ],
           ),
           if (job.description.isNotEmpty) ...[

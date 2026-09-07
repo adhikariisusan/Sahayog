@@ -18,7 +18,18 @@ class BidRemoteDataSource {
   final String _baseUrl;
   final TokenStorage _tokenStorage;
 
-  Future<BidModel> submitBid({required String jobId, required String amount}) async {
+  /// Submits or revises this provider's offer, with the reason for the
+  /// price.
+  ///
+  /// 201 means a new offer was recorded; 200 means the request duplicated
+  /// the offer already standing, so the server treated it as a no-op. Both
+  /// are success — that is what makes a double tap or a retry after a
+  /// timeout harmless rather than a second offer.
+  Future<BidModel> submitBid({
+    required String jobId,
+    required String amount,
+    String? note,
+  }) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(
       Uri.parse('$_baseUrl/jobs/$jobId/bids'),
@@ -26,9 +37,9 @@ class BidRemoteDataSource {
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
       },
-      body: jsonEncode({'amount': amount}),
+      body: jsonEncode({'amount': amount, 'note': ?note}),
     );
-    if (response.statusCode != 201) {
+    if (response.statusCode != 201 && response.statusCode != 200) {
       throwFailure(response);
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
@@ -60,15 +71,18 @@ class BidRemoteDataSource {
     return body.map((json) => BidModel.fromJson(json as Map<String, dynamic>)).toList();
   }
 
-  /// A provider agreeing to the job's `offered_amount` directly, without
-  /// submitting a counter-offer first.
+  /// A provider taking the job at the client's asking price.
+  ///
+  /// 201 the first time, 200 if this provider had already been accepted —
+  /// so repeated taps settle on the same acceptance. A 409 means somebody
+  /// else got there first and surfaces as a real failure.
   Future<BidModel> acceptOffer(String jobId) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(
       Uri.parse('$_baseUrl/jobs/$jobId/bids/accept-offer'),
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     );
-    if (response.statusCode != 201) {
+    if (response.statusCode != 201 && response.statusCode != 200) {
       throwFailure(response);
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);

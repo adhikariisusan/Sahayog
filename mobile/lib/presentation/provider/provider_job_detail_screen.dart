@@ -31,15 +31,30 @@ class ProviderJobDetailScreen extends ConsumerStatefulWidget {
 class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScreen> {
   bool _isSubmitting = false;
 
-  Future<void> _accept() async {
+  /// Re-read everything this action could have changed, whether it worked or
+  /// not — a failure normally means the job moved on underneath this screen,
+  /// which is precisely when the screen most needs correcting.
+  void _refresh() {
+    ref.invalidate(providerFeedJobsProvider);
+    ref.invalidate(myEngagementsProvider);
+    ref.invalidate(jobDetailProvider(widget.job.id));
+  }
+
+  Future<void> _takeJob(Job job) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Accept this job?'),
-        content: Text('Accept this job for Rs. ${widget.job.offeredAmount}?'),
+        title: const Text('Take this job?'),
+        content: Text(
+          'You will be hired for Rs. ${job.offeredAmount} and can start straight away. '
+          'The client will be told, and a chat will open between you.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          SahayogPrimaryButton(label: 'Accept', onPressed: () => Navigator.of(context).pop(true)),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+          SahayogPrimaryButton(
+            label: 'Yes, take it',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
         ],
       ),
     );
@@ -47,40 +62,49 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
 
     setState(() => _isSubmitting = true);
     try {
-      await ref.read(bidRepositoryProvider).acceptOffer(widget.job.id);
-      ref.invalidate(providerFeedJobsProvider);
-      ref.invalidate(myBidsProvider);
+      await ref.read(bidRepositoryProvider).acceptOffer(job.id);
+      _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Job accepted!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("You're hired — find it under My Jobs.")),
+        );
         Navigator.of(context).pop();
       }
     } catch (error) {
+      _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This job is no longer available — someone else took it.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  Future<void> _suggestPrice() async {
-    final amount = await showSuggestPriceDialog(context, widget.job);
-    if (amount == null) return;
+  Future<void> _suggestPrice(Job job) async {
+    final suggestion = await showSuggestPriceDialog(context, job);
+    if (suggestion == null) return;
 
     setState(() => _isSubmitting = true);
     try {
-      await ref.read(bidRepositoryProvider).submitBid(jobId: widget.job.id, amount: amount);
-      ref.invalidate(myBidsProvider);
+      await ref.read(bidRepositoryProvider).submitBid(
+            jobId: job.id,
+            amount: suggestion.amount,
+            note: suggestion.note,
+          );
+      _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offer sent!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Price sent. The client will reply — see My Jobs.')),
+        );
         Navigator.of(context).pop();
       }
     } catch (error) {
+      _refresh();
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to send your offer. Please try again.')));
+            .showSnackBar(const SnackBar(content: Text('Unable to send your price. Please try again.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -89,11 +113,17 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
 
   @override
   Widget build(BuildContext context) {
-    final job = widget.job;
+    // The job as the server currently has it, falling back to the snapshot
+    // this screen was pushed with only while that is loading. Deciding which
+    // buttons to show from a snapshot taken several navigations ago is how a
+    // provider ends up offered "Take this job" on a job that is already gone.
+    final job = ref
+        .watch(jobDetailProvider(widget.job.id))
+        .maybeWhen(data: (value) => value, orElse: () => widget.job);
     final theme = Theme.of(context);
     final attachmentsAsync = ref.watch(jobAttachmentsProvider(job.id));
     final routeAsync = ref.watch(jobRouteProvider(job.id));
-    final isOpen = job.status == 'PUBLISHED' || job.status == 'BIDS_RECEIVED';
+    final isOpen = job.isOpenForOffers;
 
     Category? category;
     for (final c
@@ -148,11 +178,14 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  SahayogPriceBlock(label: 'Client offered', amount: job.offeredAmount),
+                  SahayogPriceBlock(
+                    label: job.isSettled ? 'Agreed price' : 'Client is offering',
+                    amount: job.effectiveAmount,
+                  ),
                   if (job.description.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xl),
                     SahayogDetailSection(
-                      label: 'What needs doing',
+                      label: 'What the client needs',
                       child: Text(job.description, style: theme.textTheme.bodyLarge),
                     ),
                   ],
@@ -214,16 +247,16 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                     children: [
                       Expanded(
                         child: SahayogPrimaryButton(
-                          label: 'Accept Job',
+                          label: 'Take this job',
                           isLoading: _isSubmitting,
-                          onPressed: _accept,
+                          onPressed: _isSubmitting ? null : () => _takeJob(job),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: SahayogSecondaryButton(
-                          label: 'Suggest Price',
-                          onPressed: _isSubmitting ? null : _suggestPrice,
+                          label: 'Suggest price',
+                          onPressed: _isSubmitting ? null : () => _suggestPrice(job),
                         ),
                       ),
                     ],

@@ -61,7 +61,7 @@ void main() {
     );
 
     expect(find.byType(ProviderHomeScreen), findsOneWidget);
-    expect(find.text('Find work near you'), findsOneWidget);
+    expect(find.text('Jobs you can take'), findsOneWidget);
   });
 
   testWidgets('provider job feed shows jobs returned by the API', (WidgetTester tester) async {
@@ -80,16 +80,55 @@ void main() {
     );
 
     expect(find.text('Cook lunch'), findsOneWidget);
-    expect(find.text('Accept'), findsOneWidget);
-    expect(find.text('Suggest Price'), findsOneWidget);
+    expect(find.text('Take this job'), findsOneWidget);
+    expect(find.text('Suggest price'), findsOneWidget);
   });
 
-  testWidgets('provider with no selected services sees an empty-state prompt instead of a job list', (
-    WidgetTester tester,
-  ) async {
-    await _pumpAuthenticated(tester, userRepository: FakeUserRepository(fakeProviderUser));
+  testWidgets('a provider with no services still sees every open job', (WidgetTester tester) async {
+    // The reported bug: with no category selected the feed showed a "choose
+    // your services" empty state and no jobs at all, so a provider who
+    // hadn't set up their profile saw an empty marketplace. Services rank
+    // the feed; they must never gate it.
+    final mockClient = MockClient((request) async {
+      return http.Response(
+        '[{"id": 1, "title": "Cook lunch", "description": "For 15 people", "category_id": 1, '
+        '"offered_amount": "3000.00", "status": "PUBLISHED", "matches_my_services": false}]',
+        200,
+      );
+    });
 
-    expect(find.text('No services selected'), findsOneWidget);
+    await _pumpAuthenticated(
+      tester,
+      userRepository: FakeUserRepository(fakeProviderUser),
+      jobsClient: mockClient,
+    );
+
+    expect(find.text('Cook lunch'), findsOneWidget);
+    expect(find.text('Take this job'), findsOneWidget);
+    // The prompt to add services is still offered — as a hint, not a wall.
+    expect(find.text('Add your services to see matching jobs first'), findsOneWidget);
+  });
+
+  testWidgets('the job feed is fetched without any category filter', (WidgetTester tester) async {
+    // Proves the fix at the request level, not just the pixel level: the app
+    // no longer sends the provider's categories as a filter at all — the
+    // server ranks by them and returns every open job regardless.
+    final requestedUris = <Uri>[];
+    final mockClient = MockClient((request) async {
+      requestedUris.add(request.url);
+      return http.Response('[]', 200);
+    });
+
+    await _pumpAuthenticated(
+      tester,
+      userRepository: FakeUserRepository(fakeProviderUser),
+      providerCategories: [fakeCategory],
+      jobsClient: mockClient,
+    );
+
+    final feedRequests = requestedUris.where((u) => u.path.endsWith('/jobs')).toList();
+    expect(feedRequests, isNotEmpty);
+    expect(feedRequests.every((u) => u.queryParameters.isEmpty), isTrue);
   });
 
   testWidgets('client bottom navigation switches to the Categories tab', (WidgetTester tester) async {

@@ -18,7 +18,15 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Whatever the caller configured wins; the app's own settings are only the
+# fallback. This used to overwrite the URL unconditionally, which made
+# Alembic impossible to point at any database other than the configured one
+# — so a programmatic `command.upgrade()` (a migration test, a one-off ops
+# task against a scratch copy) silently ran against the real database
+# instead. `alembic.ini` ships no `sqlalchemy.url`, so the normal CLI path
+# is unchanged.
+if not config.get_main_option("sqlalchemy.url", None):
+    config.set_main_option("sqlalchemy.url", settings.database_url)
 
 target_metadata = Base.metadata
 

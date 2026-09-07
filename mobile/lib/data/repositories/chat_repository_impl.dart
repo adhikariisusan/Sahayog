@@ -16,6 +16,10 @@ class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.fetchConversationForJob(jobId);
 
   @override
+  Future<Conversation> getConversation(String conversationId) =>
+      _remoteDataSource.fetchConversation(conversationId);
+
+  @override
   Future<List<ChatMessage>> getMessages(String conversationId) =>
       _remoteDataSource.fetchMessages(conversationId);
 

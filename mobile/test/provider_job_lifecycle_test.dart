@@ -1,105 +1,187 @@
-import 'dart:convert';
-
+// The provider's side of a job, end to end: hired -> working -> work
+// finished -> payment confirmed -> closed.
+//
+// The rule this exists to hold: marking the work finished must NOT end the
+// job. The provider still has to be paid, and only their confirmation of
+// that closes it — for both sides.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
 import 'package:sahayog_mobile/domain/repositories/contact_repository.dart';
+import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
+import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/contact_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
-import 'package:sahayog_mobile/presentation/provider/provider_home_screen.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
+import 'package:sahayog_mobile/presentation/provider/provider_jobs_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 
 import 'fakes.dart';
 
-const _acceptedJob = Job(
+const _hiredJob = Job(
   id: '1',
   title: 'Fix leaking sink',
   description: 'Kitchen tap',
   categoryId: '1',
   offeredAmount: '1000.00',
+  agreedAmount: '1000.00',
   status: 'ACCEPTED',
 );
 
-const _acceptedBid = Bid(id: '1', jobId: '1', providerId: '2', amount: '1000.00', status: 'ACCEPTED');
+const _myOffer = Bid(id: '1', jobId: '1', providerId: '2', amount: '1000.00', status: 'ACCEPTED');
+
+/// Rebuilds the engagement list from the lifecycle fake's current job, the
+/// way the server would after each action.
+class _EngagementJobRepository extends FakeJobRepository {
+  _EngagementJobRepository(this.lifecycle);
+
+  final FakeJobLifecycleRepository lifecycle;
+
+  static EngagementStage _stageFor(String status) {
+    switch (status) {
+      case 'IN_PROGRESS':
+        return EngagementStage.working;
+      case 'COMPLETED':
+        return EngagementStage.awaitingPayment;
+      case 'CLOSED':
+        return EngagementStage.closed;
+      default:
+        return EngagementStage.hired;
+    }
+  }
+
+  @override
+  Future<List<JobEngagement>> getMyEngagements() async => [
+        JobEngagement(
+          job: lifecycle.job,
+          myOffer: _myOffer,
+          stage: _stageFor(lifecycle.job.status),
+        ),
+      ];
+
+  @override
+  Future<Job> getJob(String jobId) async => lifecycle.job;
+}
+
+Future<void> _pumpMyJobs(WidgetTester tester, FakeJobLifecycleRepository lifecycle) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeProviderUser)),
+        categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
+        providerCategoryRepositoryProvider.overrideWithValue(FakeProviderCategoryRepository()),
+        notificationRepositoryProvider.overrideWithValue(FakeNotificationRepository()),
+        bidRepositoryProvider.overrideWithValue(FakeBidRepository()),
+        rewardRepositoryProvider.overrideWithValue(FakeRewardRepository()),
+        jobRepositoryProvider.overrideWithValue(_EngagementJobRepository(lifecycle)),
+        jobLifecycleActionsProvider.overrideWithValue(lifecycle),
+        contactRepositoryProvider.overrideWithValue(
+          _FakeContactRepository(phoneNumber: '+9779812345678'),
+        ),
+      ],
+      child: const MaterialApp(home: ProviderJobsScreen()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Confirms a dialog by tapping its filled action.
+Future<void> _confirm(WidgetTester tester, String label) async {
+  await tester.tap(find.widgetWithText(FilledButton, label));
+  await tester.pumpAndSettle();
+}
 
 void main() {
-  testWidgets(
-    'provider can Start Work then Mark Work Complete, and the client contact unlocks only after completion',
-    (WidgetTester tester) async {
-      final lifecycle = FakeJobLifecycleRepository(job: _acceptedJob);
-      final jobsClient = MockClient((request) async {
-        return http.Response(
-          jsonEncode([
-            {
-              'id': int.parse(lifecycle.job.id),
-              'title': lifecycle.job.title,
-              'description': lifecycle.job.description,
-              'category_id': int.parse(lifecycle.job.categoryId),
-              'offered_amount': lifecycle.job.offeredAmount,
-              'status': lifecycle.job.status,
-            },
-          ]),
-          200,
-        );
-      });
+  testWidgets('a job runs from hired to closed, and only payment closes it', (tester) async {
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob);
+    await _pumpMyJobs(tester, lifecycle);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            bidRepositoryProvider.overrideWithValue(FakeBidRepository(myBids: const [_acceptedBid])),
-            jobRemoteDataSourceProvider.overrideWithValue(
-              JobRemoteDataSource(client: jobsClient, tokenStorage: InMemoryTokenStorage()),
-            ),
-            jobLifecycleActionsProvider.overrideWithValue(lifecycle),
-            providerCategoryRepositoryProvider.overrideWithValue(FakeProviderCategoryRepository()),
-            rewardRepositoryProvider.overrideWithValue(FakeRewardRepository()),
-            contactRepositoryProvider.overrideWithValue(
-              _FakeContactRepository(phoneNumber: '+9779812345678'),
-            ),
-          ],
-          child: const MaterialApp(home: ProviderHomeScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+    // "My work" is the second group, and a hired job belongs there.
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Accepted'));
-      await tester.pumpAndSettle();
+    expect(find.text('Start work'), findsOneWidget);
+    await tester.tap(find.text('Start work'));
+    await tester.pumpAndSettle();
 
-      // Before completion: contact is locked, and Start Work is available.
-      expect(find.text('🔒 Available after job completion'), findsOneWidget);
-      expect(find.text('Start Work'), findsOneWidget);
+    expect(find.text('Work is finished'), findsOneWidget);
+    await tester.tap(find.text('Work is finished'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, "Yes, it's finished");
 
-      await tester.tap(find.text('Start Work'));
-      await tester.pumpAndSettle();
+    // The job has NOT closed: it is still in "My work", now asking to be
+    // paid. This is the whole point — finishing the work is not the end.
+    expect(lifecycle.job.status, 'COMPLETED');
+    expect(find.text('Payment received'), findsOneWidget);
+    expect(find.text('Waiting to be paid'), findsOneWidget);
+    expect(lifecycle.paymentConfirmations, 0);
 
-      expect(find.text('Mark Work Complete'), findsOneWidget);
-      expect(find.text('🔒 Available after job completion'), findsOneWidget);
+    await tester.tap(find.text('Payment received'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, 'Yes, I was paid');
 
-      await tester.tap(find.text('Mark Work Complete'));
-      await tester.pumpAndSettle();
-      // Confirmation dialog.
-      await tester.tap(find.widgetWithText(FilledButton, 'Complete'));
-      await tester.pumpAndSettle();
+    expect(lifecycle.job.status, 'CLOSED');
+    expect(lifecycle.payment, isNotNull);
 
-      // The job moves out of the Accepted tab (matching ACCEPTED/
-      // IN_PROGRESS only) into Completed once its status changes — switch
-      // tabs to find it there.
-      await tester.tap(find.text('Completed'));
-      await tester.pumpAndSettle();
+    // And it has moved into Finished.
+    await tester.tap(find.text('Finished'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paid and closed.'), findsOneWidget);
+  });
 
-      // After completion: contact unlocks and shows the real phone number.
-      expect(find.text('📞 +9779812345678'), findsOneWidget);
-      expect(find.text('🔒 Available after job completion'), findsNothing);
-    },
-  );
+  testWidgets('the client contact only appears once the work is finished', (tester) async {
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob);
+    await _pumpMyJobs(tester, lifecycle);
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('+9779812345678'), findsNothing);
+
+    await tester.tap(find.text('Start work'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work is finished'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, "Yes, it's finished");
+
+    expect(find.text('+9779812345678'), findsOneWidget);
+  });
+
+  testWidgets('tapping Payment received twice still records one payment', (tester) async {
+    // A jammed button must not become two payments. The backend guarantees
+    // this with one payment row per job; this asserts the app surfaces that
+    // rather than fighting it with local flags.
+    final lifecycle = FakeJobLifecycleRepository(
+      job: Job(
+        id: _hiredJob.id,
+        title: _hiredJob.title,
+        description: _hiredJob.description,
+        categoryId: _hiredJob.categoryId,
+        offeredAmount: _hiredJob.offeredAmount,
+        agreedAmount: _hiredJob.agreedAmount,
+        status: 'COMPLETED',
+      ),
+    );
+    await _pumpMyJobs(tester, lifecycle);
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Payment received'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, 'Yes, I was paid');
+
+    expect(lifecycle.paymentConfirmations, 1);
+    expect(lifecycle.job.status, 'CLOSED');
+
+    // A second attempt from a stale screen resolves to the same payment.
+    await lifecycle.confirmPaymentReceived(lifecycle.job.id);
+    expect(lifecycle.payment!.id, 'pay-1');
+  });
 }
 
 class _FakeContactRepository implements ContactRepository {

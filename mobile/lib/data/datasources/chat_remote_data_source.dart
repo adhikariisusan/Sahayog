@@ -48,6 +48,24 @@ class ChatRemoteDataSource {
     return ConversationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
+  /// One thread with its participants resolved — what the chat header
+  /// reads on open and on refresh, so the name and picture at the top
+  /// always come from the server's view of who is on this job.
+  Future<ConversationModel> fetchConversation(String conversationId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/conversations/$conversationId'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response, fallbackMessage: 'Unable to load this conversation.');
+    }
+    return ConversationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// Fetching a thread's history also marks the other party's messages as
+  /// read server-side — the unread dot clears because the user actually
+  /// opened the thread, not because a widget rebuilt.
   Future<List<ChatMessageModel>> fetchMessages(String conversationId) async {
     final token = await _tokenStorage.read();
     final response = await _client.get(

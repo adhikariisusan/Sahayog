@@ -2,20 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
-/// An Accepted → In Progress → Completed tracker, so both sides always know
-/// where a job stands without understanding the backend state machine.
+/// A Hired -> Working -> Payment -> Closed tracker, so both sides always
+/// know where a job stands without understanding the backend state machine.
+///
+/// The payment step is on the rail deliberately. It is a real stage of the
+/// job — the work being finished is not the end — and leaving it off is what
+/// let "Completed" read as the finish line to a client while the provider
+/// was still waiting to be paid.
 class JobProgressIndicator extends StatelessWidget {
   const JobProgressIndicator({super.key, this.status = 'ACCEPTED'});
 
+  /// Raw backend job status.
   final String status;
 
-  static const _steps = ['ACCEPTED', 'IN_PROGRESS', 'COMPLETED'];
-  static const _labels = ['Accepted', 'In Progress', 'Completed'];
+  static const _steps = ['ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
+  static const _labels = ['Hired', 'Working', 'Payment', 'Closed'];
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final currentIndex = _steps.indexOf(status).clamp(0, _steps.length - 1);
+    final currentIndex = _steps.indexOf(status.toUpperCase()).clamp(0, _steps.length - 1);
 
     return Semantics(
       label: 'Job progress: ${_labels[currentIndex]}',

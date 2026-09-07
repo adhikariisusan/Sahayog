@@ -1,3 +1,5 @@
+import 'package:sahayog_mobile/domain/entities/participant.dart';
+
 class Job {
   const Job({
     required this.id,
@@ -6,6 +8,12 @@ class Job {
     required this.categoryId,
     required this.offeredAmount,
     required this.status,
+    this.agreedAmount,
+    this.acceptedProvider,
+    this.client,
+    this.matchesMyServices = false,
+    this.openOfferCount = 0,
+    this.paymentConfirmed = false,
     this.latitude,
     this.longitude,
     this.address,
@@ -16,12 +24,52 @@ class Job {
   final String description;
   final String categoryId;
 
-  /// Kept as the raw decimal string the backend returns (e.g. "3000.00")
-  /// rather than a double, to avoid floating-point precision drift on a
-  /// money value — mirrors how [Bid.amount] is already handled.
+  /// What the client asked to pay when they posted the request. Kept as the
+  /// raw decimal string the backend returns (e.g. "3000.00") rather than a
+  /// double, to avoid floating-point drift on a money value.
+  ///
+  /// This is NOT what an accepted job costs — see [agreedAmount]. Showing
+  /// this on a settled job is what made an accepted counter-offer display
+  /// as the original asking price.
   final String offeredAmount;
+
+  /// The price both sides are actually bound to: the accepted offer's
+  /// amount, or null while nothing has been accepted.
+  final String? agreedAmount;
+
+  /// The price to show for this job: what was agreed if anything was, and
+  /// otherwise what is being asked. One accessor so no screen has to
+  /// remember the rule.
+  String get effectiveAmount => agreedAmount ?? offeredAmount;
+
+  bool get isSettled => agreedAmount != null;
+
   final String status;
+
+  /// Who is doing this job, once someone is.
+  final Participant? acceptedProvider;
+
+  /// Who posted it.
+  final Participant? client;
+
+  /// Whether this job's category is one the signed-in provider registered.
+  /// A ranking and labelling hint — never a reason to hide a job.
+  final bool matchesMyServices;
+
+  /// Live offers awaiting the client's decision. Only meaningful on the
+  /// client's own requests.
+  final int openOfferCount;
+
+  final bool paymentConfirmed;
+
   final double? latitude;
   final double? longitude;
   final String? address;
+
+  bool get isOpenForOffers => status == 'PUBLISHED' || status == 'BIDS_RECEIVED';
+  bool get isClosed => status == 'CLOSED';
+
+  /// The work is finished but the provider hasn't confirmed being paid, so
+  /// the job is not over.
+  bool get isAwaitingPayment => status == 'COMPLETED';
 }

@@ -5,20 +5,15 @@ import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
-import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/widgets/auth_tabs.dart';
-import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
-import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/common/social_login_buttons.dart';
-import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
-import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
-import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/onboarding/role_selection_screen.dart';
-import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
+import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
 
 /// [role] is "CLIENT" or "PROVIDER", established by [RoleSelectionScreen]
 /// before this screen is ever shown — there is no in-form role picker.
@@ -93,34 +88,43 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       } else {
         await authRepository.login(email: _emailController.text.trim(), password: _passwordController.text);
       }
-      // These are plain (non-autoDispose) providers, so without this they
-      // would keep serving whichever account last populated them — e.g. a
-      // Provider logging in right after a Client would otherwise see the
-      // Client's cached profile/role and be routed into the Client shell.
-      // See also the matching invalidation on logout in profile_screen.dart.
-      ref.invalidate(isLoggedInProvider);
-      ref.invalidate(currentUserProvider);
-      ref.invalidate(myJobsProvider);
-      ref.invalidate(providerFeedJobsProvider);
-      ref.invalidate(myBidsProvider);
-      ref.invalidate(myCategoriesProvider);
-      ref.invalidate(myConversationsProvider);
-      ref.invalidate(jobConversationProvider);
-      ref.invalidate(notificationsProvider);
-      ref.invalidate(coinWalletProvider);
-      ref.invalidate(coinTransactionsProvider);
+      // Most of these are plain (non-autoDispose) providers, so without
+      // this they keep serving whichever account last populated them — a
+      // Provider signing in right after a Client would see the Client's
+      // cached profile and role, and their notifications and red dots.
+      // One shared list, called here and on logout, because a provider
+      // missing from a second copy of it is exactly how account data leaks.
+      resetSessionScopedProviders(ref);
       // AuthScreen is pushed on top of RoleSelectionScreen — a standalone
       // route, not nested inside AuthGate's reactive tree — so success
       // needs an explicit hand-off to AuthGate rather than relying on an
       // ancestor rebuilding in place.
-      if (mounted) {
+      if (!mounted) return;
+      if (_isRegistering && _isProvider) {
+        // A new provider chooses their services as part of signing up, so
+        // their first feed already leads with their trade. Skippable, and
+        // skipping hides nothing — see ProviderServicesScreen.
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => const AuthGate(),
-            settings: const RouteSettings(name: AuthGate.routeName),
+            builder: (_) => ProviderServicesScreen(
+              isOnboarding: true,
+              onDone: () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) => const AuthGate(),
+                  settings: const RouteSettings(name: AuthGate.routeName),
+                ),
+              ),
+            ),
           ),
         );
+        return;
       }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => const AuthGate(),
+          settings: const RouteSettings(name: AuthGate.routeName),
+        ),
+      );
     } catch (error) {
       setState(() => _errorMessage = _humanize(error));
     } finally {

@@ -13,6 +13,10 @@ class NotificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationsAsync = ref.watch(notificationsProvider);
+    final hasUnread = notificationsAsync.maybeWhen(
+      data: (notifications) => notifications.any((n) => !n.isRead),
+      orElse: () => false,
+    );
 
     return SahayogScaffold(
       gradient: true,
@@ -20,19 +24,39 @@ class NotificationsScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            const SahayogAppBar(title: 'Notifications'),
+            SahayogAppBar(
+              title: 'Updates',
+              subtitle: 'What has changed on your jobs',
+              actions: [
+                if (hasUnread)
+                  TextButton(
+                    onPressed: () async {
+                      // Clearing everything at once is a real server-side
+                      // change, so both the list and every dot in the app
+                      // are re-read from it afterwards.
+                      await ref.read(notificationRepositoryProvider).markAllRead();
+                      ref.invalidate(notificationsProvider);
+                      ref.invalidate(notificationSummaryProvider);
+                    },
+                    child: const Text('Mark all read', style: TextStyle(fontSize: 12.5)),
+                  ),
+              ],
+            ),
             Expanded(
               child: notificationsAsync.when(
                 data: (notifications) {
                   if (notifications.isEmpty) {
                     return const SahayogEmptyState(
                       icon: Icons.notifications_none_rounded,
-                      title: 'No notifications yet',
-                      message: 'Updates about your requests and offers will appear here.',
+                      title: 'Nothing new',
+                      message: 'Offers, acceptances, work updates and payments show up here.',
                     );
                   }
                   return RefreshIndicator(
-                    onRefresh: () async => ref.invalidate(notificationsProvider),
+                    onRefresh: () async {
+                      ref.invalidate(notificationsProvider);
+                      ref.invalidate(notificationSummaryProvider);
+                    },
                     child: ListView.separated(
                       padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
                       itemCount: notifications.length,
@@ -69,12 +93,21 @@ class _NotificationCard extends ConsumerWidget {
     switch (notification.type) {
       case 'OFFER_RECEIVED':
         return (Icons.local_offer_outlined, context.colors.primary);
+      case 'COUNTER_OFFER_RECEIVED':
+        // Amber: this is a decision waiting on the client, not good news.
+        return (Icons.published_with_changes_rounded, context.colors.warning);
       case 'OFFER_ACCEPTED':
+      case 'JOB_ACCEPTED':
         return (Icons.handshake_outlined, context.colors.success);
+      case 'OFFER_REJECTED':
+        return (Icons.do_not_disturb_alt_rounded, context.colors.error);
       case 'JOB_STARTED':
         return (Icons.play_circle_outline_rounded, context.colors.primary);
       case 'JOB_COMPLETED':
-        return (Icons.check_circle_outline_rounded, context.colors.success);
+        // The work is done but money hasn't moved, so this is not "success".
+        return (Icons.task_alt_rounded, context.colors.warning);
+      case 'PAYMENT_CONFIRMED':
+        return (Icons.verified_outlined, context.colors.success);
       case 'COINS_EARNED':
         return (Icons.monetization_on_outlined, context.colors.coin);
       case 'MESSAGE_RECEIVED':
@@ -98,6 +131,10 @@ class _NotificationCard extends ConsumerWidget {
           ? () async {
               await ref.read(notificationRepositoryProvider).markAsRead(notification.id);
               ref.invalidate(notificationsProvider);
+              // The dots elsewhere in the app read the same server state, so
+              // they have to be re-read too — otherwise this one disappears
+              // here and lingers on the nav bar.
+              ref.invalidate(notificationSummaryProvider);
             }
           : null,
       child: Row(

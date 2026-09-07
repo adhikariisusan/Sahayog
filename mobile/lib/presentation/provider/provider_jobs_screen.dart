@@ -1,0 +1,430 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/theme/app_colors.dart';
+import 'package:sahayog_mobile/core/theme/app_dimens.dart';
+import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
+import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_unread_dot.dart';
+import 'package:sahayog_mobile/presentation/jobs/contact_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
+import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
+
+/// "My Jobs" — everything the provider has already acted on.
+///
+/// Three groups, named after what the provider is waiting for rather than
+/// after backend states:
+///
+/// * **Waiting for a reply** — offers they have sent; the client has to move.
+/// * **My work** — jobs that are theirs, from "hired" through "waiting to be
+///   paid". Everything here has an action they can take.
+/// * **Finished** — paid and closed, plus jobs that went to someone else.
+///
+/// The old Pending/Accepted/Completed strip sat inside the discovery screen
+/// and split by backend status, so "I sent a price" and "I'm owed money"
+/// landed in unrelated tabs. Grouping by *who has to do something next* is
+/// what makes this readable without knowing the state machine.
+class ProviderJobsScreen extends ConsumerStatefulWidget {
+  const ProviderJobsScreen({super.key});
+
+  @override
+  ConsumerState<ProviderJobsScreen> createState() => _ProviderJobsScreenState();
+}
+
+class _ProviderJobsScreenState extends ConsumerState<ProviderJobsScreen> {
+  int _tab = 0;
+
+  static const _labels = ['Waiting', 'My work', 'Finished'];
+
+  static const _groups = <Set<EngagementStage>>[
+    {EngagementStage.offerSent},
+    {EngagementStage.hired, EngagementStage.working, EngagementStage.awaitingPayment},
+    {EngagementStage.closed, EngagementStage.notSelected},
+  ];
+
+  static const _emptyCopy = [
+    (
+      'No offers waiting',
+      'Prices you suggest to clients show up here until they reply.',
+    ),
+    (
+      'No jobs to do right now',
+      'Jobs you take, or offers a client accepts, appear here with what to do next.',
+    ),
+    ('Nothing finished yet', 'Jobs you have completed and been paid for are kept here.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final engagementsAsync = ref.watch(myEngagementsProvider);
+    final isRoot = !Navigator.of(context).canPop();
+
+    return SahayogScaffold(
+      gradient: true,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SahayogAppBar(
+              title: 'My Jobs',
+              subtitle: 'Work you have taken or offered on',
+              showBack: !isRoot,
+            ),
+            Padding(
+              padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.sm),
+              child: SahayogSegmentedTabs(
+                labels: _labels,
+                selectedIndex: _tab,
+                onSelected: (index) => setState(() => _tab = index),
+              ),
+            ),
+            Expanded(
+              child: engagementsAsync.when(
+                data: (engagements) {
+                  final rows =
+                      engagements.where((e) => _groups[_tab].contains(e.stage)).toList();
+                  if (rows.isEmpty) {
+                    final (title, message) = _emptyCopy[_tab];
+                    return SahayogEmptyState(
+                      icon: Icons.work_outline_rounded,
+                      title: title,
+                      message: message,
+                    );
+                  }
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      ref.invalidate(myEngagementsProvider);
+                      ref.invalidate(notificationSummaryProvider);
+                    },
+                    child: ListView.separated(
+                      padding: AppSpacing.page.copyWith(
+                        top: AppSpacing.md,
+                        bottom: AppSpacing.navBarClearance(context),
+                      ),
+                      itemCount: rows.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
+                      itemBuilder: (context, index) =>
+                          RepaintBoundary(child: _EngagementCard(engagement: rows[index])),
+                    ),
+                  );
+                },
+                loading: () => const SahayogListSkeleton(),
+                error: (error, stackTrace) => SahayogErrorState.forError(
+                  error,
+                  fallback: 'Unable to load your jobs.',
+                  onRetry: () => ref.invalidate(myEngagementsProvider),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One job the provider is involved in: what stage it is at, what it pays,
+/// and the single next thing to do.
+class _EngagementCard extends ConsumerStatefulWidget {
+  const _EngagementCard({required this.engagement});
+
+  final JobEngagement engagement;
+
+  @override
+  ConsumerState<_EngagementCard> createState() => _EngagementCardState();
+}
+
+class _EngagementCardState extends ConsumerState<_EngagementCard> {
+  bool _isSubmitting = false;
+
+  Job get _job => widget.engagement.job;
+
+  /// Every action re-reads the lists from the server afterwards, success or
+  /// failure. A failure usually means the job changed underneath this
+  /// screen, so refreshing is exactly what should happen.
+  void _refresh() {
+    ref.invalidate(myEngagementsProvider);
+    ref.invalidate(jobDetailProvider(_job.id));
+    ref.invalidate(notificationSummaryProvider);
+  }
+
+  Future<void> _run(Future<void> Function() action, {String? successMessage}) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await action();
+      _refresh();
+      if (mounted && successMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+      }
+    } catch (error) {
+      _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("That didn't go through. We've refreshed this job — please check it.")),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _startWork() =>
+      _run(() => ref.read(jobLifecycleActionsProvider).startWork(_job.id),
+          successMessage: 'Marked as started.');
+
+  Future<void> _completeWork() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Finished the work?'),
+        // Corrects the old copy, which claimed this ended the job.
+        content: const Text(
+          'This tells the client the work is done so they can pay you. '
+          'The job stays open until you confirm you have been paid.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not yet')),
+          SahayogPrimaryButton(
+            label: "Yes, it's finished",
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(
+      () async {
+        await ref.read(jobLifecycleActionsProvider).completeWork(_job.id);
+        ref.invalidate(coinWalletProvider);
+      },
+      successMessage: 'Client notified. Confirm here once they pay you.',
+    );
+  }
+
+  Future<void> _confirmPayment() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Payment received?'),
+        content: Text(
+          'Confirm you have received Rs. ${widget.engagement.amount} for this job. '
+          'This closes the job for both of you and cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not yet')),
+          SahayogPrimaryButton(
+            label: 'Yes, I was paid',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    // Repeat confirmations are safe — the backend keeps one payment record
+    // per job — so this button never needs to guard against itself.
+    await _run(
+      () => ref.read(jobLifecycleActionsProvider).confirmPaymentReceived(_job.id),
+      successMessage: 'Payment confirmed. This job is now closed.',
+    );
+  }
+
+  Future<void> _openChat() async {
+    try {
+      final conversation = await ref.read(chatRepositoryProvider).getConversationForJob(_job.id);
+      if (conversation == null || !mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ChatScreen(conversation: conversation, jobTitle: _job.title, job: _job),
+        ),
+      );
+      _refresh();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to open chat right now.')));
+      }
+    }
+  }
+
+  /// The one thing to do next at this stage — a single primary button rather
+  /// than a row of choices, so there is never a question of which to press.
+  Widget? _primaryAction() {
+    switch (widget.engagement.stage) {
+      case EngagementStage.hired:
+        return SahayogPrimaryButton(
+          label: 'Start work',
+          isLoading: _isSubmitting,
+          onPressed: _isSubmitting ? null : _startWork,
+          compact: true,
+        );
+      case EngagementStage.working:
+        return SahayogPrimaryButton(
+          label: 'Work is finished',
+          isLoading: _isSubmitting,
+          onPressed: _isSubmitting ? null : _completeWork,
+          compact: true,
+        );
+      case EngagementStage.awaitingPayment:
+        return SahayogPrimaryButton(
+          label: 'Payment received',
+          isLoading: _isSubmitting,
+          onPressed: _isSubmitting ? null : _confirmPayment,
+          compact: true,
+        );
+      case EngagementStage.offerSent:
+      case EngagementStage.notSelected:
+      case EngagementStage.closed:
+        return null;
+    }
+  }
+
+  /// One line saying what is happening and who has to move next.
+  String _statusLine() {
+    switch (widget.engagement.stage) {
+      case EngagementStage.offerSent:
+        return 'You offered Rs. ${widget.engagement.myOffer.amount} — waiting for the client to reply.';
+      case EngagementStage.notSelected:
+        return 'The client chose someone else for this job.';
+      case EngagementStage.hired:
+        return "You're hired. Start when you're ready.";
+      case EngagementStage.working:
+        return "You're working on this. Mark it finished when the work is done.";
+      case EngagementStage.awaitingPayment:
+        return 'Work finished. Confirm here once the client has paid you.';
+      case EngagementStage.closed:
+        return 'Paid and closed.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stage = widget.engagement.stage;
+    final isMine = stage != EngagementStage.offerSent && stage != EngagementStage.notSelected;
+    final action = _primaryAction();
+    final contactAsync =
+        (_job.status == 'COMPLETED' || _job.status == 'CLOSED') ? ref.watch(jobContactProvider(_job.id)) : null;
+
+    return AppSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_job.title, style: theme.textTheme.titleMedium, maxLines: 2),
+                    const SizedBox(height: 3),
+                    Text(stage.label, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              SahayogUnreadBadge(jobId: _job.id),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Icon(Icons.handshake_outlined, size: 15, color: context.colors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                // The agreed price once there is one, and what they asked for
+                // while there isn't. Never the client's original number on a
+                // job that settled at a different one.
+                _job.isSettled
+                    ? 'Agreed price: Rs. ${widget.engagement.amount}'
+                    : 'Your price: Rs. ${widget.engagement.myOffer.amount}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+          if (widget.engagement.myOffer.note != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Your reason: “${widget.engagement.myOffer.note}”',
+              style: theme.textTheme.bodySmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (isMine) ...[
+            const SizedBox(height: AppSpacing.lg),
+            JobProgressIndicator(status: _job.status),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Text(_statusLine(), style: theme.textTheme.bodySmall),
+          if (isMine && _job.client != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            SahayogPersonLine(
+              participant: _job.client,
+              subtitle: 'Client',
+              avatarSize: 34,
+            ),
+          ],
+          if (action != null || isMine) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                if (action != null) ...[
+                  Expanded(child: action),
+                  const SizedBox(width: AppSpacing.md),
+                ],
+                if (isMine)
+                  Expanded(
+                    child: SahayogSecondaryButton(
+                      label: 'Message client',
+                      compact: true,
+                      onPressed: _openChat,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (contactAsync != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration:
+                  BoxDecoration(color: context.colors.surfaceSubtle, borderRadius: AppRadius.mdAll),
+              child: Row(
+                children: [
+                  Icon(Icons.phone_rounded, size: 16, color: context.colors.primary),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: contactAsync.when(
+                      data: (phone) => Text(
+                        phone,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                          color: context.colors.primary,
+                        ),
+                      ),
+                      loading: () => const SahayogSkeletonBox(width: 140, height: 13),
+                      error: (error, stackTrace) =>
+                          Text('Phone number unavailable.', style: theme.textTheme.bodySmall),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

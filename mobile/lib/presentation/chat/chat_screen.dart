@@ -10,6 +10,10 @@ import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/repositories/chat_repository.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
+import 'package:sahayog_mobile/domain/entities/participant.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_status_chip.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
@@ -20,6 +24,11 @@ import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.conversation, required this.jobTitle, this.job});
 
+  /// The thread as the caller had it. Used only as a starting point: the
+  /// header re-reads the conversation from the server (see
+  /// `conversationProvider`), because who is on the other side is a fact
+  /// about the accepted job, not about whatever list this screen was pushed
+  /// from.
   final Conversation conversation;
   final String jobTitle;
 
@@ -61,12 +70,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _load() async {
     try {
+      // Fetching the history is also what marks this thread read server-side
+      // — the dot clears because the user opened the thread, not because a
+      // widget rebuilt — so the indicators are refreshed straight after.
       final history = await _chatRepository.getMessages(widget.conversation.id);
       if (!mounted) return;
       setState(() {
-        _messages.addAll(history);
+        _messages
+          ..clear()
+          ..addAll(history);
         _isLoading = false;
       });
+      ref.invalidate(notificationSummaryProvider);
+      ref.invalidate(myConversationsProvider);
       _subscription = _chatRepository.connect(widget.conversation.id).listen((message) {
         if (!mounted) return;
         // The REST send already adds our own message locally — avoid
@@ -136,6 +152,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final currentUserAsync = ref.watch(currentUserProvider);
     final myId = currentUserAsync.value?.id;
+    // Always the server's answer, refetched on open and on refresh, with the
+    // pushed conversation only as a fallback while that is in flight.
+    final conversationAsync = ref.watch(conversationProvider(widget.conversation.id));
+    final conversation = conversationAsync.value ?? widget.conversation;
+    final job = ref
+        .watch(jobDetailProvider(conversation.jobId))
+        .maybeWhen(data: (value) => value, orElse: () => widget.job);
 
     return SahayogScaffold(
       backgroundColor: context.colors.background,
@@ -144,11 +167,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         bottom: false,
         child: Column(
           children: [
-            // The backend's Conversation carries no participant name, so the
-            // job leads and the subtitle explains what this screen is —
-            // rather than inventing a person's name for the header.
-            SahayogAppBar(title: widget.jobTitle, subtitle: 'Job conversation'),
-            if (widget.job != null) _JobContextCard(job: widget.job!),
+            _ChatHeader(
+              participant: conversation.otherParticipant,
+              isLoading: conversationAsync.isLoading && conversation.otherParticipant == null,
+              jobTitle: conversation.jobTitle ?? widget.jobTitle,
+            ),
+            if (job != null) _JobContextCard(job: job),
             Expanded(
               child: _isLoading
                   ? const SahayogLoadingState()
@@ -170,6 +194,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       itemCount: _messages.length,
                       itemBuilder: (context, index) {
                         final message = _messages[index];
+                        if (message.isSystem) return _SystemNotice(message: message);
                         return _MessageBubble(message: message, isMine: message.senderId == myId);
                       },
                     ),
@@ -243,6 +268,87 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 }
 
+/// The chat header: who you are talking to, and what about.
+///
+/// The person leads and the job is the subtitle — the opposite of how this
+/// screen used to read. A conversation only exists because somebody took a
+/// specific job, so both facts are known; showing only the job title left
+/// the user messaging an anonymous counterparty.
+class _ChatHeader extends StatelessWidget {
+  const _ChatHeader({
+    required this.participant,
+    required this.isLoading,
+    required this.jobTitle,
+  });
+
+  final Participant? participant;
+  final bool isLoading;
+  final String jobTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        child: Row(
+          children: [
+            if (Navigator.of(context).canPop()) ...[
+              SahayogCircleButton(
+                icon: Icons.arrow_back_rounded,
+                onPressed: () => Navigator.of(context).maybePop(),
+                semanticLabel: 'Back',
+              ),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            Expanded(
+              child: SahayogPersonLine(
+                participant: participant,
+                isLoading: isLoading,
+                subtitle: jobTitle,
+                avatarSize: 40,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A line the app wrote — the agreed price, a status change — rendered as a
+/// centred notice so it is never mistaken for something the other person
+/// typed.
+class _SystemNotice extends StatelessWidget {
+  const _SystemNotice({required this.message});
+
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+          decoration: BoxDecoration(
+            color: context.colors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: context.colors.borderSoft),
+          ),
+          child: Text(
+            message.body,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, height: 1.35, color: context.colors.textMuted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({required this.message, required this.isMine});
 
@@ -280,8 +386,9 @@ class _MessageBubble extends StatelessWidget {
 /// A compact reminder of what the conversation is about.
 ///
 /// Deliberately small: it anchors the chat to its job without pushing the
-/// messages off screen. Uses only fields `Job` actually has — there is no
-/// scheduled date on the model, so none is shown.
+/// messages off screen. Shows the AGREED price once there is one — showing
+/// the asking price here is exactly what made an accepted counter-offer look
+/// as though the original price had been agreed.
 class _JobContextCard extends StatelessWidget {
   const _JobContextCard({required this.job});
 
@@ -304,11 +411,21 @@ class _JobContextCard extends StatelessWidget {
           Expanded(
             child: Row(
               children: [
-                Text(
-                  'Rs. ${job.offeredAmount}',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      job.isSettled ? 'Agreed price' : 'Asking price',
+                      style: TextStyle(fontSize: 10.5, color: c.textMuted),
+                    ),
+                    Text(
+                      'Rs. ${job.effectiveAmount}',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                    ),
+                  ],
                 ),
                 if (job.address != null && job.address!.isNotEmpty) ...[
                   const SizedBox(width: AppSpacing.md),

@@ -93,7 +93,13 @@ class TestMessages:
         assert response.status_code == 201
 
         messages = client.get(f"/conversations/{conversation_id}/messages", headers=client_headers).json()
-        assert [m["body"] for m in messages] == ["Hi, I can come tomorrow at 11.", "Sounds good!"]
+        # The thread opens with a system line recording what was actually
+        # agreed, so neither side has to remember the price from a
+        # notification. Only the typed messages are attributed to people.
+        assert messages[0]["is_system"] is True
+        assert "Agreed price: Rs. 1,000.00" in messages[0]["body"]
+        typed = [m["body"] for m in messages if not m["is_system"]]
+        assert typed == ["Hi, I can come tomorrow at 11.", "Sounds good!"]
 
     def test_unrelated_user_cannot_read_messages(self, client, register) -> None:
         client_headers = register("client@example.com", role="CLIENT")

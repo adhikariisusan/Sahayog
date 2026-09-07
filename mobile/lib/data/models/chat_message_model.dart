@@ -6,6 +6,7 @@ class ChatMessageModel extends ChatMessage {
     required super.conversationId,
     required super.senderId,
     required super.body,
+    super.isSystem,
   });
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
@@ -14,6 +15,7 @@ class ChatMessageModel extends ChatMessage {
       conversationId: json['conversation_id'].toString(),
       senderId: json['sender_id'].toString(),
       body: json['body'] as String,
+      isSystem: json['is_system'] as bool? ?? false,
     );
   }
 }

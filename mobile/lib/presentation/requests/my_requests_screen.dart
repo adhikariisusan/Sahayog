@@ -8,20 +8,32 @@ import 'package:sahayog_mobile/presentation/common/sahayog_job_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_unread_dot.dart';
+import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/requests/request_details_screen.dart';
 
+/// Grouped by what the client has to do next, not by backend status.
+///
+/// "Active/Pending/Accepted/Completed" required knowing which of those a
+/// job with two offers waiting was in. These three answer the question
+/// people actually have: is anyone available, is it happening, is it over?
 const _statusGroups = <Set<String>>[
-  {'DRAFT', 'PUBLISHED'},
-  {'BIDS_RECEIVED'},
-  {'ACCEPTED', 'IN_PROGRESS'},
-  {'COMPLETED'},
+  {'DRAFT', 'PUBLISHED', 'BIDS_RECEIVED'},
+  {'ACCEPTED', 'IN_PROGRESS', 'COMPLETED'},
+  {'CLOSED'},
 ];
 
-const _tabLabels = ['Active', 'Pending', 'Accepted', 'Completed'];
+const _tabLabels = ['Waiting for a provider', 'In progress', 'Finished'];
+
+const _emptyCopy = [
+  ('No open requests', 'Requests waiting for a provider will appear here.'),
+  ('Nothing in progress', 'Once you hire someone, the job shows up here until it is paid for.'),
+  ('Nothing finished yet', 'Jobs that are done and paid for are kept here.'),
+];
 
 /// The Client's request list. A compact segmented filter rather than a
-/// Material [TabBar] — same rhythm as the Provider's work inbox, so both
+/// Material [TabBar] — same rhythm as the Provider's work list, so both
 /// sides of the app filter lists the same way.
 class MyRequestsScreen extends ConsumerStatefulWidget {
   const MyRequestsScreen({super.key});
@@ -55,7 +67,12 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
             ),
             Expanded(
               child: jobsAsync.when(
-                data: (jobs) => _RequestList(jobs: jobs, statuses: _statusGroups[_tab]),
+                data: (jobs) => _RequestList(
+                  jobs: jobs,
+                  statuses: _statusGroups[_tab],
+                  emptyTitle: _emptyCopy[_tab].$1,
+                  emptyMessage: _emptyCopy[_tab].$2,
+                ),
                 loading: () => const SahayogListSkeleton(),
                 error: (error, stackTrace) => SahayogErrorState.forError(
                   error,
@@ -72,10 +89,17 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
 }
 
 class _RequestList extends ConsumerWidget {
-  const _RequestList({required this.jobs, required this.statuses});
+  const _RequestList({
+    required this.jobs,
+    required this.statuses,
+    required this.emptyTitle,
+    required this.emptyMessage,
+  });
 
   final List<Job> jobs;
   final Set<String> statuses;
+  final String emptyTitle;
+  final String emptyMessage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,15 +107,18 @@ class _RequestList extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => null);
 
     if (filtered.isEmpty) {
-      return const SahayogEmptyState(
+      return SahayogEmptyState(
         icon: Icons.receipt_long_outlined,
-        title: 'No requests yet',
-        message: 'Need help with something? Browse services and post a request.',
+        title: emptyTitle,
+        message: emptyMessage,
       );
     }
 
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(myJobsProvider),
+      onRefresh: () async {
+        ref.invalidate(myJobsProvider);
+        ref.invalidate(notificationSummaryProvider);
+      },
       child: ListView.separated(
         padding: AppSpacing.page.copyWith(top: AppSpacing.lg, bottom: AppSpacing.navBarClearance(context)),
         itemCount: filtered.length,
@@ -102,14 +129,33 @@ class _RequestList extends ConsumerWidget {
           for (final c in categories ?? const <Category>[]) {
             if (c.id == job.categoryId) match = c;
           }
+          // Says what the client is waiting on, in a phrase rather than a
+          // status word, plus a real unread badge when something changed.
+          final metaLine = job.isSettled
+              ? (job.acceptedProvider == null
+                    ? null
+                    : '${job.acceptedProvider!.fullName} · Rs. ${job.effectiveAmount}')
+              : (job.openOfferCount == 0
+                    ? 'No offers yet'
+                    : job.openOfferCount == 1
+                          ? '1 offer to review'
+                          : '${job.openOfferCount} offers to review');
+
           return RepaintBoundary(
             child: SahayogJobCard(
               job: job,
               categoryName: match?.name,
               categorySlug: match?.slug,
-              onTap: () =>
-                  Navigator.of(context)
-                      .push(MaterialPageRoute(builder: (_) => RequestDetailsScreen(job: job))),
+              metaLine: metaLine,
+              trailingActions: SahayogUnreadBadge(jobId: job.id),
+              onTap: () async {
+                await Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => RequestDetailsScreen(job: job)));
+                // Coming back, both the job and its unread state may have
+                // changed — re-read rather than trusting the list.
+                ref.invalidate(myJobsProvider);
+                ref.invalidate(notificationSummaryProvider);
+              },
             ),
           );
         },

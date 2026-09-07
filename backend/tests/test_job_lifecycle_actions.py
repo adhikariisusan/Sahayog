@@ -99,11 +99,12 @@ class TestCompleteWork:
         client.post(f"/jobs/{job['id']}/start", headers=provider_headers)
         client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
 
-        # The job is already COMPLETED (terminal), so a second call is
-        # rejected by the state machine itself before ever reaching the
-        # coin-award code — this is the expected, simple, sequential case.
+        # Repeating the action the provider already completed returns the
+        # same job rather than an error they can do nothing about — but it
+        # must not pay out twice.
         second = client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
-        assert second.status_code == 400
+        assert second.status_code == 200
+        assert second.json()["status"] == "COMPLETED"
 
         wallet = client.get("/wallet", headers=provider_headers)
         assert wallet.json()["balance"] == 10

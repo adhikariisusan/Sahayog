@@ -2,24 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
-import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
-import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
-import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
-import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_job_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_search_bar.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
-import 'package:sahayog_mobile/presentation/jobs/contact_providers.dart';
-import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
@@ -30,16 +23,13 @@ import 'package:sahayog_mobile/presentation/provider/widgets/suggest_price_dialo
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
 
-enum _ProviderTab { jobs, pending, accepted, completed }
-
-const _tabLabels = ['Jobs', 'Pending', 'Accepted', 'Completed'];
-
-/// The Provider's primary screen — a work inbox, not a dashboard.
+/// "Find Work" — the Provider's job discovery feed, and nothing else.
 ///
-/// Deliberately a different shape from the Client's discovery home: the
-/// Provider's question is "what work is near me?", so the screen opens
-/// straight onto a filtered feed of real jobs with price and distance,
-/// rather than headline copy and browsing rails.
+/// Tracking jobs they have already acted on lives in its own bottom-nav
+/// section (see ProviderJobsScreen). Discovery and progress used to share
+/// one screen behind a four-way Jobs/Pending/Accepted/Completed strip,
+/// which asked a provider to hold the whole state machine in their head
+/// just to answer "what should I do next?".
 class ProviderHomeScreen extends ConsumerStatefulWidget {
   const ProviderHomeScreen({super.key});
 
@@ -48,13 +38,10 @@ class ProviderHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
-  _ProviderTab _tab = _ProviderTab.jobs;
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final myCategoriesAsync = ref.watch(myCategoriesProvider);
-
     return SahayogScaffold(
       gradient: true,
       gradientColors: context.colors.headerWash,
@@ -70,33 +57,14 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
             Padding(
               padding: AppSpacing.page,
               child: SahayogSearchBar(
-                hintText: 'Search jobs...',
+                hintText: 'Search available jobs...',
                 onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
             const Padding(padding: AppSpacing.page, child: _MyServicesStrip()),
-            const SizedBox(height: AppSpacing.md),
-            Padding(
-              padding: AppSpacing.page,
-              child: SahayogSegmentedTabs(
-                labels: _tabLabels,
-                selectedIndex: _ProviderTab.values.indexOf(_tab),
-                onSelected: (index) => setState(() => _tab = _ProviderTab.values[index]),
-              ),
-            ),
-            Expanded(
-              child: myCategoriesAsync.when(
-                data: (categories) =>
-                    _TabBody(tab: _tab, categoryIds: categories.map((c) => c.id).toList(), query: _query),
-                loading: () => const SahayogListSkeleton(),
-                error: (error, stackTrace) => SahayogErrorState.forError(
-                  error,
-                  fallback: 'Unable to load your services.',
-                  onRetry: () => ref.invalidate(myCategoriesProvider),
-                ),
-              ),
-            ),
+            const SizedBox(height: AppSpacing.sm),
+            Expanded(child: _JobsFeed(query: _query)),
           ],
         ),
       ),
@@ -107,7 +75,7 @@ class _ProviderHomeScreenState extends ConsumerState<ProviderHomeScreen> {
 class _ProviderHeader extends ConsumerWidget {
   const _ProviderHeader();
 
-  /// Greets by time of day — a small touch that makes the work inbox feel
+  /// Greets by time of day — a small touch that makes the work feed feel
   /// like it belongs to the person opening it.
   String get _greeting {
     final hour = DateTime.now().hour;
@@ -124,9 +92,11 @@ class _ProviderHeader extends ConsumerWidget {
       data: (user) => user.fullName.trim().split(' ').first,
       orElse: () => null,
     );
+    // The dot comes from the server's unread summary for this account, so it
+    // is right after a restart and never carries over from a previous login.
     final hasUnread = ref
-        .watch(notificationsProvider)
-        .maybeWhen(data: (notifications) => notifications.any((n) => !n.isRead), orElse: () => false);
+        .watch(notificationSummaryProvider)
+        .maybeWhen(data: (summary) => summary.hasUnread, orElse: () => false);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +112,7 @@ class _ProviderHeader extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 2),
-              Text('Find work near you', style: theme.textTheme.bodyMedium),
+              Text('Jobs you can take', style: theme.textTheme.bodyMedium),
             ],
           ),
         ),
@@ -202,7 +172,10 @@ class _CoinBadge extends ConsumerWidget {
   }
 }
 
-/// The provider's selected service categories, with a shortcut to edit them.
+/// The provider's registered services, with a shortcut to change them.
+///
+/// Framed as a way to improve what surfaces first, never as a gate. A
+/// provider who has chosen nothing still sees every open job below.
 class _MyServicesStrip extends ConsumerWidget {
   const _MyServicesStrip();
 
@@ -218,7 +191,7 @@ class _MyServicesStrip extends ConsumerWidget {
               Expanded(
                 child: Text(
                   categories.isEmpty
-                      ? 'No services selected yet'
+                      ? 'Add your services to see matching jobs first'
                       : categories.map((c) => c.name).join('  ·  '),
                   style: Theme.of(context).textTheme.bodySmall,
                   maxLines: 1,
@@ -233,44 +206,15 @@ class _MyServicesStrip extends ConsumerWidget {
                 onPressed: () =>
                     Navigator.of(context)
                         .push(MaterialPageRoute(builder: (_) => const ProviderServicesScreen())),
-                child: const Text('Manage', style: TextStyle(fontSize: 12.5)),
+                child: Text(
+                  categories.isEmpty ? 'Add' : 'Change',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
               ),
             ],
           ),
           orElse: () => const SizedBox.shrink(),
         );
-  }
-}
-
-class _TabBody extends ConsumerWidget {
-  const _TabBody({required this.tab, required this.categoryIds, required this.query});
-
-  final _ProviderTab tab;
-  final List<String> categoryIds;
-  final String query;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    switch (tab) {
-      case _ProviderTab.jobs:
-        return _JobsFeed(categoryIds: categoryIds, query: query);
-      case _ProviderTab.pending:
-        return _MyBidsList(query: query, statuses: const {'PENDING'}, jobStatuses: null);
-      case _ProviderTab.accepted:
-        return _MyBidsList(
-          query: query,
-          statuses: const {'ACCEPTED'},
-          jobStatuses: const {'ACCEPTED', 'IN_PROGRESS'},
-          showWorkActions: true,
-        );
-      case _ProviderTab.completed:
-        return _MyBidsList(
-          query: query,
-          statuses: const {'ACCEPTED'},
-          jobStatuses: const {'COMPLETED'},
-          showWorkActions: true,
-        );
-    }
   }
 }
 
@@ -285,58 +229,87 @@ class _TabBody extends ConsumerWidget {
   return (name: null, slug: null);
 }
 
+/// The feed itself.
+///
+/// Asks the server for jobs and shows what it sends back. It does not filter
+/// by category and it does not filter by status: the backend already returns
+/// only jobs that are open and not the caller's own, ranked with the
+/// provider's registered services first. Filtering a list on the client that
+/// the server shouldn't have sent is how an unset category turned into an
+/// empty marketplace.
 class _JobsFeed extends ConsumerWidget {
-  const _JobsFeed({required this.categoryIds, required this.query});
+  const _JobsFeed({required this.query});
 
-  final List<String> categoryIds;
   final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final familyArg = categoryIds.isEmpty ? null : categoryIds;
-    final jobsAsync = ref.watch(providerFeedJobsProvider(familyArg));
-
-    if (categoryIds.isEmpty) {
-      return SahayogEmptyState(
-        icon: Icons.handyman_outlined,
-        title: 'No services selected',
-        message: 'Choose the services you offer to start seeing matching jobs.',
-        actionLabel: 'Choose Services',
-        onAction: () =>
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProviderServicesScreen())),
-      );
-    }
+    final jobsAsync = ref.watch(providerFeedJobsProvider);
 
     return jobsAsync.when(
       data: (jobs) {
-        final open = jobs.where((j) => j.status == 'PUBLISHED' || j.status == 'BIDS_RECEIVED');
         final filtered = query.isEmpty
-            ? open.toList()
-            : open
+            ? jobs
+            : jobs
                   .where(
                     (j) =>
-                        j.title.toLowerCase().contains(query) || j.description.toLowerCase().contains(query),
+                        j.title.toLowerCase().contains(query) ||
+                        j.description.toLowerCase().contains(query),
                   )
                   .toList();
 
         if (filtered.isEmpty) {
-          return const SahayogEmptyState(
-            icon: Icons.inbox_outlined,
-            title: 'No jobs nearby right now',
-            message: 'New opportunities matching your services will appear here.',
+          return RefreshIndicator(
+            onRefresh: () async => ref.invalidate(providerFeedJobsProvider),
+            child: ListView(
+              children: [
+                SizedBox(height: MediaQuery.of(context).size.height * 0.12),
+                SahayogEmptyState(
+                  icon: Icons.inbox_outlined,
+                  title: query.isEmpty ? 'No open jobs right now' : 'No jobs match your search',
+                  message: query.isEmpty
+                      ? 'New jobs appear here as soon as clients post them. Pull down to refresh.'
+                      : 'Try a different word, or clear the search to see everything.',
+                ),
+              ],
+            ),
           );
         }
 
+        final matching = filtered.where((j) => j.matchesMyServices).toList();
+        final others = filtered.where((j) => !j.matchesMyServices).toList();
+
         return RefreshIndicator(
-          onRefresh: () async => ref.invalidate(providerFeedJobsProvider(familyArg)),
-          child: ListView.separated(
+          onRefresh: () async {
+            ref.invalidate(providerFeedJobsProvider);
+            ref.invalidate(notificationSummaryProvider);
+          },
+          child: ListView(
             padding: AppSpacing.page.copyWith(
-              top: AppSpacing.lg,
+              top: AppSpacing.md,
               bottom: AppSpacing.navBarClearance(context),
             ),
-            itemCount: filtered.length,
-            separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) => RepaintBoundary(child: _AvailableJobCard(job: filtered[index])),
+            children: [
+              // Headings only when there is a real distinction to draw. With
+              // no services registered every job is simply "open work", and
+              // labelling that "other jobs" would imply something is missing.
+              if (matching.isNotEmpty && others.isNotEmpty) ...[
+                const _FeedHeading('Matches your services'),
+                for (final job in matching) ...[
+                  RepaintBoundary(child: _AvailableJobCard(job: job)),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                const _FeedHeading('Other jobs nearby'),
+                for (final job in others) ...[
+                  RepaintBoundary(child: _AvailableJobCard(job: job)),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ] else
+                for (final job in filtered) ...[
+                  RepaintBoundary(child: _AvailableJobCard(job: job)),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+            ],
           ),
         );
       },
@@ -344,7 +317,29 @@ class _JobsFeed extends ConsumerWidget {
       error: (error, stackTrace) => SahayogErrorState.forError(
         error,
         fallback: 'Unable to load jobs right now.',
-        onRetry: () => ref.invalidate(providerFeedJobsProvider(familyArg)),
+        onRetry: () => ref.invalidate(providerFeedJobsProvider),
+      ),
+    );
+  }
+}
+
+class _FeedHeading extends StatelessWidget {
+  const _FeedHeading(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.md),
+      child: Text(
+        label.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+          color: context.colors.textMuted,
+        ),
       ),
     );
   }
@@ -362,15 +357,23 @@ class _AvailableJobCard extends ConsumerStatefulWidget {
 class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
   bool _isSubmitting = false;
 
-  Future<void> _accept() async {
+  Future<void> _takeJob() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Accept this job?'),
-        content: Text('Accept this job for Rs. ${widget.job.offeredAmount}?'),
+        title: const Text('Take this job?'),
+        // Says exactly what happens next, including that it is binding —
+        // "Accept" alone left providers unsure whether they had committed.
+        content: Text(
+          'You will be hired for Rs. ${widget.job.offeredAmount} and can start straight away. '
+          'The client will be told, and a chat will open between you.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          SahayogPrimaryButton(label: 'Accept', onPressed: () => Navigator.of(context).pop(true)),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+          SahayogPrimaryButton(
+            label: 'Yes, take it',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
         ],
       ),
     );
@@ -378,17 +381,22 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
 
     setState(() => _isSubmitting = true);
     try {
+      // Repeat taps are safe: the backend returns the same acceptance rather
+      // than creating a second one, and a job someone else already took
+      // comes back as a conflict rather than a double booking.
       await ref.read(bidRepositoryProvider).acceptOffer(widget.job.id);
-      ref.invalidate(providerFeedJobsProvider);
-      ref.invalidate(myBidsProvider);
+      _refreshLists();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Job accepted!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("You're hired — find it under My Jobs.")),
+        );
       }
     } catch (error) {
+      _refreshLists();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Unable to accept this job. It may already be taken.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This job is no longer available — someone else took it.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -396,24 +404,40 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
   }
 
   Future<void> _suggestPrice() async {
-    final amount = await showSuggestPriceDialog(context, widget.job);
-    if (amount == null) return;
+    final suggestion = await showSuggestPriceDialog(context, widget.job);
+    if (suggestion == null) return;
 
     setState(() => _isSubmitting = true);
     try {
-      await ref.read(bidRepositoryProvider).submitBid(jobId: widget.job.id, amount: amount);
-      ref.invalidate(myBidsProvider);
+      await ref.read(bidRepositoryProvider).submitBid(
+            jobId: widget.job.id,
+            amount: suggestion.amount,
+            note: suggestion.note,
+          );
+      _refreshLists();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offer sent!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Price sent. The client will reply — see My Jobs.')),
+        );
       }
     } catch (error) {
+      _refreshLists();
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to send your offer. Please try again.')));
+            .showSnackBar(const SnackBar(content: Text('Unable to send your price. Please try again.')));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// Whatever happened — success or failure — the lists are re-read from the
+  /// server rather than patched locally, so a failure caused by a job having
+  /// changed underneath us also corrects what is on screen.
+  void _refreshLists() {
+    ref.invalidate(providerFeedJobsProvider);
+    ref.invalidate(myEngagementsProvider);
+    ref.invalidate(jobDetailProvider(widget.job.id));
   }
 
   @override
@@ -438,307 +462,24 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
       categoryName: label.name,
       categorySlug: label.slug,
       metaLine: metaLine,
-      onTap: () =>
-          Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => ProviderJobDetailScreen(job: widget.job))),
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => ProviderJobDetailScreen(job: widget.job))),
       trailingActions: Row(
         children: [
           Expanded(
             child: SahayogPrimaryButton(
-              label: 'Accept',
+              label: 'Take this job',
               isLoading: _isSubmitting,
-              onPressed: _accept,
+              onPressed: _isSubmitting ? null : _takeJob,
               compact: true,
             ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: SahayogSecondaryButton(
-              label: 'Suggest Price',
+              label: 'Suggest price',
               compact: true,
               onPressed: _isSubmitting ? null : _suggestPrice,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MyBidsList extends ConsumerWidget {
-  const _MyBidsList({
-    required this.query,
-    required this.statuses,
-    required this.jobStatuses,
-    this.showWorkActions = false,
-  });
-
-  final String query;
-  final Set<String> statuses;
-  final Set<String>? jobStatuses;
-  final bool showWorkActions;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bidsAsync = ref.watch(myBidsProvider);
-    final jobsAsync = ref.watch(jobsProvider);
-
-    return bidsAsync.when(
-      data: (bids) => jobsAsync.when(
-        data: (jobs) {
-          final jobsById = {for (final job in jobs) job.id: job};
-          final pairs = <(Bid, Job)>[];
-          for (final bid in bids) {
-            if (!statuses.contains(bid.status)) continue;
-            final job = jobsById[bid.jobId];
-            if (job == null) continue;
-            if (jobStatuses != null && !jobStatuses!.contains(job.status)) continue;
-            if (query.isNotEmpty &&
-                !job.title.toLowerCase().contains(query) &&
-                !job.description.toLowerCase().contains(query)) {
-              continue;
-            }
-            pairs.add((bid, job));
-          }
-
-          if (pairs.isEmpty) {
-            return SahayogEmptyState(
-              icon: Icons.inbox_outlined,
-              title: 'Nothing here yet',
-              message: showWorkActions
-                  ? 'Work you take on will show up here.'
-                  : 'Offers you send will show up here while you wait for a reply.',
-            );
-          }
-
-          return ListView.separated(
-            padding: AppSpacing.page.copyWith(
-              top: AppSpacing.lg,
-              bottom: AppSpacing.navBarClearance(context),
-            ),
-            itemCount: pairs.length,
-            separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) {
-              final (bid, job) = pairs[index];
-              final label = categoryLabelFor(ref, job.categoryId);
-              if (!showWorkActions) {
-                return SahayogJobCard(
-                  job: job,
-                  categoryName: label.name,
-                  categorySlug: label.slug,
-                  trailingActions: Row(
-                    children: [
-                      Icon(Icons.schedule_rounded, size: 15, color: context.colors.textMuted),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'You offered Rs. ${bid.amount} — waiting for the client',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return _AcceptedJobCard(job: job, agreedAmount: bid.amount);
-            },
-          );
-        },
-        loading: () => const SahayogListSkeleton(),
-        error: (error, stackTrace) =>
-            SahayogErrorState.forError(error, fallback: 'Unable to load jobs right now.'),
-      ),
-      loading: () => const SahayogListSkeleton(),
-      error: (error, stackTrace) => SahayogErrorState.forError(
-        error,
-        fallback: 'Unable to load your offers.',
-        onRetry: () => ref.invalidate(myBidsProvider),
-      ),
-    );
-  }
-}
-
-/// A job card for the Accepted/Completed tabs: shows progress, Start/
-/// Complete Work actions, a Chat entry point, and the client's contact —
-/// locked until COMPLETED, per the backend's contact_service rules.
-class _AcceptedJobCard extends ConsumerStatefulWidget {
-  const _AcceptedJobCard({required this.job, required this.agreedAmount});
-
-  final Job job;
-  final String agreedAmount;
-
-  @override
-  ConsumerState<_AcceptedJobCard> createState() => _AcceptedJobCardState();
-}
-
-class _AcceptedJobCardState extends ConsumerState<_AcceptedJobCard> {
-  bool _isSubmitting = false;
-
-  Future<void> _startWork() async {
-    setState(() => _isSubmitting = true);
-    try {
-      await ref.read(jobLifecycleActionsProvider).startWork(widget.job.id);
-      ref.invalidate(myBidsProvider);
-      ref.invalidate(jobsProvider);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to start work. Please try again.')));
-      }
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  Future<void> _completeWork() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Mark work complete?'),
-        content: const Text('This confirms the job is finished and cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          SahayogPrimaryButton(label: 'Complete', onPressed: () => Navigator.of(context).pop(true)),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    setState(() => _isSubmitting = true);
-    try {
-      await ref.read(jobLifecycleActionsProvider).completeWork(widget.job.id);
-      ref.invalidate(myBidsProvider);
-      ref.invalidate(jobsProvider);
-      ref.invalidate(coinWalletProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Job completed — coins on their way!')));
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to complete this job. Please try again.')));
-      }
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  Future<void> _openChat() async {
-    try {
-      final conversation = await ref.read(chatRepositoryProvider).getConversationForJob(widget.job.id);
-      if (conversation == null) return;
-      if (mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ChatScreen(
-              conversation: conversation,
-              jobTitle: widget.job.title,
-              job: widget.job,
-            ),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to open chat right now.')));
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final job = widget.job;
-    final theme = Theme.of(context);
-    final label = categoryLabelFor(ref, job.categoryId);
-    final contactAsync = job.status == 'COMPLETED' ? ref.watch(jobContactProvider(job.id)) : null;
-
-    return SahayogJobCard(
-      job: job,
-      categoryName: label.name,
-      categorySlug: label.slug,
-      trailingActions: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.handshake_outlined, size: 15, color: context.colors.textMuted),
-              const SizedBox(width: 6),
-              Text('Agreed price: Rs. ${widget.agreedAmount}', style: theme.textTheme.bodySmall),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          JobProgressIndicator(status: job.status),
-          const SizedBox(height: AppSpacing.lg),
-          // Both actions flex so a long label ("Mark Work Complete") can never
-          // push the Chat button past the card edge on a narrow screen.
-          Row(
-            children: [
-              if (job.status == 'ACCEPTED') ...[
-                Expanded(
-                  child: SahayogPrimaryButton(
-                    label: 'Start Work',
-                    isLoading: _isSubmitting,
-                    onPressed: _startWork,
-                    compact: true,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-              ] else if (job.status == 'IN_PROGRESS') ...[
-                Expanded(
-                  child: SahayogPrimaryButton(
-                    label: 'Mark Work Complete',
-                    isLoading: _isSubmitting,
-                    onPressed: _completeWork,
-                    compact: true,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-              ],
-              Expanded(
-                child: SahayogSecondaryButton(
-                  label: 'Chat',
-                  icon: job.status == 'COMPLETED' ? Icons.chat_bubble_outline_rounded : null,
-                  onPressed: _openChat,
-                  compact: true,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(color: context.colors.surfaceSubtle, borderRadius: AppRadius.mdAll),
-            child: Row(
-              children: [
-                Icon(
-                  job.status == 'COMPLETED' ? Icons.phone_rounded : Icons.lock_outline_rounded,
-                  size: 16,
-                  color: job.status == 'COMPLETED' ? context.colors.primary : context.colors.textMuted,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: job.status != 'COMPLETED'
-                      ? Text(
-                          '🔒 Available after job completion',
-                          style: TextStyle(color: context.colors.textMuted, fontSize: 12.5),
-                        )
-                      : contactAsync!.when(
-                          data: (phone) => Text(
-                            '📞 $phone',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
-                              color: context.colors.primary,
-                            ),
-                          ),
-                          loading: () => const SahayogSkeletonBox(width: 140, height: 13),
-                          error: (error, stackTrace) =>
-                              Text('Unable to load contact.', style: theme.textTheme.bodySmall),
-                        ),
-                ),
-              ],
             ),
           ),
         ],

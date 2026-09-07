@@ -1,12 +1,16 @@
-from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import get_db
+from app.database import engine, get_db
 from app.models import (
     Bid,
+    BidStatus,
     Category,
     Conversation,
     CoinTransaction,
@@ -33,6 +37,7 @@ from app.schemas import (
     JobAttachmentCreate,
     JobAttachmentRead,
     JobCreate,
+    JobEngagementRead,
     JobLocationRead,
     JobRead,
     JobRouteRead,
@@ -40,22 +45,54 @@ from app.schemas import (
     LoginRequest,
     MessageCreate,
     MessageRead,
+    NotificationReadRequest,
     NotificationRead,
+    NotificationSummaryRead,
+    PaymentConfirmRequest,
+    PaymentRead,
     ProviderCategoriesUpdate,
     RegisterRequest,
     RewardRead,
     TokenResponse,
     UserLocationUpdate,
+    UserProfileUpdate,
     UserRead,
 )
 from app.security import create_access_token, decode_access_token, get_current_user, hash_password, verify_password
-from app.services.bid_service import InvalidBidTransitionError, JobAlreadyDecidedError, accept_bid, accept_client_offer, reject_bid
-from app.services.chat_service import can_access_conversation
+from app.schema_check import verify_schema_is_current
+from app.serializers import bid_read, conversation_read, job_read, job_reads
+from app.services.bid_service import (
+    BidConflictError,
+    InvalidBidTransitionError,
+    JobAlreadyDecidedError,
+    accept_bid,
+    accept_client_offer,
+    reject_bid,
+    submit_offer,
+    visible_bids_for,
+)
+from app.services.chat_service import (
+    can_access_conversation,
+    mark_conversation_read,
+    post_system_message,
+    unread_message_predicates,
+)
 from app.services.contact_service import ContactNotAvailableError, get_client_contact_for_provider
 from app.services.job_attachment_service import InvalidAttachmentError, validate_attachment
-from app.services.job_service import InvalidJobTransitionError, transition_job_status
+from app.services.job_query_service import open_jobs_for, provider_engagements
+from app.services.job_service import (
+    InvalidJobTransitionError,
+    lock_job,
+    transition_job_status,
+)
 from app.services.location_service import estimate_travel_time_minutes, haversine_distance_km
-from app.services.notification_service import notify
+from app.services.notification_service import (
+    mark_read,
+    notify,
+    unread_count,
+    unread_counts_by_job,
+)
+from app.services.payment_service import PaymentNotAllowedError, confirm_payment, get_payment
 from app.services.reward_service import (
     InsufficientCoinsError,
     RewardNotFoundError,
@@ -65,7 +102,19 @@ from app.services.reward_service import (
 )
 from app.ws_manager import conversation_connections
 
-app = FastAPI(title="Sahayog API")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Check once, at startup, that the database is actually migrated.
+
+    Without this a checkout ahead of its database answers every single
+    request with a 500 and an `UndefinedColumn` in the log — nothing on the
+    surface says "you forgot to run the migrations". See app/schema_check.py.
+    """
+    verify_schema_is_current(engine, strict=settings.environment == "production")
+    yield
+
+
+app = FastAPI(title="Sahayog API", lifespan=lifespan)
 
 # Flutter web (flutter run -d chrome) calls this API from a browser origin, which is
 # subject to CORS unlike native/mobile clients. flutter run picks a random localhost
@@ -95,6 +144,34 @@ def _get_bid_or_404(db: Session, job_id: int, bid_id: int) -> Bid:
     return bid
 
 
+def _replace_provider_categories(db: Session, provider_id: int, category_ids: set[int]) -> None:
+    """Sets a provider's services to exactly `category_ids`.
+
+    A full replace rather than an incremental diff, so submitting the same
+    selection twice (a double-tapped Save, a retry) converges on the same
+    rows instead of accumulating duplicates — provider_categories already
+    has a unique (provider_id, category_id) constraint backing that up.
+    """
+    db.query(ProviderCategory).filter(ProviderCategory.provider_id == provider_id).delete()
+    for category_id in sorted(category_ids):
+        db.add(ProviderCategory(provider_id=provider_id, category_id=category_id))
+    db.flush()
+
+
+def _validate_category_ids(db: Session, category_ids: set[int]) -> None:
+    if not category_ids:
+        return
+    found_ids = set(
+        db.scalars(select(Category.id).where(Category.id.in_(category_ids), Category.is_active))
+    )
+    missing = category_ids - found_ids
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid category ids: {sorted(missing)}",
+        )
+
+
 def _get_active_category_or_400(db: Session, category_id: int) -> Category:
     category = db.get(Category, category_id)
     if category is None or not category.is_active:
@@ -118,11 +195,20 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         full_name=payload.full_name,
         phone_number=payload.phone_number,
         role=payload.role,
+        avatar_url=payload.avatar_url,
         hashed_password=hash_password(payload.password),
     )
     db.add(user)
     db.flush()
     db.add(CoinWallet(user_id=user.id, balance=0))
+
+    # A provider registers the services they offer as part of signing up, so
+    # their very first job feed is already ranked for their trade. Silently
+    # ignored for a CLIENT, who has no services.
+    if payload.category_ids:
+        _validate_category_ids(db, set(payload.category_ids))
+        _replace_provider_categories(db, user.id, set(payload.category_ids))
+
     db.commit()
 
     return TokenResponse(access_token=create_access_token(user.email, user.role))
@@ -139,6 +225,26 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 
 @app.get("/users/me", response_model=UserRead)
 def get_me(current_user: User = Depends(get_current_user)) -> User:
+    return current_user
+
+
+@app.patch("/users/me", response_model=UserRead)
+def update_me(
+    payload: UserProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Edit the parts of a profile the owner controls. `avatar_url` is what
+    the other party sees in a chat header; `full_name` is what they are
+    called there."""
+    fields = payload.model_dump(exclude_unset=True)
+    if "full_name" in fields and fields["full_name"]:
+        current_user.full_name = fields["full_name"].strip()
+    if "avatar_url" in fields:
+        avatar = fields["avatar_url"]
+        current_user.avatar_url = avatar.strip() if isinstance(avatar, str) and avatar.strip() else None
+    db.commit()
+    db.refresh(current_user)
     return current_user
 
 
@@ -206,20 +312,9 @@ def update_my_categories(
         )
 
     category_ids = set(payload.category_ids)
-    if category_ids:
-        found_ids = set(
-            db.scalars(select(Category.id).where(Category.id.in_(category_ids), Category.is_active))
-        )
-        missing = category_ids - found_ids
-        if missing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid category ids: {sorted(missing)}",
-            )
+    _validate_category_ids(db, category_ids)
 
-    db.query(ProviderCategory).filter(ProviderCategory.provider_id == current_user.id).delete()
-    for category_id in category_ids:
-        db.add(ProviderCategory(provider_id=current_user.id, category_id=category_id))
+    _replace_provider_categories(db, current_user.id, category_ids)
     db.commit()
 
     return list(
@@ -236,11 +331,65 @@ def list_jobs(
     category_id: list[int] | None = Query(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Job]:
-    query = select(Job)
-    if category_id:
-        query = query.where(Job.category_id.in_(category_id))
-    return list(db.scalars(query))
+) -> list[JobRead]:
+    """The job discovery feed: work the caller could actually take.
+
+    Only genuinely open jobs, never the caller's own, newest first, with
+    jobs matching the caller's registered services floated to the top and
+    flagged `matches_my_services`.
+
+    A provider's services RANK this list, they never filter it — a provider
+    who hasn't chosen any services still sees every open job. `category_id`
+    is an explicit user-chosen filter and is the only thing that removes
+    jobs from the feed. This endpoint previously returned every job in the
+    database in every status to everybody, which is why the app had to
+    filter it on the client and why an unset category produced an empty
+    screen.
+    """
+    paired = open_jobs_for(db, current_user, category_ids=category_id)
+    matches = {job.id: matched for job, matched in paired}
+    return job_reads(db, [job for job, _ in paired], current_user, matches=matches)
+
+
+def _assert_can_view_job(db: Session, job: Job, viewer: User) -> None:
+    """Anyone may look at a job that is open for offers — that is the point
+    of a marketplace. Once a job is settled it is private to the people
+    involved in it.
+
+    "Involved" includes a provider who made an offer and lost: what became
+    of a job they bid on is their own history, and locking them out of it
+    left their own work list unable to explain why a job disappeared. They
+    still only ever see their own offers on it (see `visible_bids_for`).
+    """
+    if job.client_id == viewer.id:
+        return
+    if job.status in (JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED):
+        return
+    if job.accepted_bid is not None and job.accepted_bid.provider_id == viewer.id:
+        return
+    has_offered = db.scalar(
+        select(Bid.id).where(Bid.job_id == job.id, Bid.provider_id == viewer.id).limit(1)
+    )
+    if has_offered is not None:
+        return
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this job")
+
+
+@app.get("/jobs/{job_id}", response_model=JobRead)
+def get_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> JobRead:
+    """One job's current server-side truth.
+
+    Exists so a screen holding a job it was handed several navigations ago
+    can re-read it before acting, instead of deciding what buttons to show
+    from a snapshot that may be minutes stale.
+    """
+    job = _get_job_or_404(db, job_id)
+    _assert_can_view_job(db, job, current_user)
+    return job_reads(db, [job], current_user, with_offer_counts=job.client_id == current_user.id)[0]
 
 
 @app.get("/jobs/{job_id}/bids", response_model=list[BidRead])
@@ -248,9 +397,20 @@ def list_job_bids(
     job_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Bid]:
-    _get_job_or_404(db, job_id)
-    return list(db.scalars(select(Bid).where(Bid.job_id == job_id)))
+) -> list[BidRead]:
+    """Offers on a job.
+
+    The client sees all of them — they are choosing between them. A provider
+    sees only their own: what a competitor is charging is not theirs to
+    read, and this endpoint used to hand the whole list to any authenticated
+    caller.
+    """
+    job = _get_job_or_404(db, job_id)
+    _assert_can_view_job(db, job, current_user)
+    return [
+        bid_read(bid, include_provider=job.client_id == current_user.id)
+        for bid in visible_bids_for(db, job, current_user)
+    ]
 
 
 @app.get("/jobs/{job_id}/attachments", response_model=list[JobAttachmentRead])
@@ -318,19 +478,62 @@ def create_job_attachment(
 def list_my_jobs(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Job]:
-    return list(db.scalars(select(Job).where(Job.client_id == current_user.id)))
+) -> list[JobRead]:
+    """The client's own requests, in every state, newest first — including
+    the agreed price and who is doing each one."""
+    jobs = list(
+        db.scalars(
+            select(Job)
+            .where(Job.client_id == current_user.id)
+            .order_by(Job.created_at.desc(), Job.id.desc())
+        )
+    )
+    return job_reads(db, jobs, current_user, with_offer_counts=True)
 
 
 @app.get("/users/me/bids", response_model=list[BidRead])
 def list_my_bids(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Bid]:
-    """Every bid the current user has submitted as a provider — the basis
-    for the Pending/Accepted/Completed provider tabs, which group by this
-    bid's status/job status rather than a dedicated backend concept."""
-    return list(db.scalars(select(Bid).where(Bid.provider_id == current_user.id)))
+) -> list[BidRead]:
+    """Every offer the current user has submitted as a provider, including
+    superseded ones — the raw negotiation history. For the provider's actual
+    work list, use /users/me/engagements, which collapses this to one row
+    per job and says what stage each is at."""
+    bids = list(
+        db.scalars(
+            select(Bid)
+            .where(Bid.provider_id == current_user.id)
+            .order_by(Bid.created_at.desc(), Bid.id.desc())
+        )
+    )
+    return [bid_read(bid, include_provider=False) for bid in bids]
+
+
+@app.get("/users/me/engagements", response_model=list[JobEngagementRead])
+def list_my_engagements(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[JobEngagementRead]:
+    """Every job this provider has acted on, one row each, with the stage
+    that job is at for them.
+
+    This is the backend counterpart of the provider's "My Jobs" section:
+    the stage (offer sent / hired / working / awaiting payment / closed) is
+    decided here from the real bid and job state, so the app renders a
+    server-owned answer instead of re-deriving one from two status strings.
+    """
+    rows = provider_engagements(db, current_user.id)
+    jobs = [job for job, _, _ in rows]
+    serialized = {job.id: read for job, read in zip(jobs, job_reads(db, jobs, current_user))}
+    return [
+        JobEngagementRead(
+            job=serialized[job.id],
+            my_offer=bid_read(bid, include_provider=False),
+            stage=stage,
+        )
+        for job, bid, stage in rows
+    ]
 
 
 @app.post("/jobs", response_model=JobRead, status_code=status.HTTP_201_CREATED)
@@ -338,7 +541,13 @@ def create_job(
     payload: JobCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Job:
+) -> JobRead:
+    """Post a request. Publishes it in the same transaction by default.
+
+    Creating and publishing used to be two separate requests, so a failure
+    between them left a request the client had confirmed sitting invisible
+    as a DRAFT with no way back to it.
+    """
     _get_active_category_or_400(db, payload.category_id)
 
     job = Job(
@@ -350,11 +559,12 @@ def create_job(
         longitude=payload.longitude,
         address=payload.address,
         client_id=current_user.id,
+        status=JobStatus.PUBLISHED if payload.publish else JobStatus.DRAFT,
     )
     db.add(job)
     db.commit()
     db.refresh(job)
-    return job
+    return job_read(job)
 
 
 @app.get("/jobs/{job_id}/location", response_model=JobLocationRead)
@@ -413,63 +623,75 @@ def get_job_contact(
     return ContactRead(phone_number=phone_number)
 
 
-@app.post("/jobs/{job_id}/bids", response_model=BidRead, status_code=status.HTTP_201_CREATED)
+def _locked_job_or_404(db: Session, job_id: int) -> Job:
+    """Load a job for a mutating operation, holding a row lock until this
+    request commits or rolls back. Every write path below starts here, so
+    two requests touching the same job are serialized by Postgres rather
+    than interleaving between a check and the write that depends on it."""
+    job = lock_job(db, job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    return job
+
+
+@app.post("/jobs/{job_id}/bids", response_model=BidRead)
 def create_bid(
     job_id: int,
     payload: BidCreate,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Bid:
-    job = _get_job_or_404(db, job_id)
+) -> BidRead:
+    """Submit or revise an offer on a job. NEVER accepts anything.
 
-    if job.client_id == current_user.id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot bid on your own job")
-
-    if job.status not in (JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Job is not open for bids")
-
-    bid = Bid(job_id=job.id, provider_id=current_user.id, amount=payload.amount)
-    db.add(bid)
-    db.flush()
-
-    if job.status == JobStatus.PUBLISHED:
-        transition_job_status(job, JobStatus.BIDS_RECEIVED)
-
-    notify(
-        db,
-        user_id=job.client_id,
-        type=NotificationType.OFFER_RECEIVED,
-        title="New offer received",
-        body=f"You received an offer of {bid.amount} on \"{job.title}\".",
-        reference_id=job.id,
-    )
-
-    db.commit()
-    db.refresh(bid)
-    return bid
-
-
-@app.post("/jobs/{job_id}/bids/accept-offer", response_model=BidRead, status_code=status.HTTP_201_CREATED)
-def accept_job_offer(
-    job_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> Bid:
-    """A provider agreeing to the client's original `offered_amount`
-    directly, without submitting a counter-offer first."""
-    job = _get_job_or_404(db, job_id)
-
-    if job.client_id == current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot accept your own offer"
-        )
+    Returns 201 when a new offer was recorded and 200 when the request
+    duplicated the offer already standing (same amount, same note), which
+    makes a double tap or a post-timeout retry a no-op instead of a second
+    offer and a second notification. A different amount or note replaces the
+    provider's previous offer rather than adding to it, so one provider
+    always has exactly one live offer on a job — guaranteed by a partial
+    unique index, not by this endpoint.
+    """
+    job = _locked_job_or_404(db, job_id)
 
     try:
-        return accept_client_offer(db, job, current_user.id)
+        bid, created = submit_offer(
+            db, job, current_user.id, amount=payload.amount, note=payload.note
+        )
     except InvalidBidTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except JobAlreadyDecidedError as exc:
+    except BidConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return bid_read(bid, include_provider=False)
+
+
+@app.post("/jobs/{job_id}/bids/accept-offer", response_model=BidRead)
+def accept_job_offer(
+    job_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BidRead:
+    """A provider taking the job at the client's own asking price.
+
+    Returns 201 the first time and 200 if this provider had already been
+    accepted on this job, so repeated taps settle on the same acceptance
+    instead of erroring. If the job has since been taken by someone else,
+    409 — the client is told the job is gone, not shown a second acceptance.
+    """
+    job = _locked_job_or_404(db, job_id)
+
+    try:
+        bid, created = accept_client_offer(db, job, current_user.id)
+    except InvalidBidTransitionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except (JobAlreadyDecidedError, BidConflictError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return bid_read(bid, include_provider=False)
 
 
 @app.post("/jobs/{job_id}/bids/{bid_id}/accept", response_model=BidRead)
@@ -478,22 +700,30 @@ def accept_job_bid(
     bid_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Bid:
-    job = _get_job_or_404(db, job_id)
+) -> BidRead:
+    """The client accepting one provider's offer. This — and only this — is
+    what makes that offer's amount the agreed price."""
+    job = _locked_job_or_404(db, job_id)
     bid = _get_bid_or_404(db, job_id, bid_id)
 
     if job.client_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the job's client can accept a bid",
+            detail="Only the job's client can accept an offer",
         )
 
+    # Repeating the accept that already succeeded returns the same result
+    # rather than a confusing error, but only for the bid that actually won.
+    if bid.status == BidStatus.ACCEPTED and job.accepted_bid_id == bid.id:
+        return bid_read(bid)
+
     try:
-        return accept_bid(db, job, bid)
+        accepted = accept_bid(db, job, bid, accepted_by_id=current_user.id)
     except InvalidBidTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except JobAlreadyDecidedError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return bid_read(accepted)
 
 
 @app.post("/jobs/{job_id}/bids/{bid_id}/reject", response_model=BidRead)
@@ -502,20 +732,22 @@ def reject_job_bid(
     bid_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Bid:
-    job = _get_job_or_404(db, job_id)
+) -> BidRead:
+    job = _locked_job_or_404(db, job_id)
     bid = _get_bid_or_404(db, job_id, bid_id)
 
     if job.client_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the job's client can reject a bid",
+            detail="Only the job's client can decline an offer",
         )
 
     try:
-        return reject_bid(db, bid)
+        rejected = reject_bid(db, job, bid)
     except InvalidBidTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return bid_read(rejected)
+
 
 @app.post("/jobs/{job_id}/transitions", response_model=JobRead)
 def transition_job(
@@ -523,31 +755,53 @@ def transition_job(
     payload: JobTransitionRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Job:
-    job = _get_job_or_404(db, job_id)
+) -> JobRead:
+    """Publish a draft request. That is the ONLY transition a client may
+    drive directly.
+
+    This used to accept any edge the state machine allowed, which meant a
+    client could POST `ACCEPTED` and mark their own job as taken with no
+    accepted offer, no provider and no conversation behind it. Every other
+    transition now belongs to the action that legitimately causes it —
+    accepting an offer, starting work, completing work, confirming payment.
+
+    Idempotent: publishing an already-published job returns it unchanged.
+    """
+    job = _locked_job_or_404(db, job_id)
 
     if job.client_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the job's client can change its status",
         )
+    if payload.target_status != JobStatus.PUBLISHED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"{payload.target_status.value} is not a status you can set directly. "
+                "It happens as a result of accepting an offer, starting or completing "
+                "work, or confirming payment."
+            ),
+        )
+    if job.status in (JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED):
+        return job_read(job)
 
     try:
-        transition_job_status(job, payload.target_status)
+        transition_job_status(job, JobStatus.PUBLISHED)
     except InvalidJobTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     db.commit()
     db.refresh(job)
-    return job
+    return job_read(job)
 
 
 def _get_accepted_provider_job_or_403(db: Session, job_id: int, provider_id: int) -> Job:
-    job = _get_job_or_404(db, job_id)
+    job = _locked_job_or_404(db, job_id)
     if job.accepted_bid is None or job.accepted_bid.provider_id != provider_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the accepted provider can update this job",
+            detail="Only the provider doing this job can update it",
         )
     return job
 
@@ -557,13 +811,17 @@ def start_job(
     job_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Job:
-    """The accepted PROVIDER marking work as started. Deliberately a
-    separate endpoint from the generic /transitions, which is client-only
-    (see test_non_owning_bidder_cannot_transition_a_job_even_the_accepted_
-    to_in_progress_edge) — this is the provider's equivalent action, not a
-    relaxation of that rule."""
+) -> JobRead:
+    """The accepted PROVIDER marking work as started.
+
+    Deliberately a separate endpoint from /transitions, which is the
+    client's publish action only. Idempotent: if the job is already in
+    progress (a double tap, a retry after a timeout) it returns the job
+    rather than failing, and no second notification is sent.
+    """
     job = _get_accepted_provider_job_or_403(db, job_id, current_user.id)
+    if job.status == JobStatus.IN_PROGRESS:
+        return job_read(job)
 
     try:
         transition_job_status(job, JobStatus.IN_PROGRESS)
@@ -578,10 +836,17 @@ def start_job(
         body=f"The provider has started work on \"{job.title}\".",
         reference_id=job.id,
     )
+    if job.conversation is not None:
+        post_system_message(
+            db,
+            conversation=job.conversation,
+            sender_id=current_user.id,
+            body="Work has started on this job.",
+        )
 
     db.commit()
     db.refresh(job)
-    return job
+    return job_read(job)
 
 
 @app.post("/jobs/{job_id}/complete", response_model=JobRead)
@@ -589,13 +854,26 @@ def complete_job(
     job_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Job:
-    """The accepted PROVIDER marking work as complete. Atomically: moves
-    the job to COMPLETED, awards coins (idempotent — see
-    reward_service.award_job_completion_coins), and notifies both parties.
-    All in one transaction, committed together (see class docstrings on
-    CoinTransaction/CoinWallet for the idempotency guarantee)."""
+) -> JobRead:
+    """The accepted PROVIDER marking the WORK as finished.
+
+    This does not close the job. The money has not moved yet, and the job
+    stays open until the provider confirms they were paid (see
+    POST /jobs/{id}/payments/confirm). Marking work complete used to be the
+    end of the lifecycle, which meant a job closed itself while the provider
+    was still owed.
+
+    Atomically: moves the job to COMPLETED, awards coins (idempotent — see
+    reward_service.award_job_completion_coins) and notifies both parties.
+    Idempotent as a whole: repeating it returns the job and awards nothing
+    twice.
+    """
     job = _get_accepted_provider_job_or_403(db, job_id, current_user.id)
+    # Idempotent only against the state this action produces. A CLOSED job is
+    # past it and finished — treating "the job is over" as "already done"
+    # would let a stale screen keep acting on a job nobody can change.
+    if job.status == JobStatus.COMPLETED:
+        return job_read(job)
 
     try:
         transition_job_status(job, JobStatus.COMPLETED)
@@ -616,14 +894,89 @@ def complete_job(
         db,
         user_id=job.client_id,
         type=NotificationType.JOB_COMPLETED,
-        title="Job completed",
-        body=f"\"{job.title}\" has been marked complete.",
+        title="Work finished",
+        body=(
+            f"The provider marked the work on \"{job.title}\" as finished. "
+            "Pay them directly — they will confirm once they have received it."
+        ),
         reference_id=job.id,
     )
+    if job.conversation is not None:
+        post_system_message(
+            db,
+            conversation=job.conversation,
+            sender_id=current_user.id,
+            body="The work is marked finished. This job closes once payment is confirmed.",
+        )
 
     db.commit()
     db.refresh(job)
-    return job
+    return job_read(job)
+
+
+@app.post("/jobs/{job_id}/payments/confirm", response_model=PaymentRead)
+def confirm_job_payment(
+    job_id: int,
+    payload: PaymentConfirmRequest | None = None,
+    response: Response = None,  # type: ignore[assignment]
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PaymentRead:
+    """The accepted PROVIDER confirming they were paid — the only thing
+    that closes a job.
+
+    Payment happens outside the app (no gateway is integrated), so the
+    person who knows whether money arrived is the provider. Returns 201 on
+    the first confirmation and 200 on any repeat, because `job_payments`
+    has one row per job at the database level: a double tap or a retry can
+    never record a second payment or close the job twice.
+
+    The same endpoint is what a real gateway would call later, with
+    `method=GATEWAY` and its transaction id — the state transition and the
+    record it writes do not change.
+    """
+    job = _locked_job_or_404(db, job_id)
+    payload = payload or PaymentConfirmRequest()
+
+    try:
+        payment, created = confirm_payment(
+            db,
+            job,
+            current_user.id,
+            method=payload.method,
+            external_reference=payload.external_reference,
+        )
+    except PaymentNotAllowedError as exc:
+        # Not the accepted provider is a permission problem; anything else is
+        # a "not yet / no longer valid" problem.
+        code = (
+            status.HTTP_403_FORBIDDEN
+            if "Only the provider" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+    if response is not None:
+        response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return PaymentRead.model_validate(payment)
+
+
+@app.get("/jobs/{job_id}/payment", response_model=PaymentRead)
+def get_job_payment(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PaymentRead:
+    """The payment record for a job, visible to both parties — so a client
+    never has to take the app's word for it that a job is closed."""
+    job = _get_job_or_404(db, job_id)
+    _assert_can_view_job(db, job, current_user)
+    payment = get_payment(db, job_id)
+    if payment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Payment has not been confirmed yet"
+        )
+    return PaymentRead.model_validate(payment)
 
 
 def _get_conversation_or_404(db: Session, conversation_id: int) -> Conversation:
@@ -644,11 +997,15 @@ def _authorize_conversation(conversation: Conversation, user_id: int) -> None:
 def list_my_conversations(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Conversation]:
-    """Backs the Messages tab's conversation list — every conversation the
-    current user is a legitimate participant in, as either client or
-    provider."""
-    return list(
+) -> list[ConversationRead]:
+    """Backs the Messages tab — every conversation the current user is a
+    legitimate participant in, each already carrying who the other person
+    is, what the job is, the agreed price and the unread count.
+
+    All of that is resolved server-side from the accepted bid, so an inbox
+    row and a chat header can name a real person instead of a job id.
+    """
+    conversations = list(
         db.scalars(
             select(Conversation).where(
                 (Conversation.client_id == current_user.id)
@@ -656,6 +1013,23 @@ def list_my_conversations(
             )
         )
     )
+    reads = [conversation_read(db, c, current_user) for c in conversations]
+    reads.sort(key=lambda c: (c.last_message_at is not None, c.last_message_at), reverse=True)
+    return reads
+
+
+@app.get("/conversations/{conversation_id}", response_model=ConversationRead)
+def get_conversation(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ConversationRead:
+    """One thread, with its participants resolved. What the chat header
+    reads on open and on refresh, so the name and picture at the top always
+    come from the server's view of who is actually on this job."""
+    conversation = _get_conversation_or_404(db, conversation_id)
+    _authorize_conversation(conversation, current_user.id)
+    return conversation_read(db, conversation, current_user)
 
 
 @app.get("/jobs/{job_id}/conversation", response_model=ConversationRead)
@@ -663,7 +1037,7 @@ def get_job_conversation(
     job_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Conversation:
+) -> ConversationRead:
     """Only exists once a bid has been accepted (see
     bid_service.accept_bid) — a job with no accepted bid has no
     conversation at all, not an empty one."""
@@ -674,22 +1048,40 @@ def get_job_conversation(
             status_code=status.HTTP_404_NOT_FOUND, detail="No conversation for this job yet"
         )
     _authorize_conversation(conversation, current_user.id)
-    return conversation
+    return conversation_read(db, conversation, current_user)
 
 
 @app.get("/conversations/{conversation_id}/messages", response_model=list[MessageRead])
 def list_conversation_messages(
     conversation_id: int,
+    mark_read_on_open: bool = Query(default=True),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[Message]:
+    """The thread's history. Reading it marks the other party's messages as
+    read by default — the unread dot has to clear because the user actually
+    looked, and "opened the thread and fetched its messages" is what looking
+    means."""
     conversation = _get_conversation_or_404(db, conversation_id)
     _authorize_conversation(conversation, current_user.id)
-    return list(
+    messages = list(
         db.scalars(
             select(Message).where(Message.conversation_id == conversation_id).order_by(Message.created_at)
         )
     )
+    if mark_read_on_open:
+        if mark_conversation_read(db, conversation_id, current_user.id):
+            db.commit()
+        # Also clear the message notifications for this job, so opening the
+        # thread doesn't leave a stale dot on the bell.
+        if mark_read(
+            db,
+            user_id=current_user.id,
+            job_id=conversation.job_id,
+            types=frozenset({NotificationType.MESSAGE_RECEIVED}),
+        ):
+            db.commit()
+    return messages
 
 
 @app.post(
@@ -837,16 +1229,70 @@ def redeem_reward_endpoint(
 
 @app.get("/notifications", response_model=list[NotificationRead])
 def list_notifications(
+    unread_only: bool = Query(default=False),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[Notification]:
-    return list(
-        db.scalars(
-            select(Notification)
-            .where(Notification.user_id == current_user.id)
-            .order_by(Notification.created_at.desc())
+    query = select(Notification).where(Notification.user_id == current_user.id)
+    if unread_only:
+        query = query.where(Notification.is_read.is_(False))
+    return list(db.scalars(query.order_by(Notification.created_at.desc(), Notification.id.desc())))
+
+
+@app.get("/notifications/summary", response_model=NotificationSummaryRead)
+def get_notification_summary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> NotificationSummaryRead:
+    """Everything the app's unread indicators are drawn from, in one call.
+
+    Server-side and scoped to `current_user`, which is what makes a red dot
+    survive a restart, disappear only when something was genuinely read, and
+    never carry over from the account that was signed in before.
+    """
+    unread_messages = (
+        db.scalar(
+            select(func.count())
+            .select_from(Message)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .where(
+                (Conversation.client_id == current_user.id)
+                | (Conversation.provider_id == current_user.id),
+                *unread_message_predicates(current_user.id),
+            )
         )
+        or 0
     )
+    return NotificationSummaryRead(
+        unread_total=unread_count(db, current_user.id),
+        unread_messages=int(unread_messages),
+        unread_by_job={str(k): v for k, v in unread_counts_by_job(db, current_user.id).items()},
+    )
+
+
+@app.post("/notifications/read", response_model=NotificationSummaryRead)
+def mark_notifications_read(
+    payload: NotificationReadRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> NotificationSummaryRead:
+    """Mark notifications read — by id, by the job they refer to, or all of
+    them — and return the refreshed summary so the caller's indicators come
+    straight from the server rather than from a local guess about what it
+    just changed.
+
+    Always scoped to the caller, so no request can clear another account's
+    state. Idempotent: marking read twice changes nothing the second time.
+    """
+    if mark_read(
+        db,
+        user_id=current_user.id,
+        notification_ids=payload.notification_ids or None,
+        job_id=payload.job_id,
+        all_for_user=payload.all,
+    ):
+        db.commit()
+    return get_notification_summary(db=db, current_user=current_user)
 
 
 @app.post("/notifications/{notification_id}/read", response_model=NotificationRead)

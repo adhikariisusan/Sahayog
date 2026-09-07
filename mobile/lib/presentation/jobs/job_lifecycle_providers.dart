@@ -12,6 +12,9 @@ final jobLifecycleRemoteDataSourceProvider = Provider<JobLifecycleRemoteDataSour
   );
 });
 
+/// The PROVIDER's job actions: start work, mark the work finished, confirm
+/// payment received. Each one is a real backend state transition, not a
+/// local flag — the client sees the same state the provider does.
 final jobLifecycleActionsProvider = Provider<JobLifecycleRepository>((ref) {
   return JobLifecycleRepositoryImpl(ref.watch(jobLifecycleRemoteDataSourceProvider));
 });

@@ -44,6 +44,9 @@ class _FakeChatRepository implements ChatRepository {
 
   @override
   Future<Conversation?> getConversationForJob(String jobId) async => _conversation;
+
+  @override
+  Future<Conversation> getConversation(String conversationId) async => _conversation;
 }
 
 void main() {

@@ -1,5 +1,6 @@
 import 'package:sahayog_mobile/data/datasources/job_remote_data_source.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
 import 'package:sahayog_mobile/domain/repositories/job_repository.dart';
 
 class JobRepositoryImpl implements JobRepository {
@@ -12,7 +13,13 @@ class JobRepositoryImpl implements JobRepository {
       _remoteDataSource.fetchJobs(categoryIds: categoryIds);
 
   @override
+  Future<Job> getJob(String jobId) => _remoteDataSource.fetchJob(jobId);
+
+  @override
   Future<List<Job>> getMyJobs() => _remoteDataSource.fetchMyJobs();
+
+  @override
+  Future<List<JobEngagement>> getMyEngagements() => _remoteDataSource.fetchMyEngagements();
 
   @override
   Future<Job> publishJob(String jobId) => _remoteDataSource.publishJob(jobId);

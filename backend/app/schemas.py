@@ -1,8 +1,17 @@
+import datetime
 import decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import BidStatus, CoinTransactionType, JobStatus, NotificationType, UserRole
+from app.models import (
+    BidStatus,
+    CoinTransactionType,
+    JobStatus,
+    NotificationType,
+    PaymentMethod,
+    UserRole,
+)
+from app.services.job_query_service import EngagementStage
 
 
 class UserRead(BaseModel):
@@ -12,8 +21,32 @@ class UserRead(BaseModel):
     email: str
     full_name: str
     role: UserRole
+    avatar_url: str | None = None
     # Deliberately no phone_number here — see app/services/contact_service.py
     # for the only path that ever returns it.
+
+
+class ParticipantRead(BaseModel):
+    """The public face of a user, as shown to the other party in an accepted
+    job: who they are and what they look like, and nothing else.
+
+    Notably no email and no phone number — a chat header needs a name and a
+    picture, not contact details, and contact details stay behind
+    contact_service's rules.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    avatar_url: str | None = None
+    role: UserRole
+
+
+class UserProfileUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=120)
+    # Null clears the picture; omitting the field leaves it alone.
+    avatar_url: str | None = None
 
 
 class UserLocationUpdate(BaseModel):
@@ -63,12 +96,30 @@ class JobRead(BaseModel):
     title: str
     description: str
     category_id: int
+    # What the client asked to pay when they posted the job. NOT what the
+    # job costs once an offer has been accepted — see `agreed_amount`.
     offered_amount: decimal.Decimal
+    # The price both sides are actually bound to: the accepted offer's
+    # amount, or null while nothing has been accepted. Every screen that
+    # shows "the price" of an accepted job must show this, which is the
+    # whole reason it exists — reading `offered_amount` there is what made
+    # an accepted counter-offer display as the original asking price.
+    agreed_amount: decimal.Decimal | None = None
     latitude: float | None = None
     longitude: float | None = None
     address: str | None = None
     status: JobStatus
     accepted_bid_id: int | None = None
+    accepted_provider: ParticipantRead | None = None
+    client: ParticipantRead | None = None
+    # True when this job's category is one the calling provider registered.
+    # A ranking/labelling hint for the feed — never a reason to hide a job.
+    matches_my_services: bool = False
+    # Live offers awaiting the client's decision. Only meaningful to the
+    # job's own client, who is the only one allowed to see all the offers.
+    open_offer_count: int = 0
+    payment_confirmed: bool = False
+    created_at: datetime.datetime | None = None
 
 
 class JobCreate(BaseModel):
@@ -79,6 +130,11 @@ class JobCreate(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     address: str | None = None
+    # Post it live in the same transaction that creates it. Creating a job
+    # and publishing it used to be two separate requests, so a failure
+    # between them left a request the client believed they had posted
+    # sitting invisible as a DRAFT.
+    publish: bool = True
 
 
 class JobTransitionRequest(BaseModel):
@@ -101,6 +157,10 @@ class JobRouteRead(BaseModel):
 
 class BidCreate(BaseModel):
     amount: decimal.Decimal = Field(gt=0)
+    # Why this price. Optional, but the app asks for it on every
+    # counter-offer — a different number with no explanation is the thing
+    # clients cannot act on.
+    note: str | None = Field(default=None, max_length=500)
 
 
 class BidRead(BaseModel):
@@ -110,7 +170,42 @@ class BidRead(BaseModel):
     job_id: int
     provider_id: int
     amount: decimal.Decimal
+    note: str | None = None
     status: BidStatus
+    provider: ParticipantRead | None = None
+    created_at: datetime.datetime | None = None
+    updated_at: datetime.datetime | None = None
+
+
+class JobEngagementRead(BaseModel):
+    """One row of a provider's own work list: the job, their offer on it,
+    and what stage that adds up to. The stage is computed on the server so
+    the app never has to infer "am I hired?" from two status strings."""
+
+    job: JobRead
+    my_offer: BidRead
+    stage: EngagementStage
+
+
+class PaymentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_id: int
+    amount: decimal.Decimal
+    method: PaymentMethod
+    confirmed_by_user_id: int
+    confirmed_at: datetime.datetime
+    external_reference: str | None = None
+
+
+class PaymentConfirmRequest(BaseModel):
+    """Deliberately carries the method rather than assuming cash, so a
+    gateway-confirmed payment later uses the same endpoint and the same
+    state transition."""
+
+    method: PaymentMethod = PaymentMethod.CASH_ON_COMPLETION
+    external_reference: str | None = None
 
 
 class RegisterRequest(BaseModel):
@@ -119,6 +214,12 @@ class RegisterRequest(BaseModel):
     phone_number: str
     password: str
     role: UserRole = UserRole.CLIENT
+    # A provider's services, chosen during sign-up. Registering them here
+    # means a new provider's feed is already ranked for their trade on
+    # first launch instead of demanding they go and pick a category before
+    # anything shows up.
+    category_ids: list[int] = Field(default_factory=list)
+    avatar_url: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -136,12 +237,26 @@ class ContactRead(BaseModel):
 
 
 class ConversationRead(BaseModel):
+    """A thread, with enough about the other person and the job to render a
+    chat header and an inbox row without a second round trip.
+
+    `other_participant` is resolved server-side from the conversation's real
+    participants — which exist only because a bid was accepted — so it is
+    correct in both directions and can never be the wrong person.
+    """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     job_id: int
     client_id: int
     provider_id: int
+    other_participant: ParticipantRead | None = None
+    job_title: str | None = None
+    job_status: JobStatus | None = None
+    agreed_amount: decimal.Decimal | None = None
+    unread_count: int = 0
+    last_message_at: datetime.datetime | None = None
 
 
 class MessageCreate(BaseModel):
@@ -155,6 +270,9 @@ class MessageRead(BaseModel):
     conversation_id: int
     sender_id: int
     body: str
+    is_system: bool = False
+    created_at: datetime.datetime | None = None
+    read_at: datetime.datetime | None = None
 
 
 class CoinWalletRead(BaseModel):
@@ -193,3 +311,27 @@ class NotificationRead(BaseModel):
     body: str
     reference_id: int | None = None
     is_read: bool
+    created_at: datetime.datetime | None = None
+
+
+class NotificationSummaryRead(BaseModel):
+    """Everything the app's red dots are drawn from, in one request.
+
+    Server-side and per-account by construction: it cannot show another
+    account's state, it survives a restart, and it only changes when
+    something is genuinely read.
+    """
+
+    unread_total: int
+    unread_messages: int
+    # job id (as a string, since JSON object keys are strings) -> unread
+    # job-progress notifications for that job.
+    unread_by_job: dict[str, int]
+
+
+class NotificationReadRequest(BaseModel):
+    notification_ids: list[int] = Field(default_factory=list)
+    # Marks everything referring to one job as read — what "the user opened
+    # this job and saw what changed" actually means.
+    job_id: int | None = None
+    all: bool = False

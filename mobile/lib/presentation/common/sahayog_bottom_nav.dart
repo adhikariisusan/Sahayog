@@ -3,11 +3,21 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
 class SahayogNavItem {
-  const SahayogNavItem({required this.icon, required this.activeIcon, required this.label});
+  const SahayogNavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    this.showBadge = false,
+  });
 
   final IconData icon;
   final IconData activeIcon;
   final String label;
+
+  /// Marks the destination as having something the user hasn't seen. Fed
+  /// from the server's unread summary, not from local UI state, so it can't
+  /// be invented by a rebuild or inherited from a previous account.
+  final bool showBadge;
 }
 
 /// The bottom navigation bar.
@@ -75,28 +85,49 @@ class _NavButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: item.label,
+      // The dot is not decoration, so it belongs in the accessible label
+      // too — otherwise a screen-reader user has no way to know about it.
+      label: item.showBadge ? '${item.label}, has new updates' : item.label,
       child: InkWell(
         onTap: onTap,
         borderRadius: AppRadius.mdAll,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              width: 44,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? c.primarySoft : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-              ),
-              child: Icon(
-                selected ? item.activeIcon : item.icon,
-                size: 20,
-                color: selected ? c.primary : c.textMuted,
-              ),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: 44,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? c.primarySoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Icon(
+                    selected ? item.activeIcon : item.icon,
+                    size: 20,
+                    color: selected ? c.primary : c.textMuted,
+                  ),
+                ),
+                if (item.showBadge)
+                  Positioned(
+                    right: 6,
+                    top: 1,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: c.error,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.surface, width: 1.5),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 4),
             Text(

@@ -18,13 +18,6 @@ final bidRepositoryProvider = Provider<BidRepository>((ref) {
   return BidRepositoryImpl(ref.watch(bidRemoteDataSourceProvider));
 });
 
-/// The current PROVIDER's own submitted bids — backs the Pending/Accepted/
-/// Completed tabs, grouped client-side by bid/job status rather than a
-/// dedicated backend concept.
-final myBidsProvider = FutureProvider<List<Bid>>((ref) {
-  return ref.watch(bidRepositoryProvider).getMyBids();
-});
-
 /// Offers received on one job — backs the Request Details screen.
 final jobBidsProvider = FutureProvider.autoDispose.family<List<Bid>, String>((ref, jobId) {
   cacheFor(ref);

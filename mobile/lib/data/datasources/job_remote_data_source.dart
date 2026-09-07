@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:sahayog_mobile/core/app_config.dart';
 import 'package:sahayog_mobile/data/datasources/api_error.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
+import 'package:sahayog_mobile/data/models/job_engagement_model.dart';
 import 'package:sahayog_mobile/data/models/job_model.dart';
 
 /// Talks to the backend `/jobs` API. All network calls live here per the
@@ -17,6 +18,11 @@ class JobRemoteDataSource {
   final String _baseUrl;
   final TokenStorage _tokenStorage;
 
+  /// The discovery feed — open jobs the signed-in user could take.
+  ///
+  /// No category argument is needed for the common case: the backend already
+  /// knows which services this provider registered and ranks the feed with
+  /// them. `categoryIds` is only for an explicit, user-chosen filter.
   Future<List<JobModel>> fetchJobs({List<String>? categoryIds}) async {
     final token = await _tokenStorage.read();
     final uri = Uri.parse(
@@ -31,6 +37,38 @@ class JobRemoteDataSource {
     }
     final body = jsonDecode(response.body) as List<dynamic>;
     return body.map((json) => JobModel.fromJson(json as Map<String, dynamic>)).toList();
+  }
+
+  /// One job's current server-side state — what a screen re-reads before
+  /// acting, rather than deciding from a snapshot it was handed several
+  /// navigations ago.
+  Future<JobModel> fetchJob(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/jobs/$jobId'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response, fallbackMessage: 'Unable to load this job.');
+    }
+    return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// Every job this provider has acted on, with the stage each is at. Backs
+  /// the provider's "My Jobs" section.
+  Future<List<JobEngagementModel>> fetchMyEngagements() async {
+    final token = await _tokenStorage.read();
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/users/me/engagements'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response, fallbackMessage: 'Unable to load your jobs.');
+    }
+    final body = jsonDecode(response.body) as List<dynamic>;
+    return body
+        .map((json) => JobEngagementModel.fromJson(json as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<JobModel>> fetchMyJobs() async {
@@ -70,6 +108,10 @@ class JobRemoteDataSource {
         'latitude': ?latitude,
         'longitude': ?longitude,
         'address': ?address,
+        // Posted live in the same request. Creating and publishing used to
+        // be two calls, so a failure between them stranded a request the
+        // client had already confirmed as an invisible draft.
+        'publish': true,
       }),
     );
     if (response.statusCode != 201) {
@@ -78,10 +120,9 @@ class JobRemoteDataSource {
     return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  /// Moves a job from DRAFT to PUBLISHED — the only transition the client
-  /// app currently triggers itself (the rest of the state machine advances
-  /// via bid negotiation). Without this, a newly created job would never
-  /// become visible/biddable to providers.
+  /// Moves a job from DRAFT to PUBLISHED. Rarely needed now that
+  /// [createJob] publishes in one request, but kept — and idempotent
+  /// server-side — so a draft can still be posted later.
   Future<JobModel> publishJob(String jobId) async {
     final token = await _tokenStorage.read();
     final response = await _client.post(

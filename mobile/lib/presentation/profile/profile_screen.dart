@@ -3,19 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
-import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
-import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/domain/entities/participant.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
-import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
-import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
-import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
-import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
 import 'package:sahayog_mobile/presentation/settings/appearance_tile.dart';
 import 'package:sahayog_mobile/presentation/settings/settings_group.dart';
@@ -33,7 +30,7 @@ class ProfileScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Set My Location'),
+        title: const Text('Where are you working from?'),
         // Scrollable so the keyboard can never overflow the dialog: with
         // three fields there is not enough room left on a small phone.
         content: SingleChildScrollView(
@@ -43,7 +40,7 @@ class ProfileScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Used to estimate distance and travel time to jobs. Enter your device GPS coordinates, or any point for testing.',
+                  'Used to show how far each job is from you. Enter your device GPS coordinates, or any point while testing.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -89,24 +86,82 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
+  /// Sets the picture other people see next to your name.
+  ///
+  /// A URL rather than a file picker: there is no object-storage upload
+  /// pipeline yet (the same reason job photo uploads are inert), and
+  /// pretending otherwise would be a control that looks like it works and
+  /// doesn't. The field it writes is real and is what the chat header reads.
+  Future<void> _showEditPictureDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String? currentUrl,
+  ) async {
+    final controller = TextEditingController(text: currentUrl ?? '');
+
+    final result = await showDialog<String?>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Your profile picture'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This is what clients and providers see next to your name in chat. '
+                'Leave it empty to show your initials instead.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SahayogTextField(
+                labelText: 'Link to a picture',
+                hintText: 'https://...',
+                controller: controller,
+                keyboardType: TextInputType.url,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          SahayogPrimaryButton(
+            label: 'Save',
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null) return;
+    try {
+      await ref.read(userRepositoryProvider).updateMe(
+            avatarUrl: result.isEmpty ? null : result,
+            clearAvatar: result.isEmpty,
+          );
+      ref.invalidate(currentUserProvider);
+      // Anywhere the other side sees this person is served by the backend,
+      // so those refetch on their own next time they load.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Profile picture updated.')));
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Unable to update your picture. Please try again.')));
+      }
+    }
+  }
+
   Future<void> _logout(WidgetRef ref) async {
     await ref.read(authRepositoryProvider).logout();
-    // Matches the invalidation list in auth_screen.dart's login/register
-    // success path — these are plain (non-autoDispose) providers, so
-    // without this the next account to log in would see this account's
-    // cached profile/jobs/bids/etc. until each one happened to be
-    // invalidated by some unrelated action.
-    ref.invalidate(isLoggedInProvider);
-    ref.invalidate(currentUserProvider);
-    ref.invalidate(myJobsProvider);
-    ref.invalidate(providerFeedJobsProvider);
-    ref.invalidate(myBidsProvider);
-    ref.invalidate(myCategoriesProvider);
-    ref.invalidate(myConversationsProvider);
-    ref.invalidate(jobConversationProvider);
-    ref.invalidate(notificationsProvider);
-    ref.invalidate(coinWalletProvider);
-    ref.invalidate(coinTransactionsProvider);
+    // The token is gone, but most of these providers are plain
+    // (non-autoDispose) and would happily keep serving this account's
+    // cached profile, jobs, offers and — most visibly — its notifications
+    // and red dots to whoever signs in next. Same shared list as the
+    // login/register path, so the two can't drift apart.
+    resetSessionScopedProviders(ref);
   }
 
   @override
@@ -133,25 +188,42 @@ class ProfileScreen extends ConsumerWidget {
                       padding: const EdgeInsets.all(AppSpacing.xl),
                       child: Row(
                         children: [
-                          Container(
-                            width: 60,
-                            height: 60,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: context.colors.brandGradient,
-                              ),
-                              borderRadius: AppRadius.lgAll,
-                            ),
-                            child: Text(
-                              user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : '?',
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
+                          // The same avatar the other party sees in a chat
+                          // header, shown here so a person can tell what they
+                          // look like to the people they work with.
+                          InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => _showEditPictureDialog(context, ref, user.avatarUrl),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                SahayogAvatar(
+                                  participant: Participant(
+                                    id: user.id,
+                                    fullName: user.fullName,
+                                    role: user.role,
+                                    avatarUrl: user.avatarUrl,
+                                  ),
+                                  size: 60,
+                                ),
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: context.colors.primary,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: context.colors.surface, width: 2),
+                                    ),
+                                    child: Icon(
+                                      Icons.edit_rounded,
+                                      size: 11,
+                                      color: context.colors.onPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: AppSpacing.lg),
@@ -200,8 +272,8 @@ class ProfileScreen extends ConsumerWidget {
                         children: [
                           SettingsTile(
                             icon: Icons.handyman_outlined,
-                            title: 'Manage Services',
-                            subtitle: 'Choose the work you take on',
+                            title: 'My services',
+                            subtitle: 'The work you take on — puts matching jobs first',
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const ProviderServicesScreen()),
                             ),
@@ -209,14 +281,14 @@ class ProfileScreen extends ConsumerWidget {
                           SettingsTile(
                             icon: Icons.monetization_on_outlined,
                             title: 'Sahayog Coins',
-                            subtitle: 'Earnings and rewards',
+                            subtitle: 'Coins you have earned, and what to spend them on',
                             onTap: () => Navigator.of(context)
                                 .push(MaterialPageRoute(builder: (_) => const WalletScreen())),
                           ),
                           SettingsTile(
                             icon: Icons.my_location_outlined,
-                            title: 'Set My Location',
-                            subtitle: 'Used to estimate distance to jobs',
+                            title: 'My location',
+                            subtitle: 'Used to show how far jobs are from you',
                             onTap: () => _showSetLocationDialog(context, ref),
                           ),
                         ],
