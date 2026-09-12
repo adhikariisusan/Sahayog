@@ -80,6 +80,7 @@ from app.services.bid_service import (
     reject_bid,
     submit_offer,
     visible_bids_for,
+    withdraw_bid,
 )
 from app.services.chat_service import (
     can_access_conversation,
@@ -766,6 +767,30 @@ def reject_job_bid(
     except InvalidBidTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return bid_read(rejected)
+
+
+@app.post("/jobs/{job_id}/bids/{bid_id}/withdraw", response_model=BidRead)
+def withdraw_job_bid(
+    job_id: int,
+    bid_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BidRead:
+    """The provider retracting their own pending offer."""
+    job = _locked_job_or_404(db, job_id)
+    bid = _get_bid_or_404(db, job_id, bid_id)
+
+    if bid.provider_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the provider who made this offer can withdraw it",
+        )
+
+    try:
+        withdrawn = withdraw_bid(db, job, bid)
+    except InvalidBidTransitionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return bid_read(withdrawn)
 
 
 @app.post("/jobs/{job_id}/transitions", response_model=JobRead)

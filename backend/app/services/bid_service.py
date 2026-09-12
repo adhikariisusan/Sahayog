@@ -308,6 +308,45 @@ def reject_bid(db: Session, job: Job, bid: Bid) -> Bid:
     return bid
 
 
+def withdraw_bid(db: Session, job: Job, bid: Bid) -> Bid:
+    """The provider retracting their own offer. Doesn't touch the job or any
+    other offer on it — the job stays open for other providers exactly as
+    it would if this offer had never been made.
+
+    Idempotent: withdrawing an already-withdrawn offer returns it unchanged
+    rather than failing, so a double tap or a retry is harmless. Unlike a
+    revised offer (see submit_offer, which SUPERSEDES the old one), a
+    withdrawal leaves nothing behind — the provider is free to submit a
+    fresh offer afterwards, which the partial unique index on PENDING bids
+    allows since this one is no longer PENDING.
+    """
+    if bid.status == BidStatus.WITHDRAWN:
+        return bid
+    if bid.status != BidStatus.PENDING:
+        raise InvalidBidTransitionError(f"This offer is {bid.status.value}, not PENDING")
+
+    result = db.execute(
+        update(Bid)
+        .where(Bid.id == bid.id, Bid.status == BidStatus.PENDING)
+        .values(status=BidStatus.WITHDRAWN)
+    )
+    if result.rowcount == 0:
+        raise InvalidBidTransitionError("This offer was no longer pending")
+
+    notify(
+        db,
+        user_id=job.client_id,
+        type=NotificationType.OFFER_WITHDRAWN,
+        title="An offer was withdrawn",
+        body=f"A provider withdrew their offer of {_money(bid.amount)} for \"{job.title}\".",
+        reference_id=job.id,
+    )
+
+    db.commit()
+    db.refresh(bid)
+    return bid
+
+
 def accept_client_offer(db: Session, job: Job, provider_id: int) -> tuple[Bid, bool]:
     """A provider taking the job at the client's own asking price.
 

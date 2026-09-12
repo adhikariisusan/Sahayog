@@ -365,3 +365,116 @@ class TestRejectBid:
         response = client.post(f"/jobs/{job['id']}/bids/999999/reject", headers=client_headers)
 
         assert response.status_code == 404
+
+
+class TestWithdrawBid:
+    def test_provider_can_withdraw_their_own_pending_bid(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=provider_headers
+        ).json()
+
+        response = client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=provider_headers)
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "WITHDRAWN"
+
+        job_after = client.get("/users/me/jobs", headers=client_headers).json()[0]
+        assert job_after["status"] == "BIDS_RECEIVED"
+        assert job_after["accepted_bid_id"] is None
+
+    def test_withdrawing_lets_the_provider_submit_a_fresh_offer(self, client, register) -> None:
+        """The point of WITHDRAWN vs. SUPERSEDED: unlike a revised offer,
+        withdrawing leaves nothing live, so the provider can come back with
+        a brand new offer afterwards without hitting the one-pending-offer
+        constraint."""
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=provider_headers
+        ).json()
+        client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=provider_headers)
+
+        response = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3600.00"}, headers=provider_headers
+        )
+
+        assert response.status_code == 201
+        assert response.json()["status"] == "PENDING"
+
+    def test_withdrawing_notifies_the_client(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=provider_headers
+        ).json()
+
+        client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=provider_headers)
+
+        notifications = client.get("/notifications", headers=client_headers).json()
+        assert any(n["type"] == "OFFER_WITHDRAWN" for n in notifications)
+
+    def test_withdrawing_is_idempotent(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=provider_headers
+        ).json()
+        client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=provider_headers)
+
+        response = client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=provider_headers)
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "WITHDRAWN"
+
+    def test_a_different_provider_cannot_withdraw_someone_elses_bid(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        owner_provider = register("owner@example.com", role="PROVIDER")
+        other_provider = register("other@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=owner_provider
+        ).json()
+
+        response = client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=other_provider)
+
+        assert response.status_code == 403
+
+    def test_the_client_cannot_withdraw_a_providers_bid(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=provider_headers
+        ).json()
+
+        response = client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=client_headers)
+
+        assert response.status_code == 403
+
+    def test_withdrawing_an_already_accepted_bid_fails(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "3500.00"}, headers=provider_headers
+        ).json()
+        client.post(f"/jobs/{job['id']}/bids/{bid['id']}/accept", headers=client_headers)
+
+        response = client.post(f"/jobs/{job['id']}/bids/{bid['id']}/withdraw", headers=provider_headers)
+
+        assert response.status_code == 400
+
+    def test_withdraw_on_nonexistent_bid_is_404(self, client, register) -> None:
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        client_headers = register("client@example.com", role="CLIENT")
+        job = _create_published_job(client, client_headers)
+
+        response = client.post(f"/jobs/{job['id']}/bids/999999/withdraw", headers=provider_headers)
+
+        assert response.status_code == 404

@@ -59,6 +59,10 @@ class NotificationType(str, enum.Enum):
     COUNTER_OFFER_RECEIVED = "COUNTER_OFFER_RECEIVED"
     OFFER_ACCEPTED = "OFFER_ACCEPTED"
     OFFER_REJECTED = "OFFER_REJECTED"
+    # Sent to the CLIENT when a provider retracts their own pending offer —
+    # without this, an offer just silently disappearing from the client's
+    # list would be indistinguishable from a bug.
+    OFFER_WITHDRAWN = "OFFER_WITHDRAWN"
     # Sent to the CLIENT when a provider takes the job at the client's own
     # asking price. Previously nothing at all reached the client here, which
     # is why a job could appear to "just become accepted" on its own.

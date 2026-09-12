@@ -17,8 +17,9 @@ Update this file after every meaningful implementation change.
 ## Completed
 
 - Job lifecycle: `DRAFT → PUBLISHED → BIDS_RECEIVED → ACCEPTED → IN_PROGRESS → COMPLETED → CLOSED`, backend-enforced via `job_service.ALLOWED_TRANSITIONS`.
-- Bid negotiation: counter-offers, direct accept-offer, concurrency-safe atomic accept (`bid_service.accept_bid`).
-- Chat: REST + WebSocket, conversation auto-created on bid acceptance.
+- Bid negotiation: counter-offers, direct accept-offer, reject, withdraw, concurrency-safe atomic accept (`bid_service.accept_bid`).
+- Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
+- Chat: REST + WebSocket, conversation auto-created on bid acceptance. Read-receipt/unread tracking (`Message.read_at`) is fully implemented — this was previously mis-documented here as an unreachable/dead column; corrected 2026-09-12 after re-verifying `chat_service.py` directly.
 - Coin rewards: idempotent +10 coins on job completion, redeemable reward catalog, atomic wallet decrement.
 - Payment confirmation: provider-side `confirm_payment` (`CASH_ON_COMPLETION` today, `GATEWAY` reserved), idempotent per job, moves `COMPLETED → CLOSED`.
 - Contact-info privacy: phone number only ever surfaced via `contact_service`, gated to accepted provider + completed/closed job.
@@ -37,7 +38,7 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 `ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
 before starting):
 
-- Decide and either build or drop `Bid.WITHDRAWN` (enum exists, no endpoint) and `Message.read_at` (column exists, unused).
+- Mobile UI for bid withdrawal: a provider-facing "Withdraw offer" action calling `POST /jobs/{id}/bids/{bid_id}/withdraw` (backend done 2026-09-12 — see Completed). `sahayog_status_chip.dart` already renders a `WITHDRAWN` chip, so this is purely wiring an action, not new display work.
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
@@ -179,3 +180,19 @@ phase, not before starting any of the others:
   architectural reference for this project — nothing in it points outside
   the folder. Any future architecture/UI change should be written directly
   into these files, not into a new external doc.
+- 2026-09-12 (same day, later): Worked the two unblocked backend items from
+  Next Up. **`Message.read_at`**: turned out to be a documentation error,
+  not a real gap — `chat_service.py` already fully implements read-receipt
+  tracking (`mark_conversation_read()`, `unread_message_count()`), exposed
+  via `MessageRead.read_at` and called from `GET /conversations/{id}/messages`.
+  The "unreachable" claim was carried forward from the old external
+  reference doc without re-verifying against this specific file; corrected
+  in `architecture.md`. **`Bid.WITHDRAWN`**: user decided to build it
+  (mobile's status-chip display support for `WITHDRAWN` already existed,
+  making this a completion rather than new scope). Added
+  `bid_service.withdraw_bid()` (provider-only, own pending bid, idempotent,
+  mirrors `reject_bid()`'s shape), route `POST /jobs/{id}/bids/{bid_id}/withdraw`,
+  a new `OFFER_WITHDRAWN` notification type + migration
+  (`9ae1561fcd9b`), and 8 new tests in `test_bid_negotiation.py`. Full
+  backend suite green (310 passed, up from 302). Backend-only — see Next Up
+  for the matching mobile UI work.
