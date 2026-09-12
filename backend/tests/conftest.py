@@ -1,11 +1,18 @@
+from unittest.mock import patch
+
+import boto3
 import pytest
 from fastapi.testclient import TestClient
+from moto import mock_aws
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
 from app.database import Base, get_db
 from app.main import app
+from app.services import storage_service
+
+TEST_BUCKET = "sahayog-test-attachments"
 
 TEST_DB_NAME = "sahayog_test"
 
@@ -119,6 +126,29 @@ def client(pg_engine):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def s3_bucket():
+    """A mocked S3-compatible bucket (via moto), wired into storage_service
+    exactly the way a real R2/S3 bucket is — attachment tests exercise the
+    real upload path, not a stub. Only tests that reach an actual upload
+    (validation/ownership failures short-circuit before storage) need this.
+    """
+    with mock_aws():
+        with (
+            patch.object(settings, "object_storage_endpoint_url", ""),
+            patch.object(settings, "object_storage_region", "us-east-1"),
+            patch.object(settings, "object_storage_bucket", TEST_BUCKET),
+            patch.object(settings, "object_storage_access_key_id", "test-key"),
+            patch.object(settings, "object_storage_secret_access_key", "test-secret"),
+            patch.object(settings, "object_storage_public_base_url", "https://test-attachments.example.com"),
+        ):
+            storage_service.clear_client_cache()
+            s3 = boto3.client("s3", region_name="us-east-1")
+            s3.create_bucket(Bucket=TEST_BUCKET)
+            yield s3
+    storage_service.clear_client_cache()
 
 
 @pytest.fixture

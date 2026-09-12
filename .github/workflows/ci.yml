@@ -54,6 +54,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Apply migrations
+        # Validates the real Alembic chain against a real, empty Postgres.
+        # pytest's own fixtures build schema via Base.metadata.create_all(),
+        # which bypasses Alembic entirely, so this is the only thing in CI
+        # that actually exercises the migration chain end to end.
+        run: alembic upgrade head
+
       - name: Run pytest
         run: pytest -v
 
