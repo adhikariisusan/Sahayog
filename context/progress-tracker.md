@@ -26,6 +26,7 @@ Update this file after every meaningful implementation change.
 - Location/ETA: Haversine distance + estimated travel time, no PostGIS.
 - Auth: email/password + JWT end to end (backend + mobile).
 - CI: pytest + `flutter analyze`/`flutter test` on every push/PR.
+- `backend/requirements.txt` is fully version-pinned (direct + transitive), verified by a clean `pip install` and a full green test run (310 passed) in a brand-new virtualenv.
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 
 ## In Progress
@@ -42,9 +43,9 @@ before starting):
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
-- Pin `backend/requirements.txt` and add an `alembic upgrade head` step to CI — both quick, both close a real reproducibility gap (`architecture.md` → Known Limitations #3–4).
-- Actually run `docker compose up` once against a real Docker daemon and fix whatever breaks (`architecture.md` → Known Limitations #5) — currently verified only by reading the Dockerfile/`start.sh`.
-- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #6).
+- Add an `alembic upgrade head` step to CI (`architecture.md` → Known Limitations #1) — nothing currently catches a broken migration chain before it reaches a real database.
+- Actually run `docker compose up` once against a real Docker daemon and fix whatever breaks (`architecture.md` → Known Limitations #2) — currently verified only by reading the Dockerfile/`start.sh`.
+- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #3).
 - Close the mobile session-boundary gap: make the 401-triggered auto-logout in `sessionHttpClientProvider` run the same account-scoped provider invalidation as an explicit login/logout (`architecture.md` → Mobile Architecture).
 
 ## Roadmap to Vision Alignment (project-overview.md)
@@ -196,3 +197,10 @@ phase, not before starting any of the others:
   (`9ae1561fcd9b`), and 8 new tests in `test_bid_negotiation.py`. Full
   backend suite green (310 passed, up from 302). Backend-only — see Next Up
   for the matching mobile UI work.
+- 2026-09-12 (same day, later still): Pinned `backend/requirements.txt` —
+  full `pip freeze` output (direct dependencies annotated with a one-line
+  reason each, transitive dependencies in their own block), regenerated
+  from the venv that was passing all 310 tests. Verified for real, not just
+  written: installed into a brand-new throwaway virtualenv from a clean
+  clone of this file alone, then ran the full suite there — 310 passed.
+  Closes `architecture.md` → Known Limitations' former #2.
