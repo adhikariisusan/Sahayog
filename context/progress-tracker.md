@@ -27,6 +27,7 @@ Update this file after every meaningful implementation change.
 - Auth: email/password + JWT end to end (backend + mobile).
 - CI: pytest + `flutter analyze`/`flutter test` on every push/PR.
 - `backend/requirements.txt` is fully version-pinned (direct + transitive), verified by a clean `pip install` and a full green test run (310 passed) in a brand-new virtualenv.
+- CI now runs `alembic upgrade head` against a real, empty Postgres before pytest — the migration chain is validated on every push/PR, not just read.
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 
 ## In Progress
@@ -43,9 +44,9 @@ before starting):
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
-- Add an `alembic upgrade head` step to CI (`architecture.md` → Known Limitations #1) — nothing currently catches a broken migration chain before it reaches a real database.
-- Actually run `docker compose up` once against a real Docker daemon and fix whatever breaks (`architecture.md` → Known Limitations #2) — currently verified only by reading the Dockerfile/`start.sh`.
-- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #3).
+- Fix the model/migration drift on `Conversation.job_id` and `JobPayment.job_id` (`architecture.md` → Known Limitations #4) — either add a migration that recreates each as a true unique index (matching `models.py`), or change the `mapped_column(unique=True)` to reflect the constraint-based shape the migrations actually built. Found while verifying the new CI step below; `alembic check` fails on it today.
+- Actually run `docker compose up` once against a real Docker daemon and fix whatever breaks (`architecture.md` → Known Limitations #1) — currently verified only by reading the Dockerfile/`start.sh`.
+- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #2).
 - Close the mobile session-boundary gap: make the 401-triggered auto-logout in `sessionHttpClientProvider` run the same account-scoped provider invalidation as an explicit login/logout (`architecture.md` → Mobile Architecture).
 
 ## Roadmap to Vision Alignment (project-overview.md)
@@ -204,3 +205,16 @@ phase, not before starting any of the others:
   written: installed into a brand-new throwaway virtualenv from a clean
   clone of this file alone, then ran the full suite there — 310 passed.
   Closes `architecture.md` → Known Limitations' former #2.
+- 2026-09-12 (same day, later still): Added `alembic upgrade head` as a CI
+  step (`.github/workflows/ci.yml`), between dependency install and pytest.
+  Verified for real: simulated CI's fresh-database condition locally
+  (a brand-new empty Postgres database, not the persistent dev one) and
+  confirmed all 17 migrations apply cleanly in order. While verifying, also
+  ran the stricter `alembic check` out of curiosity — it failed, catching a
+  real pre-existing model/migration drift on `Conversation.job_id` and
+  `JobPayment.job_id` (see `architecture.md` → Known Limitations #4).
+  Deliberately did not fix it in this unit — it's new scope beyond what was
+  asked ("add alembic upgrade head to CI"), and fixing it means choosing
+  between two different resolutions (migrate the DB shape to match the
+  model, or the model to match the DB) which deserves its own unit. Left in
+  Next Up. Closes `architecture.md` → Known Limitations' former #1.
