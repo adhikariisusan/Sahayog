@@ -67,9 +67,14 @@ Update the relevant context file whenever implementation changes:
 
 ## Local Development Setup
 
-Prerequisites: Python 3.14, PostgreSQL 16 (native install, not Docker — the
-Docker path is wired up but unverified, see `architecture.md` → Known
-Limitations), Flutter stable. Docker is not required for day-to-day work.
+Prerequisites: Python 3.14, PostgreSQL 16 (native install), Flutter stable.
+Day-to-day backend work uses the native Postgres install below, not Docker
+— Docker is available and the compose path is verified working (see
+`architecture.md` → Scope), but native is faster for the pytest/uvicorn
+inner loop. **Docker Desktop and a native Postgres both default to port
+5432** — running `docker compose up` with `db`'s port published while
+native Postgres is also running will conflict; stop native Postgres first
+(`pg_ctl ... stop`) if you need the compose stack, and restart it after.
 
 **Backend, first time:**
 

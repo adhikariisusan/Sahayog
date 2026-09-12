@@ -28,6 +28,7 @@ Update this file after every meaningful implementation change.
 - CI: pytest + `flutter analyze`/`flutter test` on every push/PR.
 - `backend/requirements.txt` is fully version-pinned (direct + transitive), verified by a clean `pip install` and a full green test run (310 passed) in a brand-new virtualenv.
 - CI now runs `alembic upgrade head` against a real, empty Postgres before pytest — the migration chain is validated on every push/PR, not just read.
+- Docker path verified working end to end against current code: `docker compose up --build` on a real Docker daemon, migrations apply inside the container, and a real request round-trip (register → job → bid → withdraw, plus the attachment-upload 503-when-unconfigured path) succeeded against the containerized backend + Postgis db.
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 
 ## In Progress
@@ -44,8 +45,7 @@ before starting):
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
-- Fix the model/migration drift on `Conversation.job_id` and `JobPayment.job_id` (`architecture.md` → Known Limitations #4) — either add a migration that recreates each as a true unique index (matching `models.py`), or change the `mapped_column(unique=True)` to reflect the constraint-based shape the migrations actually built. Found while verifying the new CI step below; `alembic check` fails on it today.
-- Actually run `docker compose up` once against a real Docker daemon and fix whatever breaks (`architecture.md` → Known Limitations #1) — currently verified only by reading the Dockerfile/`start.sh`.
+- Fix the model/migration drift on `Conversation.job_id` and `JobPayment.job_id` (`architecture.md` → Known Limitations #3) — either add a migration that recreates each as a true unique index (matching `models.py`), or change the `mapped_column(unique=True)` to reflect the constraint-based shape the migrations actually built. Found while verifying the `alembic upgrade head` CI step; `alembic check` fails on it today.
 - Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #2).
 - Close the mobile session-boundary gap: make the 401-triggered auto-logout in `sessionHttpClientProvider` run the same account-scoped provider invalidation as an explicit login/logout (`architecture.md` → Mobile Architecture).
 
@@ -218,3 +218,31 @@ phase, not before starting any of the others:
   between two different resolutions (migrate the DB shape to match the
   model, or the model to match the DB) which deserves its own unit. Left in
   Next Up. Closes `architecture.md` → Known Limitations' former #1.
+- 2026-09-12 (same day, final item): Verified the Docker path end to end —
+  the last unblocked backend item. Found a `docker compose` stack already
+  running (`backend-backend-1`/`backend-db-1`, healthy for 46 hours,
+  predating this session and not started by me), which directly
+  contradicted the "never actually run" claim this file and
+  `architecture.md` carried forward from the old external reference doc.
+  Per user's decision, tore it down (`docker compose down -v`, including
+  its volume — it was stale, built before today's bid-withdraw/migration
+  work), stopped the local native Postgres to free port 5432 (both bind
+  the same port, same credentials — a real footgun if left running
+  simultaneously, now documented in `ai-workflow-rules.md`), then
+  `docker compose up --build` from a clean state. Confirmed for real, not
+  by reading: `start.sh` ran all 17 migrations including today's
+  `9ae1561fcd9b` inside the container, then a live round trip — register →
+  create job → publish → submit bid → withdraw bid (200, `WITHDRAWN`) —
+  plus the attachment-upload path returning the correct `503` when object
+  storage isn't configured, exactly matching local behavior. Tore the
+  stack down afterward and restarted the local native Postgres; full suite
+  still green there (310 passed) — nothing left in a different state than
+  before. Removed the false "unverified"/"no Docker on this machine"
+  claims from `architecture.md` and `ai-workflow-rules.md` and replaced
+  them with the port-conflict warning as a real, documented gotcha. This
+  closes every item that was on the "unblocked backend tasks" list at the
+  start of this stretch of work: `Message.read_at` (was a doc error),
+  `Bid.WITHDRAWN` (built), `requirements.txt` pinning (done), CI migration
+  validation (done), and the Docker path (verified). The one thing this
+  work surfaced but didn't fix — the `Conversation.job_id`/`JobPayment.job_id`
+  drift — is the only carryover into Next Up.
