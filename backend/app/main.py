@@ -1,7 +1,18 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -34,7 +45,6 @@ from app.schemas import (
     CoinWalletRead,
     ContactRead,
     ConversationRead,
-    JobAttachmentCreate,
     JobAttachmentRead,
     JobCreate,
     JobEngagementRead,
@@ -78,7 +88,7 @@ from app.services.chat_service import (
     unread_message_predicates,
 )
 from app.services.contact_service import ContactNotAvailableError, get_client_contact_for_provider
-from app.services.job_attachment_service import InvalidAttachmentError, validate_attachment
+from app.services.job_attachment_service import InvalidAttachmentError, build_storage_key, validate_attachment
 from app.services.job_query_service import open_jobs_for, provider_engagements
 from app.services.job_service import (
     InvalidJobTransitionError,
@@ -100,6 +110,7 @@ from app.services.reward_service import (
     get_or_create_wallet,
     redeem_reward,
 )
+from app.services.storage_service import StorageNotConfiguredError, StorageUploadError, upload_object
 from app.ws_manager import conversation_connections
 
 @asynccontextmanager
@@ -430,9 +441,9 @@ def list_job_attachments(
 @app.post(
     "/jobs/{job_id}/attachments", response_model=JobAttachmentRead, status_code=status.HTTP_201_CREATED
 )
-def create_job_attachment(
+async def create_job_attachment(
     job_id: int,
-    payload: JobAttachmentCreate,
+    file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> JobAttachment:
@@ -446,26 +457,34 @@ def create_job_attachment(
     existing_count = db.scalar(
         select(func.count()).select_from(JobAttachment).where(JobAttachment.job_id == job_id)
     )
+    content = await file.read()
+    mime_type = file.content_type or "application/octet-stream"
     try:
         validate_attachment(
-            mime_type=payload.mime_type,
-            file_size_bytes=payload.file_size_bytes,
+            mime_type=mime_type,
+            file_size_bytes=len(content),
             existing_attachment_count=existing_count or 0,
         )
     except InvalidAttachmentError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    # `storage_key` is caller-supplied here only because no real upload
-    # pipeline exists yet (see job_attachment_service docstring) — a real
-    # implementation would generate it server-side via build_storage_key()
-    # after receiving the actual file, never trust a client-provided path.
+    # storage_key is always generated server-side, never derived from the
+    # client-supplied file name — see build_storage_key()'s docstring.
+    storage_key = build_storage_key(job_id=job.id, mime_type=mime_type)
+    try:
+        upload_object(storage_key=storage_key, content=content, content_type=mime_type)
+    except StorageNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except StorageUploadError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
     attachment = JobAttachment(
         job_id=job.id,
         uploaded_by_user_id=current_user.id,
-        storage_key=payload.storage_key,
-        original_file_name=payload.original_file_name,
-        mime_type=payload.mime_type,
-        file_size_bytes=payload.file_size_bytes,
+        storage_key=storage_key,
+        original_file_name=file.filename or "upload",
+        mime_type=mime_type,
+        file_size_bytes=len(content),
         sort_order=existing_count or 0,
     )
     db.add(attachment)

@@ -264,11 +264,11 @@ class Bid(Base):
 
 
 class JobAttachment(Base):
-    """Metadata for one client-uploaded image on a job. Deliberately stores
-    only a reference (`storage_key`) rather than binary bytes, so the actual
-    object store (S3, R2, Azure Blob, ...) can be swapped in later without a
-    schema change — no such store is wired up yet, see app/services/
-    job_attachment_service.py for what's stubbed vs. real."""
+    """Metadata for one client-uploaded image on a job. Stores only a
+    reference (`storage_key`) rather than binary bytes — the bytes live in
+    object storage (Cloudflare R2 by default, any S3-compatible bucket
+    otherwise; see app/services/storage_service.py), so swapping providers
+    never requires a schema change."""
 
     __tablename__ = "job_attachments"
 

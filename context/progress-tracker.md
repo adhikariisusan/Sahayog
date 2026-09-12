@@ -1,0 +1,181 @@
+# Progress Tracker
+
+Update this file after every meaningful implementation change.
+
+## Current Phase
+
+- In progress — MVP build-out. Core marketplace loop (post → bid → accept →
+  chat → complete → pay → reward) is implemented and working end to end;
+  several items from `project-overview.md`'s target spec are not yet
+  started (see Open Questions).
+
+## Current Goal
+
+- Not recorded as of this write-up — set this to whatever feature unit is
+  actively being built next, and keep it current.
+
+## Completed
+
+- Job lifecycle: `DRAFT → PUBLISHED → BIDS_RECEIVED → ACCEPTED → IN_PROGRESS → COMPLETED → CLOSED`, backend-enforced via `job_service.ALLOWED_TRANSITIONS`.
+- Bid negotiation: counter-offers, direct accept-offer, concurrency-safe atomic accept (`bid_service.accept_bid`).
+- Chat: REST + WebSocket, conversation auto-created on bid acceptance.
+- Coin rewards: idempotent +10 coins on job completion, redeemable reward catalog, atomic wallet decrement.
+- Payment confirmation: provider-side `confirm_payment` (`CASH_ON_COMPLETION` today, `GATEWAY` reserved), idempotent per job, moves `COMPLETED → CLOSED`.
+- Contact-info privacy: phone number only ever surfaced via `contact_service`, gated to accepted provider + completed/closed job.
+- Location/ETA: Haversine distance + estimated travel time, no PostGIS.
+- Auth: email/password + JWT end to end (backend + mobile).
+- CI: pytest + `flutter analyze`/`flutter test` on every push/PR.
+- Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
+
+## In Progress
+
+- **Phase 0 (attachment/object storage pipeline)** — backend done, mobile not started. See Roadmap → Phase 0 below.
+
+## Next Up
+
+Candidates surfaced by `architecture.md` → Known Limitations and
+`ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
+before starting):
+
+- Decide and either build or drop `Bid.WITHDRAWN` (enum exists, no endpoint) and `Message.read_at` (column exists, unused).
+- Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
+- Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
+- Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
+- Pin `backend/requirements.txt` and add an `alembic upgrade head` step to CI — both quick, both close a real reproducibility gap (`architecture.md` → Known Limitations #3–4).
+- Actually run `docker compose up` once against a real Docker daemon and fix whatever breaks (`architecture.md` → Known Limitations #5) — currently verified only by reading the Dockerfile/`start.sh`.
+- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #6).
+- Close the mobile session-boundary gap: make the 401-triggered auto-logout in `sessionHttpClientProvider` run the same account-scoped provider invalidation as an explicit login/logout (`architecture.md` → Mobile Architecture).
+
+## Roadmap to Vision Alignment (project-overview.md)
+
+Decided: work toward the `project-overview.md` spec rather than rewriting
+it down to match the current build. Phased so each step is independently
+shippable and testable per `ai-workflow-rules.md` (one feature unit at a
+time). Ordered by dependency, not by importance — do Phase 0 first because
+Phases 3 and part of 1 need it; the rest (1's core, 2, 4, 5) can run in
+whatever order matches who's free, and 4/5 can run fully in parallel with
+everything else.
+
+### Phase 0 — Unblock: real attachment/object storage pipeline
+
+Prerequisite for the QR-receipt evidence in Phase 1 and the ID upload in
+Phase 3.
+
+1. ~~Pick a bucket target~~ **Decided: Cloudflare R2** (S3-compatible API, zero egress fees — matches the cost-minimization approach `project-overview.md` §5 already uses for OSM/lifecycle expiry). Falls back to real AWS S3 by clearing `OBJECT_STORAGE_ENDPOINT_URL`. Credentials added to `Settings` (`config.py`) following the existing env-var pattern; documented in `.env.example`.
+2. ~~Wire `build_storage_key()` into a real upload endpoint~~ **Done.** New `app/services/storage_service.py` (boto3 S3-compatible client, `upload_object()`/`public_url()`). `POST /jobs/{id}/attachments` now takes a real multipart file upload (`UploadFile`), reads the actual bytes, validates real mime-type/size against `job_attachment_service.validate_attachment`, generates the storage key server-side, and uploads — the client-supplied `storage_key` JSON field this route used to trust is gone entirely (`JobAttachmentCreate` schema removed). `JobAttachmentRead` now returns a computed `url` field. Unconfigured storage returns `503`, a real upload failure returns `502`, matching the rest of the API's error-shape conventions.
+3. **Deliberately deferred to pre-production**: provisioning the actual R2 bucket (and its 30-day lifecycle expiration rule from `project-overview.md` §5) — decided 2026-09-09 to keep `.env`'s `OBJECT_STORAGE_*` fields blank through dev/demo and only create the real bucket + credentials closer to launch. Nothing here blocks on that: with storage unconfigured, every other endpoint works normally and attachment upload alone returns a clean `503` rather than failing startup or any other feature — see `storage_service.StorageNotConfiguredError` / `Settings.object_storage_configured`. When it's time, follow the setup steps recorded in this session (bucket → account ID → API token scoped to that bucket → enable public access → set the lifecycle rule).
+4. **Not started — next unit.** Mobile: add `image_picker`, update `JobAttachmentRemoteDataSource.createAttachment()` (currently sends the old JSON `storage_key` shape — needs to switch to a real multipart upload matching the new backend contract) and call it from an actual screen (currently wired into the repository layer but never invoked from any UI).
+5. ~~Tests~~ **Done.** `tests/test_job_attachments.py` rewritten around real multipart uploads against a mocked bucket (`moto`, via the new `s3_bucket` fixture in `conftest.py`) — covers successful upload + retrieval from the mock bucket, server-generated (not client-supplied) storage keys, mime/size/count validation, ownership/auth, 404, and the unconfigured-storage 503 path. New `tests/test_storage_service.py` unit-tests `storage_service` directly. Full suite: 302 passed. Lifecycle-expiry policy can't be tested from CI — flag as manually verified once a real bucket exists.
+
+### Phase 1 — Payment protocol: single-sided confirm → Cash/QR Dual-Handshake
+
+Current: `payment_service.confirm_payment(job, provider_id, ...)` is
+provider-only and closes the job on one tap. Target: both parties confirm
+independently; mismatch routes to a human-reviewed `DISPUTED` state.
+
+1. Add `seeker_confirmed_at` alongside the existing provider confirmation on `JobPayment` (new column + migration) instead of the current single confirmation timestamp.
+2. Split `payment_service.confirm_payment` into two calls — `confirm_job_done(job, seeker_id)` and the existing provider-side `confirm_payment(job, provider_id, ...)` — job moves `COMPLETED → CLOSED` only once **both** are set; each call stays idempotent per its own column (mirror the existing `JobPayment.job_id`-unique pattern).
+3. Add `DISPUTED` to `JobStatus` (new migration) and to `job_service.ALLOWED_TRANSITIONS` as reachable from `COMPLETED`/`IN_PROGRESS` via an explicit "raise dispute" action (new endpoint, not automatic) rather than a timeout for the first cut — a timeout-based auto-dispute is a reasonable v2, but adds a scheduler dependency (see Phase 1b below).
+4. New endpoints: `POST /jobs/{id}/payments/confirm-seeker` (mirrors the existing provider confirm route), `POST /jobs/{id}/disputes` (either party, once `COMPLETED`).
+5. Evidence collection (QR screenshot) — depends on Phase 0: attach an optional `JobAttachment` to the payment confirmation call; surface it on the (not-yet-existing) admin dispute view.
+6. Mobile: add a "Job Done" action on the client's job-detail screen parallel to the provider's existing "Payment Received" action; show a pending/mismatch state while only one side has confirmed.
+7. Tests: both-confirm success path, mismatch → `DISPUTED`, idempotency of each independent confirm, that `CLOSED` is still unreachable without both.
+
+**Phase 1b (defer)**: admin panel for dispute review (`project-overview.md` §3.4) — there is currently no admin/moderation tooling of any kind (`architecture.md` → Scope lists this as out of scope generally). Treat as its own initiative, not a blocker for shipping the dual-handshake mechanics above — a `DISPUTED` job can sit unreviewed correctly, it just won't be actionable by staff until this lands.
+
+### Phase 2 — Job state machine: add `CANCELLED` and `EXPIRED`
+
+Independent of Phase 1's `DISPUTED` addition (different edges, can ship
+separately or together in the same migration):
+
+1. Add `CANCELLED` and `EXPIRED` to `JobStatus` + migration.
+2. `CANCELLED`: add to `ALLOWED_TRANSITIONS` as reachable from `DRAFT`/`PUBLISHED`/`BIDS_RECEIVED` (before a bid is accepted) via a new `POST /jobs/{id}/cancel`, owning client only.
+3. `EXPIRED`: needs a scheduler, which doesn't exist yet — smallest viable version is a periodic job (APScheduler in-process, or an external cron hitting a new internal `POST /jobs/sweep-expired` endpoint) that moves any `PUBLISHED`/`BIDS_RECEIVED` job past its target date with no accepted bid to `EXPIRED`. **Verified: `Job` has no target/needed-by date today** (only `created_at`/`updated_at`) — add one (e.g. `needed_by: Mapped[datetime.date | None]`) as a prerequisite migration before this step is meaningful; until then "expired" would have to mean something looser like "N days since publish with no accepted bid," which is a product decision, not a technical one.
+4. Mobile: cancel action on the client's own pre-accept job screens; `EXPIRED` treated as a read-only terminal state in `SahayogStatusChip`.
+5. Tests: cancel only legal pre-accept, expiry sweep doesn't touch accepted/in-progress jobs, both new edges respect the "no skipping" invariant.
+
+### Phase 3 — Trust Badge / ID verification
+
+Depends on Phase 0 (attachment pipeline) for the document upload itself,
+and benefits from Phase 1b's admin surface (can share the same review UI).
+
+1. New `IdentityVerification` table: `provider_id`, `document_attachment_id` (FK into the now-real attachment pipeline), `status` (`PENDING`/`APPROVED`/`REJECTED`), `reviewed_by`, `reviewed_at`.
+2. `POST /users/me/verification` (provider uploads ID), admin-only `POST /verifications/{id}/review` — reuses whatever admin auth model Phase 1b establishes.
+3. Expose a `trust_badge: bool` (or verification status) on `ParticipantRead`/provider-facing responses so seekers can see it, per `project-overview.md` §4's "seekers naturally prioritize verified workers" incentive.
+4. Mobile: upload screen under Provider profile; badge indicator on provider-facing cards (`SahayogJobCard`/bid rows).
+
+### Phase 4 — Auth: email/password → WhatsApp/Email OTP
+
+Fully independent of Phases 0–3; can run in parallel. **Blocked on one
+product decision before any code**: which OTP delivery vendor (WhatsApp
+Business API, an SMS/OTP provider, or email-only OTP as a first cut)? Don't
+guess this — pick it explicitly, since it drives the integration shape.
+
+1. Decide vendor + scope (email-only OTP is the cheapest first cut and satisfies half of `project-overview.md` §4 on its own).
+2. Add an `OtpCode` table (identifier, code hash, expires_at, consumed_at) + rate limiting on request.
+3. New endpoints: `POST /auth/otp/request`, `POST /auth/otp/verify` — verify issues the same JWT shape `login` does today, so nothing downstream of auth changes.
+4. Decide migration path for existing password-based accounts (keep password as a fallback, or cut over — affects test fixtures across ~23 backend test files).
+5. Mobile: OTP entry screen replacing/supplementing `AuthScreen`.
+6. Tests: OTP expiry, rate-limit, replay/reuse protection.
+
+### Phase 5 — PostHog analytics pipeline
+
+Fully independent, lowest risk, can run in parallel with anything above.
+
+1. Mobile: add the PostHog Flutter SDK, fire non-transactional UI events only (`form_abandoned`, `search_zero_results` — per `project-overview.md` §6), relying on the SDK's built-in offline cache.
+2. Backend: small `analytics_service.py` wrapping the PostHog server SDK; call it from `job_service`/`bid_service`/`payment_service` **after** the triggering DB transaction commits (`bid_accepted`, `gig_completed`) — never before, to keep the pipeline as truthful as the data it reports on.
+3. Config: PostHog project key via `Settings`, same env-var pattern as everything else in `config.py`.
+4. Decide before shipping: self-hosted vs. PostHog Cloud, and whether any event payload risks carrying PII (phone numbers, exact addresses) given `contact_service`'s existing privacy gating — don't let an analytics event leak what an API response deliberately withholds.
+
+## Open Questions
+
+Each blocks exactly one roadmap phase above — resolve before starting that
+phase, not before starting any of the others:
+
+1. Phase 1 timeout-based auto-dispute (1b) vs. explicit-only dispute trigger for the first cut — explicit-only is scoped above as the default; confirm before adding scheduler complexity.
+2. Phase 2: once a `needed_by` date exists on `Job` (see Phase 2 step 3), what's the actual expiry rule — expire exactly on that date, or some grace window after it?
+3. Phase 3/1b: what does "admin" mean in this system today — is there any existing staff/admin role, or does one need to be added to `UserRole` first?
+4. Phase 4: OTP vendor choice (WhatsApp Business API vs. SMS provider vs. email-only first cut) — and whether password auth is kept as a fallback or fully replaced.
+5. Phase 5: self-hosted PostHog vs. Cloud, and event-payload PII review.
+
+## Architecture Decisions
+
+- **`COMPLETED` vs `CLOSED` split** — "work finished" and "job over" are different facts; collapsing them let a job close before payment was confirmed. `CLOSED` is now the only terminal state, reached exclusively through payment confirmation. Kept gateway-ready (`PaymentMethod.GATEWAY` reserved) so a real processor later is a new value + confirmation source, not a lifecycle redesign.
+- **Idempotency via unique constraints, not application checks** — coin awards (`CoinTransaction` partial unique index) and payment confirmation (`JobPayment.job_id` unique) both rely on a DB constraint plus catching the conflict, not a check-then-write, so concurrent retries can't double-credit or double-confirm.
+- **No PostGIS** — lat/lng are plain floats; distance/ETA is Haversine in Python. Deferred until real usage volume justifies spatial indexing — additive on top of the current schema, not a rewrite, when that day comes.
+- **No router split in the backend, no router package in the mobile app** — both are deliberate simplicity choices for the current project size, not oversights.
+- **Attachment uploads are server-proxied, not presigned-direct-to-bucket** — the client sends bytes to the backend (`multipart/form-data`), which validates and forwards them to R2/S3. Simpler than a two-step "get an upload URL, then confirm" flow and matches a comment already present in the pre-Phase-0 code (`main.py`'s old `create_job_attachment` explicitly noted the real implementation should generate the key "after receiving the actual file"). Trade-off: attachment bytes now pass through backend bandwidth — acceptable at this project's scale (photos capped at `max_attachment_size_bytes`, 8 MB), revisit if that becomes a real cost/latency issue.
+- **Cloudflare R2 over AWS S3** — see Roadmap → Phase 0 step 1. `storage_service.py` is written against the S3 API generically (via `boto3`), so switching to real S3 later is a config change (clear `OBJECT_STORAGE_ENDPOINT_URL`), not a rewrite.
+
+## Session Notes
+
+- 2026-09-09: Filled in `architecture.md`, `code-standards.md`,
+  `ui-context.md`, `ai-workflow-rules.md`, and this file, originally
+  drafted from two external reference docs (a backend/mobile architecture
+  report and a UI design-system reference) cross-checked directly against
+  the live code — found the code had already moved past that architecture
+  report's own snapshot in one place: the `CLOSED` payment-confirmation
+  state. The product-vision conflicts vs. `project-overview.md` were
+  surfaced, not resolved — see Roadmap below for the decision made since.
+- 2026-09-09 (same day, later): Implemented Phase 0's backend half — real
+  R2/S3 attachment upload pipeline (`storage_service.py`, reworked
+  `POST /jobs/{id}/attachments` to a real multipart upload, `moto`-backed
+  tests). Full backend suite green (302 passed). **Next unit**: the mobile
+  half of Phase 0 (image_picker + updated `JobAttachmentRemoteDataSource`
+  contract + wiring `createAttachment()` into an actual screen) — deliberately
+  left as a separate unit per `ai-workflow-rules.md`'s UI/backend split, and
+  because it needs a real bucket + credentials to test against, which this
+  session doesn't have. Also still open: provisioning an actual R2 bucket
+  and setting its 30-day lifecycle rule (Phase 0 step 3) — can't be done
+  from this repo.
+- 2026-09-12: The two external reference docs (`referencearchitecture.md`,
+  `referenceui.md`) were retired — every fact from them still current and
+  relevant was folded directly into `architecture.md` and `ui-context.md`
+  (repo layout, full data model/services/API tables, mobile feature-slice
+  table, known-limitations list, full component inventory, no-invented-data
+  table, lifecycle rules, tests, local dev gotchas), and the durable dev-setup
+  commands + collaboration/ownership-split convention were folded into
+  `ai-workflow-rules.md`. `context/` is now the sole, self-contained
+  architectural reference for this project — nothing in it points outside
+  the folder. Any future architecture/UI change should be written directly
+  into these files, not into a new external doc.

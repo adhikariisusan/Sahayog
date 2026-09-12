@@ -14,14 +14,12 @@ class InvalidAttachmentError(Exception):
 
 
 def validate_attachment(*, mime_type: str, file_size_bytes: int, existing_attachment_count: int) -> None:
-    """Validate an attachment's declared metadata before it's persisted.
+    """Validate an attachment against count/type/size limits before upload.
 
-    NOTE: this is a metadata skeleton, not a real upload pipeline — no
-    object storage (S3/R2/Azure Blob/...) is wired up in this project yet.
-    Callers are expected to have already validated the *actual* file
-    against these same rules server-side once real upload infrastructure
-    exists; trusting client-declared `mime_type`/`file_size_bytes` alone is
-    not safe for production and must not be treated as such.
+    Callers must derive `mime_type` and `file_size_bytes` from the actual
+    uploaded bytes (see main.py's create_job_attachment), never from a
+    client-declared value that wasn't independently verified — an untrusted
+    declared value defeats the point of this check.
     """
     if existing_attachment_count >= settings.max_attachments_per_job:
         raise InvalidAttachmentError(

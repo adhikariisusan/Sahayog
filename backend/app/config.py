@@ -25,16 +25,40 @@ class Settings(BaseSettings):
     # Not needed for native/mobile clients, only for Flutter web (flutter run -d chrome).
     cors_allowed_origins: str = ""
 
-    # Job attachment limits. No object storage is wired up yet (see
-    # app/services/job_attachment_service.py), but validation is real so the
-    # API contract doesn't change once one is.
+    # Job attachment limits, enforced by app/services/job_attachment_service.py
+    # regardless of whether object storage below is configured.
     max_attachments_per_job: int = 6
     max_attachment_size_bytes: int = 8 * 1024 * 1024
     allowed_attachment_mime_types: str = "image/jpeg,image/png,image/webp"
 
+    # Object storage (Cloudflare R2 by default — S3-compatible API, zero
+    # egress fees, matches the cost-minimization approach used elsewhere in
+    # this project). Point at real AWS S3 instead by clearing
+    # OBJECT_STORAGE_ENDPOINT_URL and setting OBJECT_STORAGE_REGION to a real
+    # AWS region. See app/services/storage_service.py.
+    object_storage_endpoint_url: str = ""
+    object_storage_region: str = "auto"
+    object_storage_bucket: str = ""
+    object_storage_access_key_id: str = ""
+    object_storage_secret_access_key: str = ""
+    # Public base URL attachments are served from (an R2 public bucket URL,
+    # a custom domain fronting the bucket, or an S3 static-site/CloudFront
+    # URL). No trailing slash.
+    object_storage_public_base_url: str = ""
+    object_storage_upload_timeout_seconds: int = 10
+
     @property
     def allowed_attachment_mime_types_list(self) -> list[str]:
         return [t.strip() for t in self.allowed_attachment_mime_types.split(",") if t.strip()]
+
+    @property
+    def object_storage_configured(self) -> bool:
+        return bool(
+            self.object_storage_bucket
+            and self.object_storage_access_key_id
+            and self.object_storage_secret_access_key
+            and self.object_storage_public_base_url
+        )
 
     @property
     def cors_allowed_origins_list(self) -> list[str]:

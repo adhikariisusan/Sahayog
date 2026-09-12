@@ -1,7 +1,7 @@
 import datetime
 import decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.models import (
     BidStatus,
@@ -12,6 +12,7 @@ from app.models import (
     UserRole,
 )
 from app.services.job_query_service import EngagementStage
+from app.services.storage_service import public_url as storage_public_url
 
 
 class UserRead(BaseModel):
@@ -70,13 +71,6 @@ class ProviderCategoriesUpdate(BaseModel):
     category_ids: list[int]
 
 
-class JobAttachmentCreate(BaseModel):
-    storage_key: str
-    original_file_name: str
-    mime_type: str
-    file_size_bytes: int = Field(gt=0)
-
-
 class JobAttachmentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -87,6 +81,11 @@ class JobAttachmentRead(BaseModel):
     mime_type: str
     file_size_bytes: int
     sort_order: int
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def url(self) -> str:
+        return storage_public_url(self.storage_key)
 
 
 class JobRead(BaseModel):
