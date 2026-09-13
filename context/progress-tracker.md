@@ -29,6 +29,7 @@ Update this file after every meaningful implementation change.
 - `backend/requirements.txt` is fully version-pinned (direct + transitive), verified by a clean `pip install` and a full green test run (310 passed) in a brand-new virtualenv.
 - CI now runs `alembic upgrade head` against a real, empty Postgres before pytest — the migration chain is validated on every push/PR, not just read.
 - Docker path verified working end to end against current code: `docker compose up --build` on a real Docker daemon, migrations apply inside the container, and a real request round-trip (register → job → bid → withdraw, plus the attachment-upload 503-when-unconfigured path) succeeded against the containerized backend + Postgis db.
+- Fixed the `Conversation.job_id`/`JobPayment.job_id` model↔migration drift — `alembic check` now passes cleanly (was failing). New migration `e7db12d70e26` replaces each table's hand-written `UniqueConstraint` + separate non-unique index with the single true unique index the models' `unique=True, index=True` actually declares. `models.py` needed no change — the models were already correct; the drift was entirely in how the original migrations were hand-written. `tests/test_migrations.py`'s invariant-index test updated to assert the correct (unique-index) shape for both tables, extended to cover `conversations` too (previously only checked `job_payments`).
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 
 ## In Progress
@@ -45,8 +46,8 @@ before starting):
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
-- Fix the model/migration drift on `Conversation.job_id` and `JobPayment.job_id` (`architecture.md` → Known Limitations #3) — either add a migration that recreates each as a true unique index (matching `models.py`), or change the `mapped_column(unique=True)` to reflect the constraint-based shape the migrations actually built. Found while verifying the `alembic upgrade head` CI step; `alembic check` fails on it today.
-- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #2).
+- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #1).
+- Consider adding `alembic check` (not just `alembic upgrade head`) as its own CI step now that it passes cleanly — would catch this exact class of model/migration drift automatically on future changes, rather than only on manual verification. Not done; a suggestion surfaced while fixing the drift below.
 - Close the mobile session-boundary gap: make the 401-triggered auto-logout in `sessionHttpClientProvider` run the same account-scoped provider invalidation as an explicit login/logout (`architecture.md` → Mobile Architecture).
 
 ## Roadmap to Vision Alignment (project-overview.md)
@@ -246,3 +247,32 @@ phase, not before starting any of the others:
   validation (done), and the Docker path (verified). The one thing this
   work surfaced but didn't fix — the `Conversation.job_id`/`JobPayment.job_id`
   drift — is the only carryover into Next Up.
+- 2026-09-13: Fixed the `Conversation.job_id`/`JobPayment.job_id` drift.
+  Root-caused it precisely before touching anything: ran a live SQLAlchemy
+  DDL-compile check (`Column(unique=True)` alone vs `Column(unique=True,
+  index=True)`) and confirmed the *models* were already correct —
+  `unique=True, index=True` is what produces one true unique index, which
+  is what both columns declare. The drift was entirely in how the original
+  migrations (`b3d4e5f6a7b8`, `a9f3c1d7b204`) were hand-written: each split
+  the single intended unique index into a separate named
+  `UniqueConstraint` + a plain non-unique index instead. (Briefly went the
+  wrong direction first — edited `models.py` to drop `index=True`, thinking
+  that matched the codebase's `storage_key`/`user_id` pattern, before the
+  DDL-compile check showed that pattern uses bare `unique=True` for a
+  *plain* unique constraint, not an index, which would have made the model
+  match the *old, wrong* DB shape. Reverted before running the migration —
+  `git diff app/models.py` confirmed zero net change to that file.) New
+  migration `e7db12d70e26` drops each old constraint + index pair and
+  replaces both with one true unique index, same names, fully reversible
+  (downgrade tested via `test_the_chain_can_be_stepped_back_and_forward_again`).
+  `alembic check` now exits 0 ("No new upgrade operations detected"),
+  confirmed on the real dev database, not just reasoned about. Updated
+  `tests/test_migrations.py`'s invariant-index test, which had been
+  asserting the *old* wrong shape (`uq_job_payments_job_id` as a unique
+  constraint) — now asserts a true unique index on both `job_payments` and
+  `conversations` (previously only checked the former). Full suite: 310
+  passed, same count as before (existing test edited, not a new one).
+  Surfaced but did not act on a follow-on idea: add `alembic check` itself
+  as a CI step now that it's clean, to catch this class of drift
+  automatically going forward — left as a suggestion in Next Up, not
+  implemented, since it wasn't what was asked.

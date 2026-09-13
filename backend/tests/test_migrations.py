@@ -102,15 +102,28 @@ class TestMigrationsMatchTheModels:
 
     def test_the_invariant_bearing_indexes_are_created_by_migrations(self, migrated_engine) -> None:
         """These aren't cosmetic: they are what make "one live offer per
-        provider", "one acceptance per job" and "one payment per job" true of
-        the data rather than only of the code."""
+        provider", "one acceptance per job", "one payment per job", and "one
+        conversation per job" true of the data rather than only of the code.
+
+        The payment/conversation checks specifically assert a unique INDEX
+        (matching `unique=True` on the model), not merely a unique
+        constraint by some other name — a migration that builds uniqueness
+        via a differently-shaped constraint is still functionally unique,
+        but drifts from what `Base.metadata.create_all()` (and `alembic
+        check`) expect from the model, which is exactly the bug e7db12d70e26
+        fixed."""
         inspector = inspect(migrated_engine)
         bid_indexes = {index["name"] for index in inspector.get_indexes("bids")}
         assert "uq_bids_one_pending_per_provider_job" in bid_indexes
         assert "uq_bids_one_accepted_per_job" in bid_indexes
 
-        payment_constraints = {c["name"] for c in inspector.get_unique_constraints("job_payments")}
-        assert "uq_job_payments_job_id" in payment_constraints
+        payment_indexes = {index["name"]: index["unique"] for index in inspector.get_indexes("job_payments")}
+        assert payment_indexes.get("ix_job_payments_job_id") is True
+
+        conversation_indexes = {
+            index["name"]: index["unique"] for index in inspector.get_indexes("conversations")
+        }
+        assert conversation_indexes.get("ix_conversations_job_id") is True
 
     def test_the_enum_values_the_code_uses_all_exist(self, migrated_engine) -> None:
         """A missing enum value fails at INSERT time, deep inside a request,
