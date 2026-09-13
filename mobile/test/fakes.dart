@@ -463,10 +463,9 @@ class FakeJobAttachmentRepository implements JobAttachmentRepository {
   @override
   Future<JobAttachment> createAttachment({
     required String jobId,
-    required String storageKey,
-    required String originalFileName,
+    required List<int> bytes,
+    required String fileName,
     required String mimeType,
-    required int fileSizeBytes,
   }) => throw UnimplementedError();
 }
 

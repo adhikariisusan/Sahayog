@@ -156,6 +156,7 @@ third-party UI kit. **Reuse these; never build a parallel version of one.**
 | `SahayogCategoryCard` | Category grid cell (fixed 142pt height) |
 | `SahayogServiceCard` | Wide card for home rails |
 | `SahayogCategoryChip` | Circular icon + label, home categories rail |
+| `SahayogAttachmentGallery` | Read-only row of attachment thumbnails, both sides of the marketplace |
 | `AppSurface` | Panels. `SurfaceLevel.flat/subtle/elevated` |
 | `SahayogEmptyState` | Never ship a blank screen |
 | `SahayogErrorState.forError` | Any failed provider — see States below |
@@ -353,4 +354,3 @@ Not bugs — missing capability, roughly in priority order:
 6. **No refresh on app resume** — nothing listens to `AppLifecycleState`.
 7. **No push notifications** — REST polling only.
 8. **No ratings** — the core marketplace trust primitive.
-9. **No attachment upload UI** — backend pipeline is real (see `architecture.md` → Storage Model); no mobile screen has a photo picker or renders a thumbnail yet. Tracked in `progress-tracker.md` → Roadmap Phase 0.

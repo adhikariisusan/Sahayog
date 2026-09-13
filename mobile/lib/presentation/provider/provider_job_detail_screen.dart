@@ -6,6 +6,7 @@ import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/common/category_icons.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_attachment_gallery.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_detail_section.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
@@ -213,20 +214,7 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
                             padding: const EdgeInsets.only(top: AppSpacing.xl),
                             child: SahayogDetailSection(
                               label: 'Photos',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.photo_library_outlined,
-                                    size: 16,
-                                    color: context.colors.textMuted,
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Text(
-                                    '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
-                                    style: theme.textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
+                              child: SahayogAttachmentGallery(attachments: attachments),
                             ),
                           ),
                     orElse: () => const SizedBox.shrink(),

@@ -13,15 +13,8 @@ class JobAttachmentRepositoryImpl implements JobAttachmentRepository {
   @override
   Future<JobAttachment> createAttachment({
     required String jobId,
-    required String storageKey,
-    required String originalFileName,
+    required List<int> bytes,
+    required String fileName,
     required String mimeType,
-    required int fileSizeBytes,
-  }) => _remoteDataSource.createAttachment(
-    jobId: jobId,
-    storageKey: storageKey,
-    originalFileName: originalFileName,
-    mimeType: mimeType,
-    fileSizeBytes: fileSizeBytes,
-  );
+  }) => _remoteDataSource.createAttachment(jobId: jobId, bytes: bytes, fileName: fileName, mimeType: mimeType);
 }

@@ -5,11 +5,14 @@ import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/job_attachment.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
 import 'package:sahayog_mobile/presentation/common/category_icons.dart';
 import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_attachment_gallery.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_detail_section.dart';
@@ -172,18 +175,10 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
                       ),
                     ],
                     attachmentsAsync.maybeWhen(
-                      data: (attachments) => attachments.isEmpty
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.xl),
-                              child: SahayogDetailSection(
-                                label: 'Photos',
-                                child: Text(
-                                  '${attachments.length} photo${attachments.length == 1 ? '' : 's'} attached',
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                            ),
+                      data: (attachments) => Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xl),
+                        child: _ClientPhotosSection(jobId: job.id, attachments: attachments),
+                      ),
                       orElse: () => const SizedBox.shrink(),
                     ),
                     const SizedBox(height: AppSpacing.xl),
@@ -282,6 +277,76 @@ class _ChatRow extends ConsumerWidget {
                 ),
           orElse: () => const SizedBox.shrink(),
         );
+  }
+}
+
+/// The client's own photos on this request: the existing gallery plus an
+/// "Add photo" action. Upload is client-only — the backend rejects it from
+/// anyone else — so this section only ever appears on the client's view.
+class _ClientPhotosSection extends ConsumerStatefulWidget {
+  const _ClientPhotosSection({required this.jobId, required this.attachments});
+
+  final String jobId;
+  final List<JobAttachment> attachments;
+
+  @override
+  ConsumerState<_ClientPhotosSection> createState() => _ClientPhotosSectionState();
+}
+
+class _ClientPhotosSectionState extends ConsumerState<_ClientPhotosSection> {
+  bool _isUploading = false;
+
+  Future<void> _addPhoto() async {
+    final picked = await pickAttachmentSource(context);
+    if (picked == null || !mounted) return;
+
+    setState(() => _isUploading = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      await ref.read(jobAttachmentRepositoryProvider).createAttachment(
+            jobId: widget.jobId,
+            bytes: bytes,
+            fileName: picked.name,
+            mimeType: picked.mimeType ?? 'image/jpeg',
+          );
+      ref.invalidate(jobAttachmentsProvider(widget.jobId));
+    } catch (error) {
+      if (mounted) {
+        // AppFailure.message is written for a person and safe to render
+        // directly — the backend's own validation reasons (wrong file
+        // type, too large, too many photos) are specific and actionable,
+        // so surface them rather than a generic "try again".
+        final message = error is AppFailure ? error.message : 'Unable to attach that photo. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SahayogDetailSection(
+      label: 'Photos',
+      action: TextButton(
+        onPressed: _isUploading ? null : _addPhoto,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          minimumSize: const Size(48, 44),
+        ),
+        child: _isUploading
+            ? SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2, color: context.colors.primary),
+              )
+            : Text(
+                'Add photo',
+                style: TextStyle(color: context.colors.primary, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+      ),
+      child: SahayogAttachmentGallery(attachments: widget.attachments),
+    );
   }
 }
 
