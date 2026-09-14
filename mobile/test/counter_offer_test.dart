@@ -134,6 +134,26 @@ void main() {
     });
 
     testWidgets('a job taken by someone else fails honestly instead of looking accepted', (tester) async {
+      // Shaped the way the backend's real 409 conflict actually arrives —
+      // FailureKind.rejected with the server's own detail message — not a
+      // generic failure. The message shown must come from the failure
+      // itself, not be assumed.
+      final bids = FakeBidRepository()
+        ..failure = const AppFailure(FailureKind.rejected, 'This job has already been taken');
+      await _pumpFeed(tester, bids);
+
+      await tester.tap(find.text('Take this job'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Yes, take it'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('This job has already been taken'), findsOneWidget);
+    });
+
+    testWidgets('an unrelated failure is shown honestly, not blamed on someone else taking it', (tester) async {
+      // The bug this guards: every failure used to be shown as "someone
+      // else took it," even a network blip or a server error that had
+      // nothing to do with the job actually being taken.
       final bids = FakeBidRepository()..failure = const AppFailure.unknown();
       await _pumpFeed(tester, bids);
 
@@ -144,8 +164,9 @@ void main() {
 
       expect(
         find.text('This job is no longer available — someone else took it.'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('Something went wrong. Please try again.'), findsOneWidget);
     });
   });
 

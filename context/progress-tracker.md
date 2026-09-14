@@ -17,6 +17,7 @@ Update this file after every meaningful implementation change.
 ## Completed
 
 - Job lifecycle: `DRAFT → PUBLISHED → BIDS_RECEIVED → ACCEPTED → IN_PROGRESS → COMPLETED → CLOSED`, backend-enforced via `job_service.ALLOWED_TRANSITIONS`.
+- Fixed a real mobile bug: "Take this job" (`provider_home_screen.dart` and `provider_job_detail_screen.dart`) claimed "someone else took it" for **any** failure whatsoever — network blip, timeout, server error, anything — not just an actual conflict. Now shows the real `AppFailure.message`, which already says the right thing for a genuine 409 (the backend's own "This job has already been taken") and the true cause for everything else.
 - Bid negotiation: counter-offers, direct accept-offer, reject, withdraw, concurrency-safe atomic accept (`bid_service.accept_bid`).
 - Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
 - Chat: REST + WebSocket, conversation auto-created on bid acceptance. Read-receipt/unread tracking (`Message.read_at`) is fully implemented — this was previously mis-documented here as an unreachable/dead column; corrected 2026-09-12 after re-verifying `chat_service.py` directly.
@@ -316,3 +317,25 @@ phase, not before starting any of the others:
   files whose fixtures assumed the old single-sided flow. Full suite: 338
   passed (up from 310). `alembic check` clean. Mobile is next — see Next
   Up — deliberately split into its own unit, same pattern as Phase 0.
+- 2026-09-14 (same day, later): User reported "job has been taken" showing
+  when a provider tries to take a freshly-posted job immediately. Live
+  curl repro against the real backend ruled out a backend regression —
+  single accept, same-provider double-tap, and a genuine two-provider
+  conflict all behaved exactly right (idempotent, correct 409, exact
+  detail message "This job has already been taken"). Root cause was
+  mobile-side: both `provider_home_screen.dart`'s and
+  `provider_job_detail_screen.dart`'s `_takeJob()` had a `catch (error)`
+  block that unconditionally showed "someone else took it" for **any**
+  failure — a network blip, a 500, anything — never actually checking what
+  the error was. A test even encoded this as expected behavior
+  (`counter_offer_test.dart`, ironically named "...fails honestly") by
+  injecting a generic `AppFailure.unknown()` and asserting the fabricated
+  conflict message. Fixed both call sites to show `error.message` when
+  it's an `AppFailure` (already correct for a real conflict — the
+  backend's own detail *is* "This job has already been taken" — and
+  honest for everything else), fixed the test to use a properly-shaped
+  409 for the conflict case and added a new test asserting a generic
+  failure is *not* misreported as a conflict. Full verification both
+  sides: backend 338 passed (unchanged — no backend code touched), mobile
+  76 passed (was 75) with `flutter analyze` clean, plus the three live
+  curl scenarios re-confirmed against a real running server.

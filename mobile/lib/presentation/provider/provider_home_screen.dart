@@ -4,6 +4,7 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
@@ -394,9 +395,16 @@ class _AvailableJobCardState extends ConsumerState<_AvailableJobCard> {
     } catch (error) {
       _refreshLists();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This job is no longer available — someone else took it.')),
-        );
+        // Don't assume "someone else took it" for every failure — that's
+        // only true for the specific conflict the backend reports. A
+        // network blip or a server error shown with that message sends the
+        // provider to look for a different job that was never actually
+        // gone. AppFailure.message is written for a person and safe to
+        // render directly.
+        final message = error is AppFailure
+            ? error.message
+            : 'Unable to take this job right now. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

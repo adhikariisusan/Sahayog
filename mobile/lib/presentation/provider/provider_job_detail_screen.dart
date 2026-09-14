@@ -4,6 +4,7 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/common/category_icons.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_attachment_gallery.dart';
@@ -74,9 +75,13 @@ class _ProviderJobDetailScreenState extends ConsumerState<ProviderJobDetailScree
     } catch (error) {
       _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This job is no longer available — someone else took it.')),
-        );
+        // Don't assume "someone else took it" for every failure — that's
+        // only true for the specific conflict the backend reports. See the
+        // matching fix in provider_home_screen.dart for the same bug.
+        final message = error is AppFailure
+            ? error.message
+            : 'Unable to take this job right now. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

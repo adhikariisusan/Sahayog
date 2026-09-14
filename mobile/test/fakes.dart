@@ -110,8 +110,10 @@ class FakeBidRepository implements BidRepository {
   final List<String> acceptedBids = [];
   final List<String> rejectedBids = [];
 
-  /// Set to make the next call fail, the way a job taken by someone else
-  /// would.
+  /// Set to make the next call fail with any error — a real conflict
+  /// (`AppFailure(FailureKind.rejected, ...)`), or any other kind, so tests
+  /// can assert the UI shows what actually happened rather than assuming a
+  /// cause.
   Object? failure;
 
   @override
