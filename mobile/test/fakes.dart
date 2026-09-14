@@ -133,6 +133,7 @@ class FakeBidRepository implements BidRepository {
   final List<String> acceptedOffers = [];
   final List<String> acceptedBids = [];
   final List<String> rejectedBids = [];
+  final List<String> withdrawnBids = [];
 
   /// Set to make the next call fail with any error — a real conflict
   /// (`AppFailure(FailureKind.rejected, ...)`), or any other kind, so tests
@@ -196,6 +197,19 @@ class FakeBidRepository implements BidRepository {
       providerId: fakeProviderUser.id,
       amount: '800.00',
       status: 'REJECTED',
+    );
+  }
+
+  @override
+  Future<Bid> withdrawBid({required String jobId, required String bidId}) async {
+    withdrawnBids.add(bidId);
+    if (failure != null) throw failure!;
+    return Bid(
+      id: bidId,
+      jobId: jobId,
+      providerId: fakeProviderUser.id,
+      amount: '800.00',
+      status: 'WITHDRAWN',
     );
   }
 }
@@ -314,22 +328,31 @@ class FakeNotificationRepository implements NotificationRepository {
 }
 
 class FakeJobLifecycleRepository implements JobLifecycleRepository {
-  FakeJobLifecycleRepository({required this.job});
+  FakeJobLifecycleRepository({required this.job, this.clientAlreadyConfirmed = false});
 
   Job job;
   JobPayment? payment;
 
+  /// Simulates the client having already tapped "Job Done" outside this
+  /// screen's view by the time the work is marked finished — so a test that
+  /// only exercises the provider side can still reach a real CLOSED without
+  /// pretending the provider's confirmation alone is what closes a job.
+  final bool clientAlreadyConfirmed;
+
   /// Set to make the next lifecycle call (`startWork`, `completeWork`,
-  /// `confirmPaymentReceived`) fail with any error, so tests can assert the
-  /// UI shows what actually happened rather than a fixed generic message.
+  /// `confirmPaymentReceived`, `confirmJobDone`, `raiseDispute`) fail with
+  /// any error, so tests can assert the UI shows what actually happened
+  /// rather than a fixed generic message.
   Object? failure;
 
-  /// Every payment confirmation attempt, so a test can prove a double tap
-  /// reached the backend at most as many times as it was allowed to and
-  /// still produced one payment.
+  /// Every payment/job-done confirmation attempt, so a test can prove a
+  /// double tap reached the backend at most as many times as it was allowed
+  /// to and still produced one payment.
   int paymentConfirmations = 0;
+  int jobDoneConfirmations = 0;
+  int disputesRaised = 0;
 
-  Job _withStatus(String status, {bool paid = false}) => Job(
+  Job _withStatus(String status, {bool? jobDone, bool? paymentReceived}) => Job(
         id: job.id,
         title: job.title,
         description: job.description,
@@ -339,7 +362,8 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
         acceptedProvider: job.acceptedProvider,
         client: job.client,
         status: status,
-        paymentConfirmed: paid,
+        jobDoneConfirmed: jobDone ?? job.jobDoneConfirmed,
+        paymentReceivedConfirmed: paymentReceived ?? job.paymentReceivedConfirmed,
         latitude: job.latitude,
         longitude: job.longitude,
         address: job.address,
@@ -355,25 +379,64 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
   @override
   Future<Job> completeWork(String jobId) async {
     if (failure != null) throw failure!;
-    // Deliberately NOT closed: the work is finished, the money is not.
-    job = _withStatus('COMPLETED');
+    // Deliberately NOT closed: the work is finished, the money is not —
+    // unless the client's side was already simulated as confirmed.
+    job = _withStatus('COMPLETED', jobDone: clientAlreadyConfirmed);
     return job;
   }
+
+  /// Mirrors the backend: one payment row per job however many times either
+  /// side confirms, and the job only closes once BOTH have.
+  JobPayment _confirmedPayment() => payment ??= JobPayment(
+        id: 'pay-1',
+        jobId: job.id,
+        amount: job.agreedAmount ?? job.offeredAmount,
+      );
 
   @override
   Future<JobPayment> confirmPaymentReceived(String jobId) async {
     if (failure != null) throw failure!;
     paymentConfirmations++;
-    // Mirrors the backend: one payment per job however many times this is
-    // called, and confirming is what closes the job.
-    payment ??= JobPayment(
-      id: 'pay-1',
+    payment = JobPayment(
+      id: _confirmedPayment().id,
       jobId: jobId,
-      amount: job.agreedAmount ?? job.offeredAmount,
+      amount: _confirmedPayment().amount,
       method: 'CASH_ON_COMPLETION',
+      clientConfirmedAt: payment?.clientConfirmedAt,
+      providerConfirmedAt: DateTime(2026),
     );
-    job = _withStatus('CLOSED', paid: true);
+    job = _withStatus(
+      job.jobDoneConfirmed ? 'CLOSED' : 'COMPLETED',
+      paymentReceived: true,
+    );
     return payment!;
+  }
+
+  @override
+  Future<JobPayment> confirmJobDone(String jobId) async {
+    if (failure != null) throw failure!;
+    jobDoneConfirmations++;
+    payment = JobPayment(
+      id: _confirmedPayment().id,
+      jobId: jobId,
+      amount: _confirmedPayment().amount,
+      method: payment?.method,
+      clientConfirmedAt: DateTime(2026),
+      providerConfirmedAt: payment?.providerConfirmedAt,
+    );
+    job = _withStatus(
+      job.paymentReceivedConfirmed ? 'CLOSED' : 'COMPLETED',
+      jobDone: true,
+    );
+    return payment!;
+  }
+
+  @override
+  Future<Job> raiseDispute(String jobId) async {
+    if (failure != null) throw failure!;
+    disputesRaised++;
+    job = _withStatus('DISPUTED');
+    return job;
   }
 
   @override
@@ -401,10 +464,16 @@ class FakeJobRepository implements JobRepository {
   /// category filter at all.
   final List<List<String>?> feedRequests = [];
 
-  /// Set to make the next `createJob` call fail with any error, so tests
-  /// can assert the UI shows what actually happened rather than a fixed
-  /// generic message.
+  /// Set to make the next `createJob`/`editJob`/`cancelJob`/`deleteJob` call
+  /// fail with any error, so tests can assert the UI shows what actually
+  /// happened rather than a fixed generic message.
   Object? failure;
+
+  /// Every edit/cancel/delete call recorded, so a test can assert the right
+  /// job and fields reached the repository.
+  final List<String> editedJobIds = [];
+  final List<({String jobId, String? reason})> cancelledJobs = [];
+  final List<String> deletedJobIds = [];
 
   @override
   Future<List<Job>> getJobs({List<String>? categoryIds}) async {
@@ -450,6 +519,66 @@ class FakeJobRepository implements JobRepository {
 
   @override
   Future<Job> publishJob(String jobId) async => getJob(jobId);
+
+  @override
+  Future<Job> editJob({
+    required String jobId,
+    String? description,
+    String? offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
+  }) async {
+    editedJobIds.add(jobId);
+    if (failure != null) throw failure!;
+    final job = await getJob(jobId);
+    final updated = Job(
+      id: job.id,
+      title: job.title,
+      description: description ?? job.description,
+      categoryId: job.categoryId,
+      offeredAmount: offeredAmount ?? job.offeredAmount,
+      agreedAmount: job.agreedAmount,
+      status: job.status,
+      acceptedProvider: job.acceptedProvider,
+      client: job.client,
+      latitude: latitude ?? job.latitude,
+      longitude: longitude ?? job.longitude,
+      address: address ?? job.address,
+    );
+    myJobs = [for (final j in myJobs) if (j.id == jobId) updated else j];
+    return updated;
+  }
+
+  @override
+  Future<Job> cancelJob({required String jobId, String? reason}) async {
+    cancelledJobs.add((jobId: jobId, reason: reason));
+    if (failure != null) throw failure!;
+    final job = await getJob(jobId);
+    final cancelled = Job(
+      id: job.id,
+      title: job.title,
+      description: job.description,
+      categoryId: job.categoryId,
+      offeredAmount: job.offeredAmount,
+      agreedAmount: job.agreedAmount,
+      status: 'CANCELLED',
+      acceptedProvider: job.acceptedProvider,
+      client: job.client,
+      latitude: job.latitude,
+      longitude: job.longitude,
+      address: job.address,
+    );
+    myJobs = [for (final j in myJobs) if (j.id == jobId) cancelled else j];
+    return cancelled;
+  }
+
+  @override
+  Future<void> deleteJob(String jobId) async {
+    deletedJobIds.add(jobId);
+    if (failure != null) throw failure!;
+    myJobs = myJobs.where((j) => j.id != jobId).toList();
+  }
 }
 
 const fakeProviderParticipant = Participant(

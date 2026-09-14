@@ -7,6 +7,7 @@ import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
+import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
@@ -48,7 +49,15 @@ class _ProviderJobsScreenState extends ConsumerState<ProviderJobsScreen> {
 
   static const _groups = <Set<EngagementStage>>[
     {EngagementStage.offerSent},
-    {EngagementStage.hired, EngagementStage.working, EngagementStage.awaitingPayment},
+    {
+      EngagementStage.hired,
+      EngagementStage.working,
+      EngagementStage.awaitingPayment,
+      // Still unresolved, not finished — a disputed job stays visible where
+      // there is something to keep an eye on, not tucked in with the ones
+      // that are actually done.
+      EngagementStage.disputed,
+    },
     {EngagementStage.closed, EngagementStage.notSelected},
   ];
 
@@ -237,10 +246,68 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
     );
     if (confirmed != true) return;
     // Repeat confirmations are safe — the backend keeps one payment record
-    // per job — so this button never needs to guard against itself.
+    // per job — so this button never needs to guard against itself. Closing
+    // the job also needs the client's own "Job Done" confirmation: if that
+    // has already landed, this call is the one that closes it; if not, this
+    // side is done and the job waits on the client.
+    final willClose = _job.jobDoneConfirmed;
     await _run(
       () => ref.read(jobLifecycleActionsProvider).confirmPaymentReceived(_job.id),
-      successMessage: 'Payment confirmed. This job is now closed.',
+      successMessage: willClose
+          ? 'Payment confirmed. This job is now closed.'
+          : 'Confirmed on your end. Waiting for the client to confirm they paid you.',
+    );
+  }
+
+  Future<void> _raiseDispute() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Raise a dispute?'),
+        content: const Text(
+          "Use this only if what the client confirmed doesn't match what actually happened. "
+          'An admin will review the chat and decide — this cannot be undone by either of you.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+          SahayogDestructiveButton(
+            label: 'Raise dispute',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(
+      () => ref.read(jobLifecycleActionsProvider).raiseDispute(_job.id),
+      successMessage: 'Dispute raised. An admin will review this job.',
+    );
+  }
+
+  Future<void> _withdrawOffer() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Withdraw this offer?'),
+        content: Text(
+          'The client will be told your Rs. ${widget.engagement.myOffer.amount} offer is off the table. '
+          'You can send a new price later if the job is still open.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it')),
+          SahayogDestructiveButton(
+            label: 'Withdraw',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(
+      () => ref
+          .read(bidRepositoryProvider)
+          .withdrawBid(jobId: _job.id, bidId: widget.engagement.myOffer.id),
+      successMessage: 'Offer withdrawn.',
     );
   }
 
@@ -281,13 +348,24 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
           compact: true,
         );
       case EngagementStage.awaitingPayment:
+        // Already confirmed on this side — nothing left to tap until the
+        // client confirms too, and re-tapping would just be a no-op.
+        if (_job.paymentReceivedConfirmed) return null;
         return SahayogPrimaryButton(
           label: 'Payment received',
           isLoading: _isSubmitting,
           onPressed: _isSubmitting ? null : _confirmPayment,
           compact: true,
         );
+      case EngagementStage.disputed:
+        return null;
       case EngagementStage.offerSent:
+        return SahayogSecondaryButton(
+          label: 'Withdraw offer',
+          isLoading: _isSubmitting,
+          onPressed: _isSubmitting ? null : _withdrawOffer,
+          compact: true,
+        );
       case EngagementStage.notSelected:
       case EngagementStage.closed:
         return null;
@@ -306,7 +384,11 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
       case EngagementStage.working:
         return "You're working on this. Mark it finished when the work is done.";
       case EngagementStage.awaitingPayment:
-        return 'Work finished. Confirm here once the client has paid you.';
+        return _job.paymentReceivedConfirmed
+            ? 'You confirmed payment. Waiting for the client to confirm too.'
+            : 'Work finished. Confirm here once the client has paid you.';
+      case EngagementStage.disputed:
+        return 'Under review — an admin will decide how this settles.';
       case EngagementStage.closed:
         return 'Paid and closed.';
     }
@@ -367,7 +449,9 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
               overflow: TextOverflow.ellipsis,
             ),
           ],
-          if (isMine) ...[
+          // DISPUTED and CANCELLED aren't on the rail's four steps — showing
+          // it for them would misleadingly highlight "Hired" as current.
+          if (isMine && _job.status != 'DISPUTED' && _job.status != 'CANCELLED') ...[
             const SizedBox(height: AppSpacing.lg),
             JobProgressIndicator(status: _job.status),
           ],
@@ -398,6 +482,17 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
                     ),
                   ),
               ],
+            ),
+          ],
+          // Only legal while the job is COMPLETED — once it is CLOSED there
+          // is nothing left to contest, and once it is already DISPUTED an
+          // admin, not a second dispute, is what moves it on.
+          if (stage == EngagementStage.awaitingPayment) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SahayogSecondaryButton(
+              label: 'Raise a dispute',
+              compact: true,
+              onPressed: _isSubmitting ? null : _raiseDispute,
             ),
           ],
           if (contactAsync != null) ...[

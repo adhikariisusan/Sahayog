@@ -27,4 +27,25 @@ abstract class JobRepository {
 
   /// Moves a DRAFT job to PUBLISHED, making it visible to providers.
   Future<Job> publishJob(String jobId);
+
+  /// The client editing their own job. Only the fields passed are changed;
+  /// legal only while the job is still open for negotiation (before a bid
+  /// is accepted) — the backend rejects anything else.
+  Future<Job> editJob({
+    required String jobId,
+    String? description,
+    String? offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
+  });
+
+  /// The client cancelling their own job. [reason] is optional before a bid
+  /// is accepted and required once a provider has been hired — the backend
+  /// enforces which.
+  Future<Job> cancelJob({required String jobId, String? reason});
+
+  /// The client deleting a request that was never actually posted —
+  /// DRAFT-only, a real hard delete.
+  Future<void> deleteJob(String jobId);
 }

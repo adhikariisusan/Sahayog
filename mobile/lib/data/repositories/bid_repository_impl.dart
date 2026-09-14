@@ -27,4 +27,8 @@ class BidRepositoryImpl implements BidRepository {
   @override
   Future<Bid> rejectBid({required String jobId, required String bidId}) =>
       _remoteDataSource.rejectBid(jobId: jobId, bidId: bidId);
+
+  @override
+  Future<Bid> withdrawBid({required String jobId, required String bidId}) =>
+      _remoteDataSource.withdrawBid(jobId: jobId, bidId: bidId);
 }

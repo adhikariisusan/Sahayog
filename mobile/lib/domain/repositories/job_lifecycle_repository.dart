@@ -10,8 +10,20 @@ abstract class JobLifecycleRepository {
   /// has to be confirmed.
   Future<Job> completeWork(String jobId);
 
-  /// The provider confirming they were paid, which closes the job.
+  /// The provider confirming they were paid — their half of the
+  /// Dual-Handshake settlement. Closes the job only once the client's half
+  /// ([confirmJobDone]) is also in.
   Future<JobPayment> confirmPaymentReceived(String jobId);
+
+  /// The client confirming they received the work and paid for it — their
+  /// half of the Dual-Handshake settlement. Closes the job only once the
+  /// provider's half ([confirmPaymentReceived]) is also in.
+  Future<JobPayment> confirmJobDone(String jobId);
+
+  /// Either party flagging that the other side's confirmation doesn't match
+  /// what actually happened. Only legal once the job is COMPLETED; moves it
+  /// to DISPUTED, where only an admin can move it on.
+  Future<Job> raiseDispute(String jobId);
 
   Future<JobPayment?> getPayment(String jobId);
 }

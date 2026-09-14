@@ -20,12 +20,24 @@ import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_status_chip.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
+import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
+import 'package:sahayog_mobile/presentation/requests/edit_request_screen.dart';
 
-const _liveStatuses = {'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'};
+const _liveStatuses = {'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED', 'CLOSED'};
+
+/// Statuses still open for negotiation — editable, and free to cancel.
+/// Mirrors the backend's own `job_service.EDITABLE_STATUSES` exactly.
+const _editableStatuses = {'DRAFT', 'PUBLISHED', 'BIDS_RECEIVED'};
+
+/// Everything up to (not including) COMPLETED — cancel is legal here, per
+/// `job_service.cancel_job`. Once the work is actually finished, backing out
+/// is a dispute's territory, not a cancel's.
+const _cancellableStatuses = {'DRAFT', 'PUBLISHED', 'BIDS_RECEIVED', 'ACCEPTED', 'IN_PROGRESS'};
 
 /// The Client's view of one of their own requests: where it stands, what
 /// they asked for, and the offers that have come in.
@@ -43,6 +55,8 @@ class RequestDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
+  bool _isBusy = false;
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +65,146 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) markJobUpdatesRead(ref, widget.job.id);
     });
+  }
+
+  void _refresh() {
+    ref.invalidate(jobDetailProvider(widget.job.id));
+    ref.invalidate(myJobsProvider);
+  }
+
+  Future<void> _delete(Job job) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this request?'),
+        content: const Text(
+          'It was never posted, so nothing is lost by deleting it. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it')),
+          SahayogDestructiveButton(label: 'Delete', onPressed: () => Navigator.of(context).pop(true)),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      await ref.read(jobRepositoryProvider).deleteJob(job.id);
+      ref.invalidate(myJobsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request deleted.')));
+        Navigator.of(context).pop();
+      }
+    } catch (error) {
+      if (mounted) {
+        final message = error is AppFailure ? error.message : 'Unable to delete this request. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _cancel(Job job) async {
+    final reasonRequired = job.isSettled;
+    final reasonController = TextEditingController();
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel this request?'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: dialogFormKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  reasonRequired
+                      ? 'A provider is already hired for this. Tell them why you are cancelling.'
+                      : 'Providers who offered on this will be told it was cancelled.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SahayogTextField(
+                  labelText: reasonRequired ? 'Reason (required)' : 'Reason (optional)',
+                  controller: reasonController,
+                  maxLines: 2,
+                  validator: reasonRequired
+                      ? (value) => (value == null || value.trim().isEmpty) ? 'A reason is required' : null
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Never mind')),
+          SahayogDestructiveButton(
+            label: 'Cancel request',
+            onPressed: () {
+              if (dialogFormKey.currentState!.validate()) Navigator.of(context).pop(true);
+            },
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final reason = reasonController.text.trim();
+    setState(() => _isBusy = true);
+    try {
+      await ref.read(jobRepositoryProvider).cancelJob(jobId: job.id, reason: reason.isEmpty ? null : reason);
+      _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request cancelled.')));
+      }
+    } catch (error) {
+      _refresh();
+      if (mounted) {
+        final message = error is AppFailure ? error.message : 'Unable to cancel this request. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _edit(Job job) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EditRequestScreen(job: job)));
+    _refresh();
+  }
+
+  List<Widget>? _actions(Job job) {
+    final canDelete = job.status == 'DRAFT';
+    final canEdit = _editableStatuses.contains(job.status);
+    final canCancel = _cancellableStatuses.contains(job.status);
+    if (!canDelete && !canEdit && !canCancel) return null;
+
+    return [
+      PopupMenuButton<String>(
+        enabled: !_isBusy,
+        icon: Icon(Icons.more_vert_rounded, color: context.colors.textPrimary),
+        onSelected: (value) {
+          switch (value) {
+            case 'edit':
+              _edit(job);
+            case 'cancel':
+              _cancel(job);
+            case 'delete':
+              _delete(job);
+          }
+        },
+        itemBuilder: (context) => [
+          if (canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit request')),
+          if (canCancel) const PopupMenuItem(value: 'cancel', child: Text('Cancel request')),
+          if (canDelete) const PopupMenuItem(value: 'delete', child: Text('Delete request')),
+        ],
+      ),
+    ];
   }
 
   @override
@@ -74,7 +228,7 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
         bottom: false,
         child: Column(
           children: [
-            const SahayogAppBar(title: 'Request details'),
+            SahayogAppBar(title: 'Request details', actions: _actions(job)),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () async {
@@ -140,8 +294,12 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
                       AppSurface(
                         child: Column(
                           children: [
-                            JobProgressIndicator(status: job.status),
-                            const SizedBox(height: AppSpacing.lg),
+                            // DISPUTED isn't on the rail's four steps — showing
+                            // it would misleadingly highlight "Hired".
+                            if (job.status != 'DISPUTED') ...[
+                              JobProgressIndicator(status: job.status),
+                              const SizedBox(height: AppSpacing.lg),
+                            ],
                             _WhatHappensNext(job: job),
                             if (job.acceptedProvider != null) ...[
                               const SizedBox(height: AppSpacing.lg),
@@ -151,6 +309,7 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
                                 avatarSize: 38,
                               ),
                             ],
+                            if (job.status == 'COMPLETED') _SettlementActions(job: job),
                             _ChatRow(job: job),
                           ],
                         ),
@@ -219,8 +378,12 @@ class _WhatHappensNext extends StatelessWidget {
       case 'IN_PROGRESS':
         return 'Work is underway. You can message the provider any time.';
       case 'COMPLETED':
-        return 'The provider says the work is finished. Pay them directly — the job closes once '
-            'they confirm they have received it.';
+        return job.jobDoneConfirmed
+            ? "You confirmed the job is done. This closes once the provider confirms they've been paid."
+            : 'The provider says the work is finished. Pay them directly, then confirm below — '
+                'the job closes once you both have.';
+      case 'DISPUTED':
+        return "This job is under review. An admin will look at what happened and decide how it's settled.";
       case 'CLOSED':
         return 'The provider confirmed they were paid. This job is finished.';
       default:
@@ -237,13 +400,119 @@ class _WhatHappensNext extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
-          job.status == 'CLOSED' ? Icons.verified_outlined : Icons.info_outline_rounded,
+          job.status == 'CLOSED'
+              ? Icons.verified_outlined
+              : job.status == 'DISPUTED'
+              ? Icons.gavel_outlined
+              : Icons.info_outline_rounded,
           size: 16,
           color: context.colors.textMuted,
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
       ],
+    );
+  }
+}
+
+/// The client's half of the Dual-Handshake settlement, once the provider
+/// says the work is finished: confirm the job is done, or dispute it.
+class _SettlementActions extends ConsumerStatefulWidget {
+  const _SettlementActions({required this.job});
+
+  final Job job;
+
+  @override
+  ConsumerState<_SettlementActions> createState() => _SettlementActionsState();
+}
+
+class _SettlementActionsState extends ConsumerState<_SettlementActions> {
+  bool _isSubmitting = false;
+
+  void _refresh() {
+    ref.invalidate(jobDetailProvider(widget.job.id));
+    ref.invalidate(myJobsProvider);
+  }
+
+  Future<void> _run(Future<void> Function() action, {required String successMessage}) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await action();
+      _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+      }
+    } catch (error) {
+      _refresh();
+      if (mounted) {
+        final message = error is AppFailure ? error.message : "That didn't go through. Please try again.";
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  // Bare one-tap, no confirmation dialog — mirrors the provider's own
+  // "Payment received" action exactly (decided 2026-09-14). Repeat taps are
+  // safe: the backend keeps one confirmation per side.
+  Future<void> _confirmJobDone() async {
+    final willClose = widget.job.paymentReceivedConfirmed;
+    await _run(
+      () => ref.read(jobLifecycleActionsProvider).confirmJobDone(widget.job.id),
+      successMessage: willClose
+          ? 'Confirmed. This job is now closed.'
+          : "Confirmed on your end. Waiting for the provider to confirm they've been paid.",
+    );
+  }
+
+  Future<void> _raiseDispute() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Raise a dispute?'),
+        content: const Text(
+          "Use this only if what's been confirmed doesn't match what actually happened. "
+          'An admin will review the chat and decide — this cannot be undone by either of you.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+          SahayogDestructiveButton(
+            label: 'Raise dispute',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(
+      () => ref.read(jobLifecycleActionsProvider).raiseDispute(widget.job.id),
+      successMessage: 'Dispute raised. An admin will review this job.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: Column(
+        children: [
+          if (!widget.job.jobDoneConfirmed)
+            SahayogPrimaryButton(
+              label: "Job done, I've paid",
+              isLoading: _isSubmitting,
+              onPressed: _isSubmitting ? null : _confirmJobDone,
+              compact: true,
+            ),
+          const SizedBox(height: AppSpacing.sm),
+          SahayogSecondaryButton(
+            label: 'Raise a dispute',
+            compact: true,
+            onPressed: _isSubmitting ? null : _raiseDispute,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -12,18 +12,21 @@ Update this file after every meaningful implementation change.
 ## Current Goal
 
 - Not recorded as of this write-up — set this to whatever feature unit is
-  actively being built next, and keep it current.
+  actively being built next, and keep it current. As of 2026-09-14, every
+  previously backend-only capability with mobile UI still outstanding (bid
+  withdrawal, job delete/edit/cancel, Dual-Handshake settlement) is now
+  done end to end — see Next Up for what's unblocked and unstarted.
 
 ## Completed
 
 - Job lifecycle: `DRAFT → PUBLISHED → BIDS_RECEIVED → ACCEPTED → IN_PROGRESS → COMPLETED → CLOSED`, backend-enforced via `job_service.ALLOWED_TRANSITIONS`.
-- Client can delete (`DRAFT`-only, hard delete), edit (`PATCH`, any pre-accept state, notifies live bidders), and cancel (`POST /jobs/{id}/cancel`, any pre-`COMPLETED` state — free before accept, reasoned after) their own job. Backend only — mobile has no UI for any of these three yet.
+- Client can delete (`DRAFT`-only, hard delete), edit (`PATCH`, any pre-accept state, notifies live bidders), and cancel (`POST /jobs/{id}/cancel`, any pre-`COMPLETED` state — free before accept, reasoned after) their own job. Backend and mobile both done (2026-09-14) — see Session Notes.
 - Fixed a real mobile bug: "Take this job" (`provider_home_screen.dart` and `provider_job_detail_screen.dart`) claimed "someone else took it" for **any** failure whatsoever — network blip, timeout, server error, anything — not just an actual conflict. Now shows the real `AppFailure.message`, which already says the right thing for a genuine 409 (the backend's own "This job has already been taken") and the true cause for everything else.
 - Bid negotiation: counter-offers, direct accept-offer, reject, withdraw, concurrency-safe atomic accept (`bid_service.accept_bid`).
-- Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
+- Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend and mobile both done (2026-09-14) — see Session Notes.
 - Chat: REST + WebSocket, conversation auto-created on bid acceptance. Read-receipt/unread tracking (`Message.read_at`) is fully implemented — this was previously mis-documented here as an unreachable/dead column; corrected 2026-09-12 after re-verifying `chat_service.py` directly.
 - Coin rewards: idempotent +10 coins on job completion, redeemable reward catalog, atomic wallet decrement.
-- Cash/QR Dual-Handshake payment settlement (backend): `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status. Backend only — no mobile screen calls any of this yet, tracked in Next Up.
+- Cash/QR Dual-Handshake payment settlement: `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status. Backend and mobile both done (2026-09-14) — see Session Notes.
 - Admin dispute resolution (Phase 1b, backend + mobile both done): a single `User.is_admin` boolean (not a role, not a separate table, kept `server_default=false` permanently so it fails closed) plus `payment_service.resolve_dispute()` — the only way a `DISPUTED` job ever moves on. `CLOSE` forces `CLOSED` directly; `REOPEN` sends it back to `IN_PROGRESS` and deletes any `JobPayment` row already recorded, so a pre-dispute confirmation can't silently carry over. Both outcomes require a note and notify both parties (new `DISPUTE_RESOLVED` type). Two new admin-only routes: `GET /admin/disputed-jobs`, `POST /jobs/{id}/disputes/resolve`. No signup path sets `is_admin` — it's flipped directly in the database. `tests/test_admin_disputes.py` (12 tests: 403 for non-admins on both routes, list scoping, CLOSE, REOPEN + payment-clearing, notifications, required-note validation, non-`DISPUTED` 400, nonexistent-job 404). `UserRead.is_admin` exposes the flag to mobile as a UI hint (`tests/test_users_me.py`, 2 new tests). Mobile: `AdminDisputesScreen` (list) + `AdminDisputeResolveScreen` (outcome picker + required note), reached from a new "Admin" section on `ProfileScreen` shown only `if (user.isAdmin)` — a display decision only, since both routes independently re-check `is_admin` server-side. New `DisputedJob` domain entity, deliberately separate from the already-stale `Job` entity (see the Dual-Handshake mobile UI note below) rather than retrofitted into it. Added a `DISPUTED` case to `SahayogStatusChip` along the way. `test/admin_disputes_test.dart` (10 new widget tests). Full suite: backend 393 passed (up from 391), mobile 97 passed (up from 87). `flutter analyze` clean, `alembic check` clean (no migration needed — `is_admin` already existed as a column, this only added it to the response schema).
 - Contact-info privacy: phone number only ever surfaced via `contact_service`, gated to accepted provider + completed/closed job.
 - Location/ETA: Haversine distance + estimated travel time, no PostGIS.
@@ -46,9 +49,6 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 `ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
 before starting):
 
-- **Mobile UI for job delete/edit/cancel (Phase 2's remaining unit)**: a delete action on the client's own `DRAFT` requests, an edit flow (form pre-filled from the job, `PATCH` on save, only shown pre-accept), and a cancel action with an optional/required-post-accept reason field. `SahayogStatusChip` needs a `CANCELLED` case. Backend is fully done and tested (22 new tests) — see Completed.
-- **Mobile UI for the Dual-Handshake settlement (Phase 1's remaining unit)**: client "Job Done" action on the request-details screen (bare one-tap, mirroring the provider's existing "Payment Received" button — decided 2026-09-14), a "raise a dispute" action for either party once `COMPLETED`, updated `_WhatHappensNext`-style copy on both screens for the new waiting/disputed states, `CANCELLED`/`DISPUTED` cases on `SahayogStatusChip`, and a new mobile `JobPayment`/payment-status fetch (nothing on mobile reads `GET /jobs/{id}/payment` today — this state was never surfaced to mobile before). Backend is fully done and tested — see Completed.
-- Mobile UI for bid withdrawal: a provider-facing "Withdraw offer" action calling `POST /jobs/{id}/bids/{bid_id}/withdraw` (backend done 2026-09-12 — see Completed). `sahayog_status_chip.dart` already renders a `WITHDRAWN` chip, so this is purely wiring an action, not new display work.
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
@@ -193,6 +193,80 @@ phase, not before starting any of the others:
 - **Cloudflare R2 over AWS S3** — see Roadmap → Phase 0 step 1. `storage_service.py` is written against the S3 API generically (via `boto3`), so switching to real S3 later is a config change (clear `OBJECT_STORAGE_ENDPOINT_URL`), not a rewrite.
 
 ## Session Notes
+
+- 2026-09-14 (later still): Brought mobile UI up to parity with three
+  backend-only capabilities — bid withdrawal, job delete/edit/cancel, and
+  the Dual-Handshake settlement — per the three items this file already had
+  written up in Next Up. Backend untouched throughout; existing patterns
+  reused (Riverpod provider chain, `AppFailure`-honest error surfacing,
+  confirm-dialog-then-`_run` shape already used by the provider lifecycle
+  screen).
+  - **Bid withdrawal**: `BidRepository.withdrawBid()` end to end; a
+    "Withdraw offer" action (behind a confirm dialog) on the provider's
+    "Waiting" tab in `provider_jobs_screen.dart`. `test/bid_withdraw_test.dart`
+    (3 tests).
+  - **Job delete/edit/cancel**: `JobRepository.editJob()/cancelJob()/deleteJob()`
+    end to end. `request_details_screen.dart` gained a status-gated overflow
+    menu (mirrors the backend's own `EDITABLE_STATUSES`/cancellable-state
+    rules exactly, duplicated as mobile-side constants rather than fetched,
+    since the backend already 400s if mobile's gate is ever wrong — the
+    same "client-side gate is UX only, server re-checks" pattern used
+    everywhere else in this app). New `EditRequestScreen` — deliberately
+    *not* built on `CreateRequestScreen`'s guided Q&A flow, since that flow
+    composes `description` from a category-specific question spec with no
+    reverse mapping back from an already-posted job's freeform text; a
+    plain form (description/amount/location) instead. Cancel's reason field
+    is conditionally required, matching `job_service.cancel_job` exactly.
+    Also fixed a real bug this surfaced: `my_requests_screen.dart`'s status
+    tabs didn't include `CANCELLED` or `DISPUTED` at all, so either status
+    would make a job silently vanish from every list — both now land in the
+    "Finished" tab. `test/request_lifecycle_test.dart` (7 tests).
+  - **Dual-Handshake settlement UI**: fixed two real pre-existing bugs this
+    unit depended on first. (1) `Job.paymentConfirmed`/`JobModel` still
+    parsed a `payment_confirmed` field the backend dropped back in Phase 1
+    — always `false`, unused everywhere except a test fake. Replaced with
+    `jobDoneConfirmed`/`paymentReceivedConfirmed`, matching `JobRead`'s
+    actual current two-flag shape. (2) `EngagementStage.fromApi` had no
+    case for `'DISPUTED'`, which `job_query_service._stage_for` has sent
+    since Phase 1b — silently fell back to `offerSent`, which would have
+    made a disputed job show up in the provider's "Waiting" tab as if it
+    were a fresh offer. Added `JobLifecycleRepository.confirmJobDone()`
+    (client) and `.raiseDispute()` (either party) end to end. Client side:
+    new `_SettlementActions` on `request_details_screen.dart` — "Job done,
+    I've paid" as a bare one-tap (no confirmation dialog, matching the
+    decision already recorded in this file's Phase 1 section) once
+    `COMPLETED`, plus "Raise a dispute" behind a confirm dialog. Provider
+    side: `provider_jobs_screen.dart`'s existing "Payment received" flow
+    now correctly reflects that confirming alone may not close the job
+    (copy and button visibility keyed off `paymentReceivedConfirmed`), plus
+    the same "Raise a dispute" action. Both screens' `_WhatHappensNext`-
+    style copy updated for the two-sided-wait and `DISPUTED` states;
+    `JobProgressIndicator` explicitly skipped for `DISPUTED`/`CANCELLED` on
+    both screens rather than fixed to understand them, since the rail only
+    ever meant to model the four-step happy path.
+  - **Deliberate scope decision**: did not wire a new `GET /jobs/{id}/payment`
+    fetch into either screen, despite that being how this file's Next Up
+    entry described the remaining gap. `JobRead` already returns
+    `job_done_confirmed`/`payment_received_confirmed` directly on every job
+    fetch — everything both screens need to know "who has confirmed" — so
+    a second network call would have been redundant for what the UI
+    actually needed. `JobLifecycleRepository.getPayment()` (payment
+    method/amount/timestamps) is left wired but still uncalled by any
+    screen; revisit if a screen ever needs to show *how* a job was paid
+    (e.g. the method), not just whether both sides confirmed.
+  - `test/settlement_test.dart` (5 tests) plus 2 new tests added to the
+    existing `test/provider_job_lifecycle_test.dart`, and its 2
+    already-passing tests updated: they asserted the provider's
+    confirmation alone closes a job, which was the *old*, pre-Phase-1
+    single-sided model this session's own bugfix (1) proves is no longer
+    true — updated to simulate the client's side as already confirmed
+    (`FakeJobLifecycleRepository(clientAlreadyConfirmed: true)`) so they
+    still test what they were written to test (idempotency, full happy
+    path) without asserting a fact that's no longer accurate.
+  - Full verification: `flutter analyze` clean throughout; `flutter test`
+    115 passed (up from 100 at the start of this unit), zero regressions in
+    any pre-existing test. Backend untouched — no backend test run needed,
+    confirmed via `git status` that nothing under `backend/` changed.
 
 - 2026-09-09: Filled in `architecture.md`, `code-standards.md`,
   `ui-context.md`, `ai-workflow-rules.md`, and this file, originally

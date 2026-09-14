@@ -42,4 +42,28 @@ class JobRepositoryImpl implements JobRepository {
     longitude: longitude,
     address: address,
   );
+
+  @override
+  Future<Job> editJob({
+    required String jobId,
+    String? description,
+    String? offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
+  }) => _remoteDataSource.editJob(
+    jobId: jobId,
+    description: description,
+    offeredAmount: offeredAmount,
+    latitude: latitude,
+    longitude: longitude,
+    address: address,
+  );
+
+  @override
+  Future<Job> cancelJob({required String jobId, String? reason}) =>
+      _remoteDataSource.cancelJob(jobId: jobId, reason: reason);
+
+  @override
+  Future<void> deleteJob(String jobId) => _remoteDataSource.deleteJob(jobId);
 }

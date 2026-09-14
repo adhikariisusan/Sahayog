@@ -5,7 +5,9 @@ class JobPaymentModel extends JobPayment {
     required super.id,
     required super.jobId,
     required super.amount,
-    required super.method,
+    super.method,
+    super.clientConfirmedAt,
+    super.providerConfirmedAt,
     super.externalReference,
   });
 
@@ -14,7 +16,13 @@ class JobPaymentModel extends JobPayment {
       id: json['id'].toString(),
       jobId: json['job_id'].toString(),
       amount: json['amount'] as String,
-      method: json['method'] as String,
+      method: json['method'] as String?,
+      clientConfirmedAt: json['client_confirmed_at'] == null
+          ? null
+          : DateTime.parse(json['client_confirmed_at'] as String),
+      providerConfirmedAt: json['provider_confirmed_at'] == null
+          ? null
+          : DateTime.parse(json['provider_confirmed_at'] as String),
       externalReference: json['external_reference'] as String?,
     );
   }

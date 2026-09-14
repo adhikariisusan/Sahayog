@@ -111,4 +111,17 @@ class BidRemoteDataSource {
     }
     return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
+
+  /// The provider retracting their own pending offer.
+  Future<BidModel> withdrawBid({required String jobId, required String bidId}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/bids/$bidId/withdraw'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return BidModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
 }

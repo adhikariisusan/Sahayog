@@ -9,7 +9,9 @@ class JobPayment {
     required this.id,
     required this.jobId,
     required this.amount,
-    required this.method,
+    this.method,
+    this.clientConfirmedAt,
+    this.providerConfirmedAt,
     this.externalReference,
   });
 
@@ -17,7 +19,15 @@ class JobPayment {
   final String jobId;
   final String amount;
 
-  /// Raw backend value: "CASH_ON_COMPLETION" today, "GATEWAY" later.
-  final String method;
+  /// Raw backend value: "CASH_ON_COMPLETION" today, "GATEWAY" later. Only
+  /// set once the provider has confirmed — null until then, since the
+  /// client's confirmation doesn't carry a method.
+  final String? method;
+
+  /// When each side confirmed — independent, either can be null while the
+  /// other is set.
+  final DateTime? clientConfirmedAt;
+  final DateTime? providerConfirmedAt;
+
   final String? externalReference;
 }
