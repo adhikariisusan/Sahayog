@@ -17,14 +17,20 @@ class JobStatus(str, enum.Enum):
     BIDS_RECEIVED = "BIDS_RECEIVED"
     ACCEPTED = "ACCEPTED"
     IN_PROGRESS = "IN_PROGRESS"
-    # The work itself is finished, but the job is NOT over: money still has
-    # to change hands. No payment gateway is integrated, so payment happens
-    # outside the app and the provider confirms receipt, which is what moves
-    # the job to CLOSED. COMPLETED is therefore "work done, awaiting
-    # payment", never a final state.
+    # The work itself is finished, but the job is NOT over: the client and
+    # provider each still have to confirm their own side of the settlement
+    # (see JobPayment) before the job is truly closed. COMPLETED is
+    # therefore "work done, awaiting both confirmations", never a final
+    # state.
     COMPLETED = "COMPLETED"
-    # The one and only terminal state. Reached exclusively through
-    # app.services.payment_service.confirm_payment.
+    # One party said their side didn't happen the way the other claims.
+    # Reachable only from COMPLETED. Dead end for now — nothing resolves a
+    # dispute yet (no admin role/tooling exists); that is deliberately a
+    # separate, later initiative. See app.services.payment_service.raise_dispute.
+    DISPUTED = "DISPUTED"
+    # The one and only terminal state. Reached exclusively once BOTH sides
+    # of JobPayment are confirmed — see
+    # app.services.payment_service.confirm_job_done / confirm_payment.
     CLOSED = "CLOSED"
 
 
@@ -69,7 +75,15 @@ class NotificationType(str, enum.Enum):
     JOB_ACCEPTED = "JOB_ACCEPTED"
     JOB_STARTED = "JOB_STARTED"
     JOB_COMPLETED = "JOB_COMPLETED"
+    # Sent to whichever party hasn't confirmed their half of the
+    # Dual-Handshake settlement yet, once the other one does — the only
+    # signal that side has to act, since the job doesn't close until both
+    # are in.
+    AWAITING_YOUR_CONFIRMATION = "AWAITING_YOUR_CONFIRMATION"
     PAYMENT_CONFIRMED = "PAYMENT_CONFIRMED"
+    # Sent to the other party when either side raises a dispute on a
+    # COMPLETED job's settlement.
+    DISPUTE_RAISED = "DISPUTE_RAISED"
     COINS_EARNED = "COINS_EARNED"
     MESSAGE_RECEIVED = "MESSAGE_RECEIVED"
 
@@ -293,18 +307,26 @@ class JobAttachment(Base):
 
 
 class JobPayment(Base):
-    """Proof that a job was paid for — one row per job, at most.
+    """The Cash/QR Dual-Handshake settlement record — one row per job, at
+    most, holding BOTH sides of the confirmation independently:
 
-    The `job_id` unique constraint is the whole point: confirming payment is
-    an operation a provider may well fire twice (a double tap, a retry after
-    a timeout), and the database, not the button, is what makes the second
-    one a no-op instead of a second payment record.
+    * `client_confirmed_at` — the seeker tapping "Job Done": they received
+      the work and paid for it.
+    * `provider_confirmed_at` — the provider tapping "Payment Received":
+      the money actually arrived.
 
-    Deliberately its own table rather than a `paid` flag on Job: a real
-    payment gateway later needs an amount, a method and an external
-    reference, and this already has all three, so integrating one means
-    writing this row from a webhook instead of from a provider tap — the
-    job lifecycle itself does not change.
+    The row is created the moment EITHER side confirms first (whichever
+    happens first leaves the other column null); the job only moves
+    COMPLETED -> CLOSED once both are set — see
+    app.services.payment_service. Each column is independently idempotent
+    the same way the old single-sided confirm was: a double tap or a retry
+    is a no-op, not a second confirmation.
+
+    Deliberately its own table rather than flags on Job: a real payment
+    gateway later needs an amount, a method and an external reference, and
+    this already has all three, so integrating one means writing this row
+    from a webhook instead of from a provider tap — the job lifecycle
+    itself does not change.
     """
 
     __tablename__ = "job_payments"
@@ -312,16 +334,18 @@ class JobPayment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True, index=True)
     # What was actually agreed (the accepted bid's amount), captured at
-    # confirmation time so the record stands on its own.
+    # first-confirmation time so the record stands on its own.
     amount: Mapped[decimal.Decimal] = mapped_column(Numeric(10, 2))
-    method: Mapped[PaymentMethod] = mapped_column(default=PaymentMethod.CASH_ON_COMPLETION)
-    confirmed_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    confirmed_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+    # Only ever set by the provider's confirmation — the client doesn't
+    # report a payment method, only that they paid.
+    method: Mapped[PaymentMethod | None] = mapped_column(default=None)
+    client_confirmed_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
+    provider_confirmed_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
     # A gateway transaction id once there is a gateway. Always None today.
     external_reference: Mapped[str | None] = mapped_column(default=None)
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     job: Mapped["Job"] = relationship(back_populates="payment")
-    confirmed_by: Mapped["User"] = relationship()
 
 
 class Conversation(Base):

@@ -8,15 +8,19 @@ from app.models import Job, JobStatus
 #
 # Note the tail: COMPLETED is *not* terminal. "The provider finished the
 # work" and "the job is over" are two different facts, and collapsing them
-# meant a job closed itself before anyone had been paid. CLOSED is the only
-# terminal state and is only reachable by confirming payment.
+# meant a job closed itself before anyone had been paid. CLOSED is reached
+# only once BOTH sides of the Dual-Handshake settlement (JobPayment) are
+# confirmed. DISPUTED is the other possible exit from COMPLETED, for when
+# one side's claim doesn't match the other's — currently a dead end (see
+# JobStatus.DISPUTED's docstring in models.py).
 ALLOWED_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
     JobStatus.DRAFT: frozenset({JobStatus.PUBLISHED}),
     JobStatus.PUBLISHED: frozenset({JobStatus.BIDS_RECEIVED}),
     JobStatus.BIDS_RECEIVED: frozenset({JobStatus.ACCEPTED}),
     JobStatus.ACCEPTED: frozenset({JobStatus.IN_PROGRESS}),
     JobStatus.IN_PROGRESS: frozenset({JobStatus.COMPLETED}),
-    JobStatus.COMPLETED: frozenset({JobStatus.CLOSED}),
+    JobStatus.COMPLETED: frozenset({JobStatus.CLOSED, JobStatus.DISPUTED}),
+    JobStatus.DISPUTED: frozenset(),
     JobStatus.CLOSED: frozenset(),
 }
 
@@ -27,7 +31,7 @@ OPEN_FOR_BIDS: frozenset[JobStatus] = frozenset({JobStatus.PUBLISHED, JobStatus.
 
 # Nothing may act on a job in one of these — no bids, no transitions, no
 # payment confirmations.
-TERMINAL_STATUSES: frozenset[JobStatus] = frozenset({JobStatus.CLOSED})
+TERMINAL_STATUSES: frozenset[JobStatus] = frozenset({JobStatus.CLOSED, JobStatus.DISPUTED})
 
 
 class InvalidJobTransitionError(Exception):

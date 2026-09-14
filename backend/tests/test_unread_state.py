@@ -196,11 +196,22 @@ class TestUnreadSummary:
         client.post(f"/jobs/{job['id']}/start", headers=provider_headers)
         client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
         client.post(f"/jobs/{job['id']}/payments/confirm", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/payments/confirm-job-done", headers=client_headers)
 
         client_types = {n["type"] for n in client.get("/notifications", headers=client_headers).json()}
         provider_types = {
             n["type"] for n in client.get("/notifications", headers=provider_headers).json()
         }
 
-        assert {"COUNTER_OFFER_RECEIVED", "JOB_STARTED", "JOB_COMPLETED", "PAYMENT_CONFIRMED"} <= client_types
-        assert {"OFFER_ACCEPTED", "COINS_EARNED"} <= provider_types
+        # Provider confirmed first, so the client is the one nudged to
+        # confirm their own half before both sides land on PAYMENT_CONFIRMED.
+        assert {
+            "COUNTER_OFFER_RECEIVED",
+            "JOB_STARTED",
+            "JOB_COMPLETED",
+            "AWAITING_YOUR_CONFIRMATION",
+            "PAYMENT_CONFIRMED",
+        } <= client_types
+        # Both parties are told once the job actually closes, not just the
+        # client — unlike the old single-sided flow.
+        assert {"OFFER_ACCEPTED", "COINS_EARNED", "PAYMENT_CONFIRMED"} <= provider_types

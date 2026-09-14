@@ -46,7 +46,10 @@ def job_read(
     payload.client = participant(job.client)
     payload.matches_my_services = matches_my_services
     payload.open_offer_count = open_offer_count
-    payload.payment_confirmed = job.payment is not None
+    payload.job_done_confirmed = job.payment is not None and job.payment.client_confirmed_at is not None
+    payload.payment_received_confirmed = (
+        job.payment is not None and job.payment.provider_confirmed_at is not None
+    )
     return payload
 
 

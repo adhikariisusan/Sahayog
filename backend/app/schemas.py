@@ -117,7 +117,12 @@ class JobRead(BaseModel):
     # Live offers awaiting the client's decision. Only meaningful to the
     # job's own client, who is the only one allowed to see all the offers.
     open_offer_count: int = 0
-    payment_confirmed: bool = False
+    # The two independent halves of the Dual-Handshake settlement — see
+    # app/services/payment_service.py. The job only reaches CLOSED once
+    # both are true; either alone means it is COMPLETED and waiting on the
+    # other party.
+    job_done_confirmed: bool = False
+    payment_received_confirmed: bool = False
     created_at: datetime.datetime | None = None
 
 
@@ -192,9 +197,11 @@ class PaymentRead(BaseModel):
     id: int
     job_id: int
     amount: decimal.Decimal
-    method: PaymentMethod
-    confirmed_by_user_id: int
-    confirmed_at: datetime.datetime
+    # Only set once the provider has confirmed — null until then, since the
+    # client's confirmation doesn't carry a method.
+    method: PaymentMethod | None = None
+    client_confirmed_at: datetime.datetime | None = None
+    provider_confirmed_at: datetime.datetime | None = None
     external_reference: str | None = None
 
 

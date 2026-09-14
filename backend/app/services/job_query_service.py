@@ -31,6 +31,7 @@ class EngagementStage(str, enum.Enum):
     HIRED = "HIRED"
     WORKING = "WORKING"
     AWAITING_PAYMENT = "AWAITING_PAYMENT"
+    DISPUTED = "DISPUTED"
     CLOSED = "CLOSED"
 
 
@@ -93,6 +94,8 @@ def _stage_for(job: Job, bid: Bid) -> EngagementStage:
             return EngagementStage.WORKING
         case JobStatus.COMPLETED:
             return EngagementStage.AWAITING_PAYMENT
+        case JobStatus.DISPUTED:
+            return EngagementStage.DISPUTED
         case JobStatus.CLOSED:
             return EngagementStage.CLOSED
         case _:

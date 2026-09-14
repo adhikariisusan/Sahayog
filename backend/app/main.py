@@ -103,7 +103,14 @@ from app.services.notification_service import (
     unread_count,
     unread_counts_by_job,
 )
-from app.services.payment_service import PaymentNotAllowedError, confirm_payment, get_payment
+from app.services.payment_service import (
+    DisputeNotAllowedError,
+    PaymentNotAllowedError,
+    confirm_job_done,
+    confirm_payment,
+    get_payment,
+    raise_dispute,
+)
 from app.services.reward_service import (
     InsufficientCoinsError,
     RewardNotFoundError,
@@ -901,11 +908,12 @@ def complete_job(
 ) -> JobRead:
     """The accepted PROVIDER marking the WORK as finished.
 
-    This does not close the job. The money has not moved yet, and the job
-    stays open until the provider confirms they were paid (see
-    POST /jobs/{id}/payments/confirm). Marking work complete used to be the
-    end of the lifecycle, which meant a job closed itself while the provider
-    was still owed.
+    This does not close the job. Settlement hasn't happened in the app yet
+    — the job stays open until BOTH the client's "Job Done" confirmation
+    (POST /jobs/{id}/payments/confirm-job-done) and the provider's "Payment
+    Received" confirmation (POST /jobs/{id}/payments/confirm) are in.
+    Marking work complete used to be the end of the lifecycle, which meant
+    a job closed itself while the provider was still owed.
 
     Atomically: moves the job to COMPLETED, awards coins (idempotent — see
     reward_service.award_job_completion_coins) and notifies both parties.
@@ -966,14 +974,16 @@ def confirm_job_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> PaymentRead:
-    """The accepted PROVIDER confirming they were paid — the only thing
-    that closes a job.
+    """The accepted PROVIDER confirming they were paid — their half of the
+    Cash/QR Dual-Handshake settlement.
 
     Payment happens outside the app (no gateway is integrated), so the
-    person who knows whether money arrived is the provider. Returns 201 on
-    the first confirmation and 200 on any repeat, because `job_payments`
-    has one row per job at the database level: a double tap or a retry can
-    never record a second payment or close the job twice.
+    person who knows whether money arrived is the provider. This alone does
+    NOT close the job — see POST /jobs/{id}/payments/confirm-job-done for
+    the client's half; the job closes once both are in. Returns 201 on the
+    first confirmation and 200 on any repeat, because `job_payments` has
+    one row per job at the database level: a double tap or a retry can
+    never record a second confirmation.
 
     The same endpoint is what a real gateway would call later, with
     `method=GATEWAY` and its transaction id — the state transition and the
@@ -1003,6 +1013,67 @@ def confirm_job_payment(
     if response is not None:
         response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return PaymentRead.model_validate(payment)
+
+
+@app.post("/jobs/{job_id}/payments/confirm-job-done", response_model=PaymentRead)
+def confirm_job_done_route(
+    job_id: int,
+    response: Response = None,  # type: ignore[assignment]
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PaymentRead:
+    """The CLIENT confirming they received the work and paid for it —
+    their half of the Cash/QR Dual-Handshake settlement.
+
+    This alone does NOT close the job — see POST /jobs/{id}/payments/confirm
+    for the provider's half; the job closes once both are in. Returns 201
+    on the first confirmation and 200 on any repeat, the same idempotency
+    shape as the provider's endpoint.
+    """
+    job = _locked_job_or_404(db, job_id)
+
+    try:
+        payment, created = confirm_job_done(db, job, current_user.id)
+    except PaymentNotAllowedError as exc:
+        code = (
+            status.HTTP_403_FORBIDDEN
+            if "Only this job's client" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+    if response is not None:
+        response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return PaymentRead.model_validate(payment)
+
+
+@app.post("/jobs/{job_id}/disputes", response_model=JobRead)
+def raise_job_dispute(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> JobRead:
+    """Either party flagging that the other side's confirmation doesn't
+    match what actually happened. Only legal once the job is COMPLETED.
+
+    Moves the job to DISPUTED — currently a dead end with no resolution
+    path (no admin role/tooling exists in this system yet); that is
+    deliberately a separate, later initiative. This still records who
+    raised it and notifies the other party.
+    """
+    job = _locked_job_or_404(db, job_id)
+
+    try:
+        disputed = raise_dispute(db, job, current_user.id)
+    except DisputeNotAllowedError as exc:
+        code = (
+            status.HTTP_403_FORBIDDEN
+            if "Only this job's client or provider" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+    return job_read(disputed)
 
 
 @app.get("/jobs/{job_id}/payment", response_model=PaymentRead)

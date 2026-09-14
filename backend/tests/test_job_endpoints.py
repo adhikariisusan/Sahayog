@@ -244,12 +244,20 @@ class TestTransitionJob:
             assert response.status_code == 200
             assert response.json()["status"] == expected
 
-        # Marking the work complete is NOT the end — the provider still has
-        # to confirm they were paid.
+        # Marking the work complete is NOT the end — both sides still have
+        # to confirm their half of the Dual-Handshake settlement.
         payment = client.post(f"/jobs/{job_id}/payments/confirm", headers=provider_headers)
         assert payment.status_code == 201
         assert payment.json()["amount"] == "1200.00"
 
+        after_provider_only = client.get(f"/jobs/{job_id}", headers=client_headers).json()
+        assert after_provider_only["status"] == "COMPLETED"
+        assert after_provider_only["payment_received_confirmed"] is True
+        assert after_provider_only["job_done_confirmed"] is False
+
+        client.post(f"/jobs/{job_id}/payments/confirm-job-done", headers=client_headers)
+
         final = client.get(f"/jobs/{job_id}", headers=client_headers).json()
         assert final["status"] == "CLOSED"
-        assert final["payment_confirmed"] is True
+        assert final["job_done_confirmed"] is True
+        assert final["payment_received_confirmed"] is True

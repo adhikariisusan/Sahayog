@@ -21,7 +21,7 @@ Update this file after every meaningful implementation change.
 - Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
 - Chat: REST + WebSocket, conversation auto-created on bid acceptance. Read-receipt/unread tracking (`Message.read_at`) is fully implemented — this was previously mis-documented here as an unreachable/dead column; corrected 2026-09-12 after re-verifying `chat_service.py` directly.
 - Coin rewards: idempotent +10 coins on job completion, redeemable reward catalog, atomic wallet decrement.
-- Payment confirmation: provider-side `confirm_payment` (`CASH_ON_COMPLETION` today, `GATEWAY` reserved), idempotent per job, moves `COMPLETED → CLOSED`.
+- Cash/QR Dual-Handshake payment settlement (backend): `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status (dead end for now, no admin tooling exists yet). Backend only — no mobile screen calls any of this yet, tracked in Next Up.
 - Contact-info privacy: phone number only ever surfaced via `contact_service`, gated to accepted provider + completed/closed job.
 - Location/ETA: Haversine distance + estimated travel time, no PostGIS.
 - Auth: email/password + JWT end to end (backend + mobile).
@@ -43,6 +43,7 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 `ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
 before starting):
 
+- **Mobile UI for the Dual-Handshake settlement (Phase 1's remaining unit)**: client "Job Done" action on the request-details screen (bare one-tap, mirroring the provider's existing "Payment Received" button — decided 2026-09-14), a "raise a dispute" action for either party once `COMPLETED`, updated `_WhatHappensNext`-style copy on both screens for the new waiting/disputed states, a `DISPUTED` case on `SahayogStatusChip`, and a new mobile `JobPayment`/payment-status fetch (nothing on mobile reads `GET /jobs/{id}/payment` today — this state was never surfaced to mobile before). Backend is fully done and tested — see Completed.
 - Mobile UI for bid withdrawal: a provider-facing "Withdraw offer" action calling `POST /jobs/{id}/bids/{bid_id}/withdraw` (backend done 2026-09-12 — see Completed). `sahayog_status_chip.dart` already renders a `WITHDRAWN` chip, so this is purely wiring an action, not new display work.
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
@@ -77,19 +78,26 @@ Phase 3.
 
 ### Phase 1 — Payment protocol: single-sided confirm → Cash/QR Dual-Handshake
 
-Current: `payment_service.confirm_payment(job, provider_id, ...)` is
-provider-only and closes the job on one tap. Target: both parties confirm
-independently; mismatch routes to a human-reviewed `DISPUTED` state.
+**Backend: done 2026-09-14.** Brainstormed with the user first (three
+decisions locked in before writing code: defer provider-side evidence
+upload — no admin view exists yet to review it; `DISPUTED` ships as a
+genuine dead end for now, no admin/superadmin role built in this pass;
+the client's "Job Done" action mirrors the provider's existing bare
+one-tap pattern exactly, no confirmation dialog).
 
-1. Add `seeker_confirmed_at` alongside the existing provider confirmation on `JobPayment` (new column + migration) instead of the current single confirmation timestamp.
-2. Split `payment_service.confirm_payment` into two calls — `confirm_job_done(job, seeker_id)` and the existing provider-side `confirm_payment(job, provider_id, ...)` — job moves `COMPLETED → CLOSED` only once **both** are set; each call stays idempotent per its own column (mirror the existing `JobPayment.job_id`-unique pattern).
-3. Add `DISPUTED` to `JobStatus` (new migration) and to `job_service.ALLOWED_TRANSITIONS` as reachable from `COMPLETED`/`IN_PROGRESS` via an explicit "raise dispute" action (new endpoint, not automatic) rather than a timeout for the first cut — a timeout-based auto-dispute is a reasonable v2, but adds a scheduler dependency (see Phase 1b below).
-4. New endpoints: `POST /jobs/{id}/payments/confirm-seeker` (mirrors the existing provider confirm route), `POST /jobs/{id}/disputes` (either party, once `COMPLETED`).
-5. Evidence collection (QR screenshot) — depends on Phase 0: attach an optional `JobAttachment` to the payment confirmation call; surface it on the (not-yet-existing) admin dispute view.
-6. Mobile: add a "Job Done" action on the client's job-detail screen parallel to the provider's existing "Payment Received" action; show a pending/mismatch state while only one side has confirmed.
-7. Tests: both-confirm success path, mismatch → `DISPUTED`, idempotency of each independent confirm, that `CLOSED` is still unreachable without both.
+1. ~~Add a second confirmation column~~ **Done.** `JobPayment.confirmed_at`/`confirmed_by_user_id` (single, provider-only) replaced with `client_confirmed_at`/`provider_confirmed_at` (both nullable, independent). `confirmed_by_user_id` dropped entirely rather than duplicated — the confirmer's identity is always derivable from the job (`job.client_id` / `job.accepted_bid.provider_id`), so a separate column would just be a second, driftable source of the same fact. Migration `541cd57da822`, with a real (not hypothetical) downgrade path and a backfill for any pre-existing rows (none existed in this dev DB, but the logic is correct for a real deployment).
+2. ~~Split `confirm_payment` into two calls~~ **Done.** `payment_service.confirm_job_done()` (client) and the existing `confirm_payment()` (provider) — both create-or-update the same `JobPayment` row via a shared `_get_or_create_payment()` helper, both independently idempotent. `_maybe_close()` is the one place that performs `COMPLETED → CLOSED`, and only acts once both columns are set.
+3. ~~Add `DISPUTED`~~ **Done.** New `JobStatus.DISPUTED`, reachable only from `COMPLETED`, zero outgoing transitions (dead end, per the decision above) — `job_service.ALLOWED_TRANSITIONS` and `TERMINAL_STATUSES` both updated.
+4. ~~New endpoints~~ **Done**, with a naming change from what was originally scoped: `POST /jobs/{id}/payments/confirm-job-done` (not `confirm-seeker` — matches the vision's own "Job Done" terminology, clearer). `POST /jobs/{id}/disputes` (either party, `COMPLETED`-only).
+5. **Evidence collection: deferred**, per the brainstorm decision — not built this pass.
+6. **Mobile: not started** — see Next Up. This was deliberately split into its own unit, same pattern as Phase 0.
+7. ~~Tests~~ **Done.** `tests/test_payment_closure.py` rewritten (both-confirm success in either order, idempotency of each independent side, `CLOSED` unreachable without both, a new `TestDisputes` class); `tests/test_job_state_machine.py` extended for the `COMPLETED → DISPUTED` edge and `DISPUTED`'s dead-end terminality; `tests/test_db_constraints.py`, `tests/test_job_endpoints.py`, `tests/test_job_lifecycle_edge_cases.py`, `tests/test_provider_feed.py`, `tests/test_unread_state.py` updated for the new confirmation flow and notification shape. Full suite: 338 passed (up from 310). `alembic check` clean both before writing the migration (confirmed it fails without it) and after (confirmed it passes).
 
-**Phase 1b (defer)**: admin panel for dispute review (`project-overview.md` §3.4) — there is currently no admin/moderation tooling of any kind (`architecture.md` → Scope lists this as out of scope generally). Treat as its own initiative, not a blocker for shipping the dual-handshake mechanics above — a `DISPUTED` job can sit unreviewed correctly, it just won't be actionable by staff until this lands.
+**Notifications**: two new types — `AWAITING_YOUR_CONFIRMATION` (sent to whichever party hasn't confirmed yet, once the other one does) and `DISPUTE_RAISED` (sent to the other party when either side disputes). `PAYMENT_CONFIRMED` now fires to **both** parties once the job actually closes, not just the client — previously only the client was ever notified, since only the provider could ever trigger it.
+
+**API surface change worth flagging**: `JobRead.payment_confirmed: bool` (a single flag, `job.payment is not None`) is now two fields, `job_done_confirmed` and `payment_received_confirmed` — the old single flag was ambiguous the moment a row could exist with only one side set. `PaymentRead.confirmed_at`/`confirmed_by_user_id` similarly became `client_confirmed_at`/`provider_confirmed_at` (no `confirmed_by`). No mobile code depended on either field yet (payment/job-done state wasn't surfaced to mobile at all before this), so nothing broke — but this is the shape mobile's Phase 1 unit needs to build against.
+
+**Phase 1b (still deferred, as decided)**: admin/superadmin role + dispute-resolution tooling. `DISPUTED` is a real, correctly-reached, correctly-notified dead end until this lands — nothing today can move a job out of it.
 
 ### Phase 2 — Job state machine: add `CANCELLED` and `EXPIRED`
 
@@ -140,9 +148,9 @@ Fully independent, lowest risk, can run in parallel with anything above.
 Each blocks exactly one roadmap phase above — resolve before starting that
 phase, not before starting any of the others:
 
-1. Phase 1 timeout-based auto-dispute (1b) vs. explicit-only dispute trigger for the first cut — explicit-only is scoped above as the default; confirm before adding scheduler complexity.
+1. ~~Phase 1 timeout-based auto-dispute vs. explicit-only~~ **Resolved 2026-09-14**: explicit-only, decided and built. No scheduler dependency introduced.
 2. Phase 2: once a `needed_by` date exists on `Job` (see Phase 2 step 3), what's the actual expiry rule — expire exactly on that date, or some grace window after it?
-3. Phase 3/1b: what does "admin" mean in this system today — is there any existing staff/admin role, or does one need to be added to `UserRole` first?
+3. Phase 3/1b: what does "admin" mean in this system today — is there any existing staff/admin role, or does one need to be added to `UserRole` first? **Partially informed by 2026-09-14's brainstorm**: leaning toward a single `is_admin: bool` on `User` (not a two-tier admin/superadmin — no basis yet for a second privilege level, e.g. no refund/gateway concept exists to justify one), but not decided or built — this is exactly the Phase 1b work `DISPUTED` is currently waiting on.
 4. Phase 4: OTP vendor choice (WhatsApp Business API vs. SMS provider vs. email-only first cut) — and whether password auth is kept as a fallback or fully replaced.
 5. Phase 5: self-hosted PostHog vs. Cloud, and event-payload PII review.
 
@@ -280,3 +288,31 @@ phase, not before starting any of the others:
   as a CI step now that it's clean, to catch this class of drift
   automatically going forward — left as a suggestion in Next Up, not
   implemented, since it wasn't what was asked.
+- 2026-09-14: Built Phase 1's backend half — the Cash/QR Dual-Handshake
+  payment settlement. Brainstormed with the user first and locked in three
+  decisions before writing code: defer provider-side evidence upload (no
+  admin view exists to review it yet), ship `DISPUTED` as a genuine dead
+  end this pass (no admin/superadmin role — user's call, after discussing
+  that a single `is_admin` flag would be the right shape *when* it's
+  built, not now), client's "Job Done" mirrors the provider's existing
+  bare one-tap action exactly. `JobPayment.confirmed_at`/`confirmed_by_user_id`
+  (single, provider-only) became `client_confirmed_at`/`provider_confirmed_at`
+  (both independent, nullable) — `confirmed_by_user_id` dropped entirely
+  since the confirmer's identity is always derivable from the job.
+  `payment_service.confirm_job_done()`/`confirm_payment()` are the two
+  idempotent halves; `_maybe_close()` performs `COMPLETED → CLOSED` only
+  once both are set. New `JobStatus.DISPUTED`, new endpoints
+  (`POST /jobs/{id}/payments/confirm-job-done`, `POST /jobs/{id}/disputes`),
+  two new notification types. Migration `541cd57da822` — real downgrade
+  path, backfill logic for pre-existing rows (none existed in this dev DB).
+  Hit one real bug mid-way: forgot a dangling `confirmed_by: relationship()`
+  still pointing at the column I'd just dropped, which broke SQLAlchemy's
+  *entire* mapper configuration (291 of 302 tests failed, not just the
+  payment ones) — diagnosed from the actual traceback
+  (`NoForeignKeysError`) rather than guessing, fixed by removing the
+  now-dangling relationship, back to a clean fix in one step. Rewrote
+  `tests/test_payment_closure.py` fully (order-independence, both-sides
+  idempotency, a new `TestDisputes` class) and updated five other test
+  files whose fixtures assumed the old single-sided flow. Full suite: 338
+  passed (up from 310). `alembic check` clean. Mobile is next — see Next
+  Up — deliberately split into its own unit, same pattern as Phase 0.

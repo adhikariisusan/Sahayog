@@ -189,6 +189,8 @@ class TestProviderEngagements:
         client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
         assert stage() == "AWAITING_PAYMENT"
         client.post(f"/jobs/{job['id']}/payments/confirm", headers=provider_headers)
+        assert stage() == "AWAITING_PAYMENT"
+        client.post(f"/jobs/{job['id']}/payments/confirm-job-done", headers=client_headers)
         assert stage() == "CLOSED"
 
     def test_a_provider_who_lost_the_job_sees_it_as_not_selected(self, client, register) -> None:

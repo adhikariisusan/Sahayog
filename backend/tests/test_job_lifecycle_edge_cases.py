@@ -199,6 +199,7 @@ class TestStaleScreensCannotAct:
         client.post(f"/jobs/{job['id']}/start", headers=provider_headers)
         client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
         client.post(f"/jobs/{job['id']}/payments/confirm", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/payments/confirm-job-done", headers=client_headers)
 
         assert client.post(f"/jobs/{job['id']}/start", headers=provider_headers).status_code == 400
         assert client.post(f"/jobs/{job['id']}/complete", headers=provider_headers).status_code == 400

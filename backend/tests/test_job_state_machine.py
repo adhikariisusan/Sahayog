@@ -12,9 +12,12 @@ VALID_TRANSITIONS = {
     (JobStatus.BIDS_RECEIVED, JobStatus.ACCEPTED),
     (JobStatus.ACCEPTED, JobStatus.IN_PROGRESS),
     (JobStatus.IN_PROGRESS, JobStatus.COMPLETED),
-    # COMPLETED means the work is finished, not that the job is over: the
-    # provider still has to be paid. Confirming payment is what closes it.
+    # COMPLETED means the work is finished, not that the job is over: both
+    # sides still have to confirm their half of the Dual-Handshake
+    # settlement. That's what closes it — or, if the two sides don't agree,
+    # either party can dispute it instead.
     (JobStatus.COMPLETED, JobStatus.CLOSED),
+    (JobStatus.COMPLETED, JobStatus.DISPUTED),
 }
 
 ALL_PAIRS = [(a, b) for a in JobStatus for b in JobStatus]
@@ -78,25 +81,36 @@ def test_full_lifecycle_sequence_succeeds_in_order() -> None:
         assert job.status == target
 
 
-def test_completed_is_not_terminal_and_leads_only_to_closed() -> None:
-    """Marking the work complete must not end the job — the money hasn't
-    moved yet. CLOSED is the only place COMPLETED can go."""
+def test_completed_is_not_terminal_and_leads_only_to_closed_or_disputed() -> None:
+    """Marking the work complete must not end the job — settlement hasn't
+    happened yet. CLOSED and DISPUTED are the only places COMPLETED can go."""
     for target in JobStatus:
         job = make_job(JobStatus.COMPLETED)
-        if target is JobStatus.CLOSED:
+        if target in (JobStatus.CLOSED, JobStatus.DISPUTED):
             transition_job_status(job, target)
-            assert job.status is JobStatus.CLOSED
+            assert job.status is target
             continue
         with pytest.raises(InvalidJobTransitionError):
             transition_job_status(job, target)
 
 
-def test_closed_is_the_only_terminal_state() -> None:
+def test_closed_is_a_terminal_state() -> None:
     job = make_job(JobStatus.CLOSED)
     for target in JobStatus:
         with pytest.raises(InvalidJobTransitionError):
             transition_job_status(job, target)
         assert job.status is JobStatus.CLOSED
+
+
+def test_disputed_is_a_dead_end_for_now() -> None:
+    """No resolution path exists yet — see JobStatus.DISPUTED's docstring.
+    This test exists so building one later is a deliberate change to
+    ALLOWED_TRANSITIONS, not a silent gap left open by accident."""
+    job = make_job(JobStatus.DISPUTED)
+    for target in JobStatus:
+        with pytest.raises(InvalidJobTransitionError):
+            transition_job_status(job, target)
+        assert job.status is JobStatus.DISPUTED
 
 
 def test_no_transition_skips_a_step() -> None:

@@ -164,23 +164,17 @@ class TestOfferConstraintsAreEnforcedByTheDatabase:
                 self._insert_bid(conn, job_id, other_provider, 95, "ACCEPTED")
 
     def test_a_job_cannot_have_two_payments(self, pg_engine) -> None:
-        job_id, provider_id = self._job_and_provider(pg_engine)
+        job_id, _ = self._job_and_provider(pg_engine)
 
         with pg_engine.begin() as conn:
             conn.execute(
-                text(
-                    "INSERT INTO job_payments (job_id, amount, method, confirmed_by_user_id) "
-                    "VALUES (:job_id, 100, 'CASH_ON_COMPLETION', :user_id)"
-                ),
-                {"job_id": job_id, "user_id": provider_id},
+                text("INSERT INTO job_payments (job_id, amount) VALUES (:job_id, 100)"),
+                {"job_id": job_id},
             )
 
         with pytest.raises(IntegrityError):
             with pg_engine.begin() as conn:
                 conn.execute(
-                    text(
-                        "INSERT INTO job_payments (job_id, amount, method, confirmed_by_user_id) "
-                        "VALUES (:job_id, 100, 'CASH_ON_COMPLETION', :user_id)"
-                    ),
-                    {"job_id": job_id, "user_id": provider_id},
+                    text("INSERT INTO job_payments (job_id, amount) VALUES (:job_id, 100)"),
+                    {"job_id": job_id},
                 )
