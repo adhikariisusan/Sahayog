@@ -69,11 +69,17 @@ class FakeUserRepository implements UserRepository {
 
   User user;
 
+  /// Set to make the next `updateMe` call fail with any error, so tests can
+  /// assert the UI shows what actually happened rather than a fixed
+  /// generic message.
+  Object? failure;
+
   @override
   Future<User> getMe() async => user;
 
   @override
   Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async {
+    if (failure != null) throw failure!;
     user = User(
       id: user.id,
       email: user.email,
@@ -90,11 +96,19 @@ class FakeProviderCategoryRepository implements ProviderCategoryRepository {
 
   final List<Category> categories;
 
+  /// Set to make the next `updateMyCategories` call fail with any error, so
+  /// tests can assert the UI shows what actually happened rather than a
+  /// fixed generic message.
+  Object? failure;
+
   @override
   Future<List<Category>> getMyCategories() async => categories;
 
   @override
-  Future<List<Category>> updateMyCategories(List<String> categoryIds) async => categories;
+  Future<List<Category>> updateMyCategories(List<String> categoryIds) async {
+    if (failure != null) throw failure!;
+    return categories;
+  }
 }
 
 class FakeBidRepository implements BidRepository {
@@ -183,6 +197,11 @@ class FakeRewardRepository implements RewardRepository {
   final List<Reward> rewards;
   final List<CoinTransaction> transactions = [];
 
+  /// Set to make the next `redeem` call fail with any error, so tests can
+  /// assert the UI shows what actually happened rather than a fixed
+  /// generic message.
+  Object? failure;
+
   @override
   Future<CoinWallet> getWallet() async => CoinWallet(balance: balance);
 
@@ -194,6 +213,7 @@ class FakeRewardRepository implements RewardRepository {
 
   @override
   Future<CoinTransaction> redeem(String rewardId) async {
+    if (failure != null) throw failure!;
     final reward = rewards.firstWhere((r) => r.id == rewardId);
     if (balance < reward.cost) {
       throw Exception('Insufficient balance: have $balance, need ${reward.cost}');
@@ -289,6 +309,11 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
   Job job;
   JobPayment? payment;
 
+  /// Set to make the next lifecycle call (`startWork`, `completeWork`,
+  /// `confirmPaymentReceived`) fail with any error, so tests can assert the
+  /// UI shows what actually happened rather than a fixed generic message.
+  Object? failure;
+
   /// Every payment confirmation attempt, so a test can prove a double tap
   /// reached the backend at most as many times as it was allowed to and
   /// still produced one payment.
@@ -312,12 +337,14 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
 
   @override
   Future<Job> startWork(String jobId) async {
+    if (failure != null) throw failure!;
     job = _withStatus('IN_PROGRESS');
     return job;
   }
 
   @override
   Future<Job> completeWork(String jobId) async {
+    if (failure != null) throw failure!;
     // Deliberately NOT closed: the work is finished, the money is not.
     job = _withStatus('COMPLETED');
     return job;
@@ -325,6 +352,7 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
 
   @override
   Future<JobPayment> confirmPaymentReceived(String jobId) async {
+    if (failure != null) throw failure!;
     paymentConfirmations++;
     // Mirrors the backend: one payment per job however many times this is
     // called, and confirming is what closes the job.
@@ -363,6 +391,11 @@ class FakeJobRepository implements JobRepository {
   /// category filter at all.
   final List<List<String>?> feedRequests = [];
 
+  /// Set to make the next `createJob` call fail with any error, so tests
+  /// can assert the UI shows what actually happened rather than a fixed
+  /// generic message.
+  Object? failure;
+
   @override
   Future<List<Job>> getJobs({List<String>? categoryIds}) async {
     feedRequests.add(categoryIds);
@@ -390,17 +423,20 @@ class FakeJobRepository implements JobRepository {
     double? latitude,
     double? longitude,
     String? address,
-  }) async => Job(
-    id: 'job-${myJobs.length + 1}',
-    title: title,
-    description: description,
-    categoryId: categoryId,
-    offeredAmount: offeredAmount,
-    status: 'PUBLISHED',
-    latitude: latitude,
-    longitude: longitude,
-    address: address,
-  );
+  }) async {
+    if (failure != null) throw failure!;
+    return Job(
+      id: 'job-${myJobs.length + 1}',
+      title: title,
+      description: description,
+      categoryId: categoryId,
+      offeredAmount: offeredAmount,
+      status: 'PUBLISHED',
+      latitude: latitude,
+      longitude: longitude,
+      address: address,
+    );
+  }
 
   @override
   Future<Job> publishJob(String jobId) async => getJob(jobId);
@@ -426,6 +462,11 @@ class FakeChatRepository implements ChatRepository {
   Conversation conversation;
   List<ChatMessage> messages;
 
+  /// Set to make the next `sendMessage` call fail with any error, so tests
+  /// can assert the UI shows what actually happened rather than a fixed
+  /// generic message.
+  Object? failure;
+
   @override
   Future<List<Conversation>> getMyConversations() async => [conversation];
 
@@ -441,6 +482,7 @@ class FakeChatRepository implements ChatRepository {
 
   @override
   Future<ChatMessage> sendMessage({required String conversationId, required String body}) async {
+    if (failure != null) throw failure!;
     final message = ChatMessage(
       id: 'msg-${messages.length + 1}',
       conversationId: conversationId,

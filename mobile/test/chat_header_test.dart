@@ -7,6 +7,7 @@ import 'package:sahayog_mobile/domain/entities/chat_message.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/participant.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
@@ -154,5 +155,32 @@ void main() {
 
     expect(find.text('Agreed price: Rs. 800.00.'), findsOneWidget);
     expect(find.text('On my way'), findsOneWidget);
+  });
+
+  testWidgets('a failed send shows what actually happened, not a fixed guess', (tester) async {
+    final conversation = _conversationSeenBy(fakeProviderParticipant);
+    final chatRepository = FakeChatRepository(conversation: conversation)
+      ..failure = const AppFailure(FailureKind.rejected, 'This conversation is no longer open.');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeClientUser)),
+          notificationRepositoryProvider.overrideWithValue(FakeNotificationRepository()),
+          jobRepositoryProvider.overrideWithValue(FakeJobRepository(myJobs: const [_job])),
+          chatRepositoryProvider.overrideWithValue(chatRepository),
+        ],
+        child: MaterialApp(
+          home: ChatScreen(conversation: conversation, jobTitle: 'Fix leaking sink'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This conversation is no longer open.'), findsOneWidget);
+    expect(find.text('Unable to send message. Please try again.'), findsNothing);
   });
 }

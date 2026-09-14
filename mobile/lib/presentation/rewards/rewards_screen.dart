@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
@@ -90,8 +91,12 @@ class _RewardCardState extends ConsumerState<_RewardCard> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to redeem this reward. Please try again.')));
+        // A redeem can genuinely fail for a specific, actionable reason
+        // (not enough coins) — showing a fixed "try again" hides exactly
+        // the thing the person needs to know.
+        final message =
+            error is AppFailure ? error.message : 'Unable to redeem this reward. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isRedeeming = false);

@@ -4,6 +4,7 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_screen.dart';
 import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
@@ -169,9 +170,14 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
     } catch (error) {
       _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("That didn't go through. We've refreshed this job — please check it.")),
-        );
+        // A lifecycle action can fail for a specific, real reason (the
+        // wrong stage to confirm payment at, a settlement already
+        // disputed) — show that instead of a fixed guess, still followed
+        // by the refresh so the screen reflects the truth either way.
+        final message = error is AppFailure
+            ? error.message
+            : "That didn't go through. We've refreshed this job — please check it.";
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -250,8 +256,8 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
       _refresh();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to open chat right now.')));
+        final message = error is AppFailure ? error.message : 'Unable to open chat right now.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }

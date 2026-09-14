@@ -7,6 +7,7 @@ import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/chat_message.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/chat_repository.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
@@ -127,8 +128,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _scrollToBottom();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to send message. Please try again.')));
+        final message =
+            error is AppFailure ? error.message : 'Unable to send message. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isSending = false);

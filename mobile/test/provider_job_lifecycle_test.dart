@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/contact_repository.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
@@ -181,6 +182,25 @@ void main() {
     // A second attempt from a stale screen resolves to the same payment.
     await lifecycle.confirmPaymentReceived(lifecycle.job.id);
     expect(lifecycle.payment!.id, 'pay-1');
+  });
+
+  testWidgets('a failed lifecycle action shows what actually happened, not a fixed guess', (
+    tester,
+  ) async {
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob)
+      ..failure = const AppFailure(FailureKind.rejected, 'This job is no longer yours to start.');
+    await _pumpMyJobs(tester, lifecycle);
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start work'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This job is no longer yours to start.'), findsOneWidget);
+    expect(
+      find.text("That didn't go through. We've refreshed this job — please check it."),
+      findsNothing,
+    );
   });
 }
 

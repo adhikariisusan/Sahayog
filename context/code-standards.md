@@ -34,6 +34,14 @@
 - **State management**: plain Riverpod, no codegen, no `StateNotifier`/`AsyncNotifier`. Standard shape per feature: `Provider<XRemoteDataSource>` → `Provider<XRepository>` → `FutureProvider`/`FutureProvider.family` for reads, with an explicit `ref.invalidate(...)` after each mutating call (there is no auto-refetch). Purely local/ephemeral UI state (spinners, tab index) stays `StatefulWidget`/`setState` — don't promote it to a provider.
 - **Session-scoped providers must be invalidated on login/logout** — see the account-scoped provider list in `architecture.md` → Mobile Architecture. Adding a new account-scoped `FutureProvider` means adding it to that invalidation list in both `auth_screen.dart` and `profile_screen.dart`, or stale cross-account data leaks after a role switch.
 - **`ref` lifecycle**: never touch `ref` inside `dispose()`. Capture anything teardown needs (e.g. a repository instance) in `initState()` via `ref.read(...)`, then use the captured value in `dispose()`. Guard any `setState` after an `await` with `mounted`.
+- **Never assume a fixed cause in a `catch` block.** A bare `catch (error) { showSnackBar('X happened') }` that always shows the same hardcoded message regardless of what `error` actually is has caused real, confusing, reported bugs more than once (e.g. every failed "take this job" attempt claiming "someone else took it," even for a network timeout). Every remote-data-source failure surfaces as a typed `AppFailure` (`domain/failures/app_failure.dart`) whose `.message` is already written for a person and safe to render directly — check `error is AppFailure` and show `error.message`, falling back to a generic line only for a genuinely non-`AppFailure` error:
+  ```dart
+  } catch (error) {
+    final message = error is AppFailure ? error.message : 'Unable to <do the thing>. Please try again.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+  ```
+  This isn't optional polish — a masked error is actively misleading (it asserts a specific, false cause) and makes the real bug undiagnosable from a user's bug report alone.
 
 ## Styling
 

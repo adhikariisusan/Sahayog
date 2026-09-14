@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/common/category_icons.dart';
@@ -75,7 +76,8 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
         Navigator.of(context).popUntil(ModalRoute.withName(AuthGate.routeName));
       }
     } catch (error) {
-      setState(() => _errorMessage = 'Unable to post your request. Please try again.');
+      final message = error is AppFailure ? error.message : 'Unable to post your request. Please try again.';
+      setState(() => _errorMessage = message);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/rewards_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
@@ -68,5 +69,25 @@ void main() {
 
     final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Redeem'));
     expect(button.onPressed, isNull);
+  });
+
+  testWidgets('a failed redeem shows what actually happened, not a fixed guess', (
+    WidgetTester tester,
+  ) async {
+    final fakeRepository = FakeRewardRepository(balance: 50, rewards: const [_reward])
+      ..failure = const AppFailure(FailureKind.rejected, 'This reward is no longer available.');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [rewardRepositoryProvider.overrideWithValue(fakeRepository)],
+        child: const MaterialApp(home: RewardsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Redeem'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This reward is no longer available.'), findsOneWidget);
+    expect(find.text('Unable to redeem this reward. Please try again.'), findsNothing);
   });
 }

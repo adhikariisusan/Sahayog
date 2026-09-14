@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
+import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_tree.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
@@ -55,8 +56,14 @@ class _ProviderServicesScreenState extends ConsumerState<ProviderServicesScreen>
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Services updated.')));
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Unable to save your services. Please try again.')));
+        // Show what actually failed rather than a fixed generic line — a
+        // real permission problem, a validation error, or a network
+        // failure are three different things a provider (or whoever is
+        // debugging this) needs to tell apart. AppFailure.message is
+        // written for a person and safe to render directly.
+        final message =
+            error is AppFailure ? error.message : 'Unable to save your services. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

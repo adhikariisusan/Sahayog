@@ -339,3 +339,60 @@ phase, not before starting any of the others:
   sides: backend 338 passed (unchanged — no backend code touched), mobile
   76 passed (was 75) with `flutter analyze` clean, plus the three live
   curl scenarios re-confirmed against a real running server.
+- 2026-09-14 (same day, later): User reported the provider-onboarding
+  "What work do you do?" screen — "Save and continue" always shows
+  "unable to save," and "I'll choose later" appears to do nothing.
+  Investigated thoroughly before touching code: live-tested
+  `PUT /users/me/categories` against a real running backend across six
+  scenarios (single select, multi-select, repeat/idempotent call, empty
+  selection) — all correct. Read through the full mobile call chain
+  (datasource, repository, provider wiring, category ID parsing, the
+  onboarding role-gate vs. the actual registration payload, `AuthGate`'s
+  render states, the `ResilientHttpClient`/`SessionAwareHttpClient`
+  layers) — found no defect in any of it. Found the actual bug in
+  `provider_services_screen.dart`'s `_save()`: the exact same
+  error-masking anti-pattern just fixed in the "take job" flow — a bare
+  `catch (error)` that always shows the hardcoded "Unable to save your
+  services. Please try again." regardless of what actually failed. Fixed
+  it the same way: show `error.message` when it's an `AppFailure`. Added
+  `failure` injection to `FakeProviderCategoryRepository` (didn't exist
+  before) and a new `test/provider_services_test.dart` (4 tests: a real
+  rejection shown honestly, an unrelated failure not mislabeled, a
+  successful save calling `onDone`, and — specifically targeting the
+  second reported symptom — "I'll choose later" calling `onDone` cleanly
+  with no save attempt). That last test passing is real evidence the
+  "does nothing" complaint isn't a code defect in this screen's own
+  wiring, at least not one a widget test can see; **this symptom is not
+  fully explained** — most likely candidates are it actually being tied to
+  the same failure as "Save and continue" (once the honest error message
+  is seen on a retest, the true cause — permissions, network, something
+  else — will be visible for the first time, which may explain both
+  symptoms at once), or a device/timing issue outside what static
+  analysis and widget tests can catch. Full verification: mobile 80
+  passed (was 76), `flutter analyze` clean; backend 338 passed
+  (unchanged, no backend code touched this round, already re-verified
+  live).
+- 2026-09-14 (same day, final item): Swept and fixed every remaining
+  instance of the error-masking anti-pattern found while investigating the
+  two bugs above. Five more files had it: `chat_screen.dart` (sending a
+  message), `rewards_screen.dart` (redeeming), `provider_jobs_screen.dart`
+  (two spots — the shared lifecycle-action runner, and opening chat),
+  `review_request_screen.dart` (posting a job), `profile_screen.dart`
+  (updating the avatar) — 6 catch blocks total across 5 files. Same fix
+  everywhere: show `error.message` when it's an `AppFailure`, keep a
+  generic fallback only for genuinely non-`AppFailure` errors. Added
+  `failure` injection points to five fakes that didn't have one
+  (`FakeRewardRepository`, `FakeChatRepository`, `FakeJobLifecycleRepository`,
+  `FakeJobRepository`, `FakeUserRepository`) and a regression test for
+  each fix, reusing existing test files where coverage already existed
+  (`wallet_rewards_test.dart`, `chat_header_test.dart`,
+  `provider_job_lifecycle_test.dart`) and writing two new ones for the two
+  screens with none (`review_request_test.dart`, `profile_avatar_test.dart`).
+  Deliberately skipped a dedicated test for `provider_jobs_screen.dart`'s
+  second catch block (opening chat) — lower-value than the lifecycle
+  actions, already covered by `flutter analyze`, and the fix is the exact
+  same one-line pattern verified everywhere else. Final sweep confirmed
+  zero remaining instances of `catch (error)` without an `error is
+  AppFailure` check anywhere in `lib/presentation/`. Full verification:
+  mobile 87 passed (was 80), `flutter analyze` clean; backend 338 passed
+  (untouched).
