@@ -14,8 +14,10 @@ Update this file after every meaningful implementation change.
 - Not recorded as of this write-up — set this to whatever feature unit is
   actively being built next, and keep it current. As of 2026-09-14, every
   previously backend-only capability with mobile UI still outstanding (bid
-  withdrawal, job delete/edit/cancel, Dual-Handshake settlement) is now
-  done end to end — see Next Up for what's unblocked and unstarted.
+  withdrawal, job delete/edit/cancel, Dual-Handshake settlement) is done
+  end to end, and the location/maps feature (GPS, map picker, address
+  search, saved addresses) is built and live — see Next Up for what's
+  unblocked and unstarted.
 
 ## Completed
 
@@ -51,7 +53,6 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 before starting):
 
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
-- Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
 - Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #1).
 - Consider adding `alembic check` (not just `alembic upgrade head`) as its own CI step now that it passes cleanly — would catch this exact class of model/migration drift automatically on future changes, rather than only on manual verification. Not done; a suggestion surfaced while fixing the drift below.
@@ -194,6 +195,28 @@ phase, not before starting any of the others:
 - **Cloudflare R2 over AWS S3** — see Roadmap → Phase 0 step 1. `storage_service.py` is written against the S3 API generically (via `boto3`), so switching to real S3 later is a config change (clear `OBJECT_STORAGE_ENDPOINT_URL`), not a rewrite.
 
 ## Session Notes
+
+- 2026-09-14 (earliest item this day): User reported "No internet
+  connection. Check your network and try again." on login, despite the
+  backend being up. Traced the real login/network path first rather than
+  guessing (`ResilientHttpClient`, `AppFailure.offline`, `AppConfig.apiBaseUrl`)
+  and confirmed the classification logic itself was correct — the actual
+  cause was environmental, not a code bug. Two stacked issues: (1)
+  `mobile/dev.json` (gitignored, per-machine — see `run_device.sh`'s own
+  header comment, which already documented this exact failure mode) held a
+  stale LAN IP from a previous network, unreachable from the phone; fixed
+  by regenerating it with the Mac's current IP. (2) The Docker backend
+  (`backend-backend-1`) turned out to be running a **10-day-stale image**
+  (built 2026-09-04, confirmed via `docker ps` and by diffing
+  `/openapi.json` against current `main.py` — missing routes going back
+  through nearly this entire session's worth of work); rebuilt with
+  `docker compose down` + `docker compose up --build` (stopping the
+  conflicting native Homebrew Postgres on 5432 first, restarting it after,
+  per the documented port-conflict gotcha). Neither issue was a code
+  change — both were stale local dev state — but they blocked every
+  feature built afterward this session from actually being reachable, so
+  this rebuild step was repeated at the end of each later unit below
+  whenever backend routes changed.
 
 - 2026-09-14 (later still, final item): Built the location/maps feature end
   to end (backend + mobile) using Geoapify, per an explicit implementation
