@@ -152,25 +152,28 @@ void main() {
   });
 
   group('keyboard', () {
-    testWidgets('the Set Location dialog survives the keyboard on a small screen', (tester) async {
+    testWidgets('the location picker survives the keyboard on a small screen', (tester) async {
       await _pumpShell(tester, provider: true, size: const Size(360, 640));
 
       // Profile is the last tab in the provider shell.
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('My location'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text('Latitude'), findsOneWidget);
+      expect(find.text('Set location'), findsOneWidget);
 
-      // A keyboard taking half the screen used to overflow the dialog's
-      // non-scrollable Column straight over the fields being typed into.
+      // A keyboard taking half the screen used to overflow the old manual
+      // lat/lng dialog's non-scrollable Column; the picker's search field
+      // and bottom confirm panel must survive the same squeeze.
       final dpr = tester.view.devicePixelRatio;
       tester.view.viewInsets = FakeViewPadding(bottom: 300 * dpr);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Latitude'), findsOneWidget);
+      expect(find.text('Set location'), findsOneWidget);
     });
   });
 

@@ -180,6 +180,23 @@ curl -s $BASE/jobs/$JOB_ID/contact -H "Authorization: Bearer $PROVIDER_TOKEN"
 full, current list with inline comments on what's required vs. optional
 (the `OBJECT_STORAGE_*` block is optional; leaving it blank returns a clean
 503 on attachment upload only, per `architecture.md` → Storage Model).
+`GEOAPIFY_API_KEY` is the same shape: optional, and leaving it blank
+returns a clean 503 from `GET /geocode/autocomplete`/`GET /geocode/reverse`
+only — nothing else depends on it. This key is server-side only and never
+reaches mobile; it is a *different* key from the one below.
+
+**Mobile map tiles** — a *separate*, client-facing Geoapify key, since a
+map widget requests tiles directly from the device (see `ui-context.md` →
+Location & Maps for why this one can't be kept server-side the way the
+one above is). Set once per machine, not per `dart-define` invocation:
+
+```bash
+export GEOAPIFY_API_KEY=your-tile-key   # add to your shell profile
+./run_device.sh                          # picks it up automatically
+```
+
+Leaving it unset falls back to plain OpenStreetMap tiles with zero config —
+nothing breaks, maps just look plainer.
 
 **CI** (`.github/workflows/ci.yml`): two independent jobs on
 `ubuntu-latest`, triggered on push/PR to `main` — **backend** (ephemeral

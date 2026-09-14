@@ -34,6 +34,7 @@ from app.models import (
     NotificationType,
     ProviderCategory,
     Reward,
+    SavedAddress,
     User,
     UserRole,
 )
@@ -46,6 +47,7 @@ from app.schemas import (
     ContactRead,
     ConversationRead,
     DisputeResolveRequest,
+    GeocodeSuggestion,
     JobAttachmentRead,
     JobCancelRequest,
     JobCreate,
@@ -66,6 +68,8 @@ from app.schemas import (
     ProviderCategoriesUpdate,
     RegisterRequest,
     RewardRead,
+    SavedAddressCreate,
+    SavedAddressRead,
     TokenResponse,
     UserLocationUpdate,
     UserProfileUpdate,
@@ -93,6 +97,8 @@ from app.services.chat_service import (
     unread_message_predicates,
 )
 from app.services.contact_service import ContactNotAvailableError, get_client_contact_for_provider
+from app.services.geocoding_service import GeocodingNotConfiguredError, GeocodingUpstreamError
+from app.services import geocoding_service
 from app.services.job_attachment_service import InvalidAttachmentError, build_storage_key, validate_attachment
 from app.services.job_query_service import open_jobs_for, provider_engagements
 from app.services.job_service import (
@@ -291,6 +297,102 @@ def update_my_location(
     db.commit()
     db.refresh(current_user)
     return current_user
+
+
+@app.get("/geocode/autocomplete", response_model=list[GeocodeSuggestion])
+async def geocode_autocomplete(
+    query: str = Query(min_length=1, max_length=200),
+    near_lat: float | None = Query(default=None),
+    near_lon: float | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+) -> list[GeocodeSuggestion]:
+    """Address suggestions as the client types — proxied through Geoapify
+    server-side so the mobile app never holds a key that can search (see
+    app/services/geocoding_service.py). Auth-required like every other
+    route, purely so an anonymous caller can't spend the project's quota.
+    """
+    try:
+        results = await geocoding_service.autocomplete(query, near_lat=near_lat, near_lon=near_lon)
+    except GeocodingNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except GeocodingUpstreamError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    return [GeocodeSuggestion(**r) for r in results]
+
+
+@app.get("/geocode/reverse", response_model=GeocodeSuggestion)
+async def geocode_reverse(
+    lat: float,
+    lon: float,
+    current_user: User = Depends(get_current_user),
+) -> GeocodeSuggestion:
+    """The best address for a coordinate — what the map picker resolves to
+    as it's panned or as "use my current location" is used."""
+    try:
+        result = await geocoding_service.reverse(lat, lon)
+    except GeocodingNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except GeocodingUpstreamError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    return GeocodeSuggestion(**result)
+
+
+_MAX_SAVED_ADDRESSES = 15
+
+
+@app.get("/users/me/addresses", response_model=list[SavedAddressRead])
+def list_my_addresses(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[SavedAddress]:
+    return list(
+        db.scalars(
+            select(SavedAddress)
+            .where(SavedAddress.user_id == current_user.id)
+            .order_by(SavedAddress.created_at.desc())
+        )
+    )
+
+
+@app.post("/users/me/addresses", response_model=SavedAddressRead, status_code=status.HTTP_201_CREATED)
+def create_my_address(
+    payload: SavedAddressCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SavedAddress:
+    existing_count = db.scalar(
+        select(func.count()).select_from(SavedAddress).where(SavedAddress.user_id == current_user.id)
+    )
+    if existing_count and existing_count >= _MAX_SAVED_ADDRESSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"You can save up to {_MAX_SAVED_ADDRESSES} addresses. Delete one to add another.",
+        )
+
+    address = SavedAddress(
+        user_id=current_user.id,
+        label=payload.label.strip(),
+        address=payload.address.strip(),
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+    )
+    db.add(address)
+    db.commit()
+    db.refresh(address)
+    return address
+
+
+@app.delete("/users/me/addresses/{address_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_address(
+    address_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    address = db.get(SavedAddress, address_id)
+    if address is None or address.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved address not found")
+    db.delete(address)
+    db.commit()
 
 
 @app.get("/categories", response_model=list[CategoryRead])

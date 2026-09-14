@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     object_storage_public_base_url: str = ""
     object_storage_upload_timeout_seconds: int = 10
 
+    # Geoapify — autocomplete/reverse-geocoding proxy (app/services/geocoding_service.py).
+    # This key is used server-side only; it is never sent to the mobile
+    # client. The mobile app's own map-tile key is a separate concern,
+    # supplied to the Flutter build via --dart-define, not through here.
+    geoapify_api_key: str = ""
+    geoapify_request_timeout_seconds: int = 8
+
     @property
     def allowed_attachment_mime_types_list(self) -> list[str]:
         return [t.strip() for t in self.allowed_attachment_mime_types.split(",") if t.strip()]
@@ -59,6 +66,10 @@ class Settings(BaseSettings):
             and self.object_storage_secret_access_key
             and self.object_storage_public_base_url
         )
+
+    @property
+    def geoapify_configured(self) -> bool:
+        return bool(self.geoapify_api_key)
 
     @property
     def cors_allowed_origins_list(self) -> list[str]:

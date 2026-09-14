@@ -383,3 +383,33 @@ class NotificationReadRequest(BaseModel):
     # this job and saw what changed" actually means.
     job_id: int | None = None
     all: bool = False
+
+
+class GeocodeSuggestion(BaseModel):
+    """One address result — an autocomplete candidate, or the single best
+    match for a reverse-geocoded coordinate. Same shape either way, since
+    both are "here is a place with this label and this coordinate"."""
+
+    formatted: str
+    latitude: float
+    longitude: float
+
+
+class SavedAddressCreate(BaseModel):
+    # What the person calls it ("Home", "Mum's place") — shown instead of
+    # the raw address in the picker, the way a contacts app shows a name
+    # instead of a phone number.
+    label: str = Field(min_length=1, max_length=60)
+    address: str = Field(min_length=1, max_length=500)
+    latitude: float
+    longitude: float
+
+
+class SavedAddressRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    label: str
+    address: str
+    latitude: float
+    longitude: float

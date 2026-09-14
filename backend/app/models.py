@@ -226,6 +226,25 @@ class ProviderCategory(Base):
     category: Mapped["Category"] = relationship(back_populates="provider_categories")
 
 
+class SavedAddress(Base):
+    """A client's own reusable address book entry — "Home", "Office" — so a
+    request's location can be picked instead of re-searched every time.
+    Deliberately its own table rather than fields on User: a person has any
+    number of these, not one."""
+
+    __tablename__ = "saved_addresses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    label: Mapped[str]
+    address: Mapped[str]
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    user: Mapped["User"] = relationship()
+
+
 class Job(Base):
     __tablename__ = "jobs"
 

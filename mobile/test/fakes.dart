@@ -9,6 +9,7 @@ import 'package:sahayog_mobile/domain/entities/chat_message.dart';
 import 'package:sahayog_mobile/domain/entities/coin_wallet.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/domain/entities/disputed_job.dart';
+import 'package:sahayog_mobile/domain/entities/geocode_suggestion.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/job_attachment.dart';
 import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
@@ -16,18 +17,21 @@ import 'package:sahayog_mobile/domain/entities/job_payment.dart';
 import 'package:sahayog_mobile/domain/entities/notification_summary.dart';
 import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
+import 'package:sahayog_mobile/domain/entities/saved_address.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/admin_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/bid_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/category_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/chat_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/geocoding_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/job_attachment_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/job_lifecycle_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/job_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/notification_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/provider_category_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/reward_repository.dart';
+import 'package:sahayog_mobile/domain/repositories/saved_address_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/user_repository.dart';
 
 /// Pumps [widget] and flushes [SplashScreen]'s fixed startup delay.
@@ -693,5 +697,72 @@ class FakeAdminRepository implements AdminRepository {
     calls.add((jobId, outcome, note));
     if (failure != null) throw failure!;
     disputedJobs = disputedJobs.where((job) => job.id != jobId).toList();
+  }
+}
+
+class FakeGeocodingRepository implements GeocodingRepository {
+  FakeGeocodingRepository({this.results = const [], this.reverseResult});
+
+  List<GeocodeSuggestion> results;
+  GeocodeSuggestion? reverseResult;
+
+  /// Set to make the next `search`/`reverseGeocode` call fail with any
+  /// error, so tests can assert the UI shows what actually happened.
+  Object? failure;
+
+  /// Every search query received, in order, so a test can assert a debounce
+  /// collapsed rapid typing into one request rather than one per keystroke.
+  final List<String> searchQueries = [];
+
+  @override
+  Future<List<GeocodeSuggestion>> search(String query, {double? nearLatitude, double? nearLongitude}) async {
+    searchQueries.add(query);
+    if (failure != null) throw failure!;
+    return results;
+  }
+
+  @override
+  Future<GeocodeSuggestion> reverseGeocode({required double latitude, required double longitude}) async {
+    if (failure != null) throw failure!;
+    return reverseResult ??
+        GeocodeSuggestion(formatted: '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}', latitude: latitude, longitude: longitude);
+  }
+}
+
+class FakeSavedAddressRepository implements SavedAddressRepository {
+  FakeSavedAddressRepository({this.addresses = const []});
+
+  List<SavedAddress> addresses;
+
+  /// Set to make the next call fail with any error, so tests can assert the
+  /// UI shows what actually happened rather than a fixed generic message.
+  Object? failure;
+
+  @override
+  Future<List<SavedAddress>> getAddresses() async => addresses;
+
+  @override
+  Future<SavedAddress> createAddress({
+    required String label,
+    required String address,
+    required double latitude,
+    required double longitude,
+  }) async {
+    if (failure != null) throw failure!;
+    final created = SavedAddress(
+      id: 'addr-${addresses.length + 1}',
+      label: label,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+    );
+    addresses = [...addresses, created];
+    return created;
+  }
+
+  @override
+  Future<void> deleteAddress(String addressId) async {
+    if (failure != null) throw failure!;
+    addresses = addresses.where((a) => a.id != addressId).toList();
   }
 }

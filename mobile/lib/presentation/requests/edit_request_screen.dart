@@ -8,6 +8,7 @@ import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/location/location_source_sheet.dart';
 
 /// The client editing a request that's still open for negotiation — only
 /// reachable pre-accept (see [Job.isSettled]), matching the backend's own
@@ -28,10 +29,10 @@ class _EditRequestScreenState extends ConsumerState<EditRequestScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _descriptionController;
   late final TextEditingController _amountController;
-  late final TextEditingController _addressController;
 
   double? _latitude;
   double? _longitude;
+  String? _address;
   bool _isSaving = false;
   String? _errorMessage;
 
@@ -40,17 +41,31 @@ class _EditRequestScreenState extends ConsumerState<EditRequestScreen> {
     super.initState();
     _descriptionController = TextEditingController(text: widget.job.description);
     _amountController = TextEditingController(text: widget.job.offeredAmount);
-    _addressController = TextEditingController(text: widget.job.address ?? '');
     _latitude = widget.job.latitude;
     _longitude = widget.job.longitude;
+    _address = widget.job.address;
   }
 
   @override
   void dispose() {
     _descriptionController.dispose();
     _amountController.dispose();
-    _addressController.dispose();
     super.dispose();
+  }
+
+  Future<void> _setLocation() async {
+    final picked = await showLocationSourceSheet(
+      context,
+      initialLatitude: _latitude,
+      initialLongitude: _longitude,
+      initialAddress: _address,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _latitude = picked.latitude;
+      _longitude = picked.longitude;
+      _address = picked.address;
+    });
   }
 
   Future<void> _save() async {
@@ -66,7 +81,7 @@ class _EditRequestScreenState extends ConsumerState<EditRequestScreen> {
             offeredAmount: _amountController.text.trim(),
             latitude: _latitude,
             longitude: _longitude,
-            address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
+            address: _address,
           );
       ref.invalidate(myJobsProvider);
       ref.invalidate(jobDetailProvider(widget.job.id));
@@ -124,9 +139,48 @@ class _EditRequestScreenState extends ConsumerState<EditRequestScreen> {
                       },
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    SahayogTextField(
-                      labelText: 'Address or landmark (optional)',
-                      controller: _addressController,
+                    AppSurface(
+                      onTap: _setLocation,
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: _address == null
+                                  ? context.colors.primarySoft
+                                  : context.colors.primary.withValues(alpha: 0.1),
+                              borderRadius: AppRadius.mdAll,
+                            ),
+                            child: Icon(
+                              _address == null ? Icons.add_location_alt_outlined : Icons.place_rounded,
+                              color: context.colors.primary,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _address == null ? 'Set location' : 'Location',
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _address ?? 'Helps nearby providers find your job',
+                                  style: theme.textTheme.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: context.colors.textMuted),
+                        ],
+                      ),
                     ),
                     if (_errorMessage != null) ...[
                       const SizedBox(height: AppSpacing.lg),

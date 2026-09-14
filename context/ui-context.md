@@ -346,11 +346,50 @@ over HTTPS.
 
 Not bugs — missing capability, roughly in priority order:
 
-1. **Location is typed as raw lat/lng.** Needs GPS + map picker + saved addresses. The single worst UX problem left.
-2. **No message timestamps** — needs `createdAt` on `ChatMessage`.
-3. **No optimistic send** — a message only appears after the REST call returns.
-4. **No pagination** — the job feed fetches everything, every load.
-5. **No request-flow draft persistence** — leaving mid-flow loses everything.
-6. **No refresh on app resume** — nothing listens to `AppLifecycleState`.
-7. **No push notifications** — REST polling only.
-8. **No ratings** — the core marketplace trust primitive.
+1. **No message timestamps** — needs `createdAt` on `ChatMessage`.
+2. **No optimistic send** — a message only appears after the REST call returns.
+3. **No pagination** — the job feed fetches everything, every load.
+4. **No request-flow draft persistence** — leaving mid-flow loses everything.
+5. **No refresh on app resume** — nothing listens to `AppLifecycleState`.
+6. **No push notifications** — REST polling only.
+7. **No ratings** — the core marketplace trust primitive.
+
+~~Location typed as raw lat/lng~~ — done 2026-09-14: GPS + interactive map
+picker + address search/autocomplete + reverse geocoding + saved addresses,
+via Geoapify. See Location & Maps below.
+
+## Location & Maps
+
+`presentation/location/` — `LocationPickerScreen` (center-pin-on-map,
+search, "use my current location", debounced reverse geocode),
+`SavedAddressesScreen`, and `location_source_sheet.dart`'s
+`showLocationSourceSheet()` (the one shared entry point every
+request-location field uses — "search or pick on map" vs. a saved address).
+Wired into `CreateRequestScreen`, `EditRequestScreen`, and
+`ProfileScreen`'s "My location".
+
+Map tiles: `core/map_tiles.dart`'s `mapTileUrlTemplate()`/`mapAttributionText()`
+— Geoapify (carto style) when `GEOAPIFY_API_KEY` is configured at build
+time, else plain OpenStreetMap tiles with zero config. Every `FlutterMap`
+(the static `SahayogMapCard` and the interactive picker) goes through this
+one helper, plus a `RichAttributionWidget` — never a hardcoded tile URL.
+
+Address search/reverse geocoding are **not** called against Geoapify
+directly from mobile — they go through the backend's `GET
+/geocode/autocomplete` / `GET /geocode/reverse` (`GeocodingRepository`),
+which holds the search-capable Geoapify key server-side (`GEOAPIFY_API_KEY`
+in `backend/.env`, never sent to the app). Only a separate, lower-stakes
+tile-loading key is a build-time mobile secret (see `core/app_config.dart`'s
+`geoapifyApiKey` / `run_device.sh`'s `GEOAPIFY_API_KEY`) — and that one is
+only as secret as any key compiled into a shipped app ever is: keeping it
+out of git (`.env`/`dev.json` are both gitignored) stops it leaking through
+this repo, but a release build can still be decompiled or its traffic
+inspected to recover it. The mitigation is scope, not secrecy — Geoapify's
+own referrer/bundle-ID key restrictions on that key, applied in the
+Geoapify dashboard, not in this codebase. This was a deliberate tradeoff,
+not an oversight.
+
+GPS/permission handling: `core/location_access.dart`'s `LocationAccess`
+(wraps `geolocator`), throwing a typed `LocationAccessException` — kept
+separate from `AppFailure` since it's a device-capability failure, not a
+server response.

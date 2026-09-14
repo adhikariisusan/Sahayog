@@ -38,6 +38,7 @@ Update this file after every meaningful implementation change.
 - Fixed the `Conversation.job_id`/`JobPayment.job_id` model↔migration drift — `alembic check` now passes cleanly (was failing). New migration `e7db12d70e26` replaces each table's hand-written `UniqueConstraint` + separate non-unique index with the single true unique index the models' `unique=True, index=True` actually declares. `models.py` needed no change — the models were already correct; the drift was entirely in how the original migrations were hand-written. `tests/test_migrations.py`'s invariant-index test updated to assert the correct (unique-index) shape for both tables, extended to cover `conversations` too (previously only checked `job_payments`).
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 - Mobile attachment upload: real multipart upload from `RequestDetailsScreen` (client, via a new "Add photo" action) with Camera/Photo Library picker and client-side downscaling; read-only thumbnail gallery on `ProviderJobDetailScreen`. Full Phase 0 (backend + mobile) is done.
+- Location/maps (backend + mobile, done 2026-09-14): real GPS, an interactive map picker, address search/autocomplete, reverse geocoding, and a saved-address book, via Geoapify — closes `ui-context.md`'s former Known UI Gap #1 ("the single worst UX problem left"). See `ui-context.md` → Location & Maps for the component map and the security architecture (search/reverse-geocode proxied server-side through new `GET /geocode/autocomplete`/`GET /geocode/reverse`; only a separate, lower-stakes tile-loading key ships to mobile). New backend `SavedAddress` table/routes (`GET/POST /users/me/addresses`, `DELETE /users/me/addresses/{id}`, capped at 15/user) and `app/services/geocoding_service.py`. Wired into `CreateRequestScreen`, the new `EditRequestScreen`, and `ProfileScreen`'s "My location" (now a real picker instead of a manual lat/lng dialog).
 
 ## In Progress
 
@@ -193,6 +194,78 @@ phase, not before starting any of the others:
 - **Cloudflare R2 over AWS S3** — see Roadmap → Phase 0 step 1. `storage_service.py` is written against the S3 API generically (via `boto3`), so switching to real S3 later is a config change (clear `OBJECT_STORAGE_ENDPOINT_URL`), not a rewrite.
 
 ## Session Notes
+
+- 2026-09-14 (later still, final item): Built the location/maps feature end
+  to end (backend + mobile) using Geoapify, per an explicit implementation
+  plan reviewed with the user first. Key architectural decision, stated to
+  the user directly rather than glossed over: a key embedded in a shipped
+  mobile app (however it's supplied — dart-define, a gitignored local file)
+  can always be extracted from the compiled binary or its network traffic;
+  `.gitignore`/`.env` only keep a key out of *this repo*, a different and
+  narrower protection. Given the user's single Geoapify key had to cover
+  both map tiles (inherently client-facing — a slippy map requests tiles
+  directly from the device) and address search/reverse-geocoding (real,
+  metered quota, no reason to expose it), the split chosen was: proxy
+  search/reverse-geocode through two new backend routes
+  (`GET /geocode/autocomplete`, `GET /geocode/reverse` →
+  `app/services/geocoding_service.py`, mirroring `storage_service.py`'s
+  external-API-wrapper shape exactly) so that key never reaches mobile at
+  all, and accept that the tile-loading key is mobile-facing by necessity —
+  recommended the user create a second, tile-only, referrer/bundle-ID-
+  restricted Geoapify key later to shrink that one's blast radius, since
+  only one key was available this session. Real key values live only in
+  `backend/.env` and `mobile/dev.json` (both pre-existing gitignored files,
+  the same mechanism `API_BASE_URL` already used) — never in a tracked
+  file; `docker-compose.yml` and `run_device.sh` reference the env var name
+  only, `${GEOAPIFY_API_KEY:-}` and a shell-exported var respectively.
+  Backend: new `SavedAddress` model/migration (`be9cca545f2e` — hand-
+  trimmed after `alembic revision --autogenerate` also picked up dozens of
+  unrelated drop statements for the PostGIS/tiger-geocoder Docker image's
+  own lookup tables, not part of this project's schema), `GeocodeSuggestion`
+  schema, `GET/POST /users/me/addresses` + `DELETE .../{id}` (capped at 15,
+  inline in `main.py` — plain CRUD, no dedicated service file, matching how
+  `/users/me/categories` is already handled). Mobile: new `location/`
+  Clean-Architecture slice (`GeocodingRepository`/`SavedAddressRepository`
+  + data/domain layers), `core/location_access.dart` wrapping `geolocator`
+  with a typed `LocationAccessException` (kept separate from `AppFailure` —
+  a device-capability failure, not a server response), `core/map_tiles.dart`
+  (one shared tile-URL/attribution helper — Geoapify when configured, else
+  OpenStreetMap unchanged, so `SahayogMapCard` keeps working with zero
+  config), `LocationPickerScreen` (center-pin-on-map, debounced search with
+  a stale-result guard via a generation counter, debounced reverse-geocode
+  on pan, "use my current location", every failure path — permission
+  denied/denied-forever/service-disabled/timeout/network — gets real UI),
+  `SavedAddressesScreen`, and `location_source_sheet.dart`'s
+  `showLocationSourceSheet()` (the one shared "search/pick on map vs. a
+  saved address" entry point `CreateRequestScreen`, the new
+  `EditRequestScreen`, and nothing else needs — kept as a single reusable
+  helper rather than duplicated per screen). `ProfileScreen`'s "My
+  location" now pushes the real picker instead of the old manual lat/lng
+  dialog. New `geolocator` dependency (the only new package — GPS and
+  permission checks are both built into it, so `permission_handler` wasn't
+  added separately); Android gained `ACCESS_FINE_LOCATION`/
+  `ACCESS_COARSE_LOCATION`, iOS gained `NSLocationWhenInUseUsageDescription`.
+  `savedAddressesProvider` added to `session_reset.dart`'s account-scoped
+  invalidation list per `code-standards.md`'s rule for new non-autoDispose
+  `FutureProvider`s. Deliberately did not attempt pixel-level `flutter_map`
+  drag-gesture widget tests (no existing precedent in this suite for
+  pumping a map widget, and real network tile fetches inside a test run are
+  a stability risk not worth taking) — backed instead by full backend test
+  coverage (`tests/test_geocoding.py`, `tests/test_saved_addresses.py`) and
+  mobile tests around everything that doesn't require rendering a live map
+  (`test/saved_addresses_test.dart`, `FakeGeocodingRepository`/
+  `FakeSavedAddressRepository` in `test/fakes.dart`); the interactive
+  picker itself was verified by hand on a running build instead. One
+  existing test needed updating for the same reason any UI-shape change
+  does: `device_metrics_test.dart`'s keyboard-overflow regression guard
+  targeted the old "Where are you working from?" manual dialog by name;
+  retargeted to the new picker screen (its real successor), confirmed it
+  still passes bounded (non-`pumpAndSettle`) pumps rather than risk an
+  indefinite wait on a real tile fetch. Full verification: backend 414
+  passed (up from 393), `alembic upgrade head` applied clean; mobile 121
+  passed (up from 100 before this unit — includes the prior unit's 15 new
+  tests), `flutter analyze` clean. Rebuilt the Docker backend afterward so
+  the new routes are actually live (same step as the previous unit).
 
 - 2026-09-14 (later still): Brought mobile UI up to parity with three
   backend-only capabilities — bid withdrawal, job delete/edit/cancel, and

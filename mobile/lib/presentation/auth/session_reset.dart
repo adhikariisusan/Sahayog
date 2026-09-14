@@ -51,4 +51,7 @@ void resetSessionScopedProviders(WidgetRef ref) {
   // Wallet and rewards
   ref.invalidate(coinWalletProvider);
   ref.invalidate(coinTransactionsProvider);
+
+  // Location
+  ref.invalidate(savedAddressesProvider);
 }

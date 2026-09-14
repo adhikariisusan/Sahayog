@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- "Use my current location" in the location picker (geolocator). Fine
+         is requested first; coarse is the fallback the plugin uses if fine
+         is denied but coarse is granted. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="sahayog_mobile"
         android:name="${applicationName}"
