@@ -18,6 +18,13 @@ VALID_TRANSITIONS = {
     # either party can dispute it instead.
     (JobStatus.COMPLETED, JobStatus.CLOSED),
     (JobStatus.COMPLETED, JobStatus.DISPUTED),
+    # The client backing out — legal from every pre-COMPLETED state, never
+    # after: once the work is actually done, that's a dispute's territory.
+    (JobStatus.DRAFT, JobStatus.CANCELLED),
+    (JobStatus.PUBLISHED, JobStatus.CANCELLED),
+    (JobStatus.BIDS_RECEIVED, JobStatus.CANCELLED),
+    (JobStatus.ACCEPTED, JobStatus.CANCELLED),
+    (JobStatus.IN_PROGRESS, JobStatus.CANCELLED),
 }
 
 ALL_PAIRS = [(a, b) for a in JobStatus for b in JobStatus]
@@ -111,6 +118,23 @@ def test_disputed_is_a_dead_end_for_now() -> None:
         with pytest.raises(InvalidJobTransitionError):
             transition_job_status(job, target)
         assert job.status is JobStatus.DISPUTED
+
+
+def test_cancelled_is_terminal() -> None:
+    job = make_job(JobStatus.CANCELLED)
+    for target in JobStatus:
+        with pytest.raises(InvalidJobTransitionError):
+            transition_job_status(job, target)
+        assert job.status is JobStatus.CANCELLED
+
+
+def test_cancelled_is_not_reachable_once_the_work_is_done() -> None:
+    """Once COMPLETED, backing out is a dispute's territory, not a
+    cancel's — see JobStatus.CANCELLED's docstring."""
+    for from_status in (JobStatus.COMPLETED, JobStatus.DISPUTED, JobStatus.CLOSED):
+        job = make_job(from_status)
+        with pytest.raises(InvalidJobTransitionError):
+            transition_job_status(job, JobStatus.CANCELLED)
 
 
 def test_no_transition_skips_a_step() -> None:

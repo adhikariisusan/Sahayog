@@ -123,6 +123,8 @@ class JobRead(BaseModel):
     # other party.
     job_done_confirmed: bool = False
     payment_received_confirmed: bool = False
+    cancelled_at: datetime.datetime | None = None
+    cancellation_reason: str | None = None
     created_at: datetime.datetime | None = None
 
 
@@ -143,6 +145,28 @@ class JobCreate(BaseModel):
 
 class JobTransitionRequest(BaseModel):
     target_status: JobStatus
+
+
+class JobUpdate(BaseModel):
+    """A partial edit — every field optional, so the client only sends what
+    actually changed. Legal only while the job is still open for
+    negotiation (see job_service.is_editable); once a bid is accepted,
+    nothing here is reachable."""
+
+    title: str | None = None
+    description: str | None = None
+    category_id: int | None = None
+    offered_amount: decimal.Decimal | None = Field(default=None, gt=0)
+    latitude: float | None = None
+    longitude: float | None = None
+    address: str | None = None
+
+
+class JobCancelRequest(BaseModel):
+    # Optional before a bid is accepted, required after — enforced in
+    # job_service.cancel_job, not here, since the rule depends on the
+    # job's own state, not just the request shape.
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class JobLocationRead(BaseModel):

@@ -1,3 +1,5 @@
+import datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,15 +14,19 @@ from app.models import Job, JobStatus
 # only once BOTH sides of the Dual-Handshake settlement (JobPayment) are
 # confirmed. DISPUTED is the other possible exit from COMPLETED, for when
 # one side's claim doesn't match the other's — currently a dead end (see
-# JobStatus.DISPUTED's docstring in models.py).
+# JobStatus.DISPUTED's docstring in models.py). CANCELLED is reachable from
+# every pre-COMPLETED state — see JobStatus.CANCELLED's docstring — but
+# never from COMPLETED onward: once the work is actually done, backing out
+# is a dispute's territory, not a cancel's.
 ALLOWED_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
-    JobStatus.DRAFT: frozenset({JobStatus.PUBLISHED}),
-    JobStatus.PUBLISHED: frozenset({JobStatus.BIDS_RECEIVED}),
-    JobStatus.BIDS_RECEIVED: frozenset({JobStatus.ACCEPTED}),
-    JobStatus.ACCEPTED: frozenset({JobStatus.IN_PROGRESS}),
-    JobStatus.IN_PROGRESS: frozenset({JobStatus.COMPLETED}),
+    JobStatus.DRAFT: frozenset({JobStatus.PUBLISHED, JobStatus.CANCELLED}),
+    JobStatus.PUBLISHED: frozenset({JobStatus.BIDS_RECEIVED, JobStatus.CANCELLED}),
+    JobStatus.BIDS_RECEIVED: frozenset({JobStatus.ACCEPTED, JobStatus.CANCELLED}),
+    JobStatus.ACCEPTED: frozenset({JobStatus.IN_PROGRESS, JobStatus.CANCELLED}),
+    JobStatus.IN_PROGRESS: frozenset({JobStatus.COMPLETED, JobStatus.CANCELLED}),
     JobStatus.COMPLETED: frozenset({JobStatus.CLOSED, JobStatus.DISPUTED}),
     JobStatus.DISPUTED: frozenset(),
+    JobStatus.CANCELLED: frozenset(),
     JobStatus.CLOSED: frozenset(),
 }
 
@@ -29,9 +35,19 @@ ALLOWED_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
 # open?" has exactly one definition.
 OPEN_FOR_BIDS: frozenset[JobStatus] = frozenset({JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED})
 
+# A job in one of these still has a price open to negotiation — nothing has
+# been agreed yet, so editing it can't invalidate an agreement. The exact
+# same set as "eligible to cancel for free"; both rules exist for the same
+# reason (no one is committed yet), so they share one definition.
+EDITABLE_STATUSES: frozenset[JobStatus] = frozenset(
+    {JobStatus.DRAFT, JobStatus.PUBLISHED, JobStatus.BIDS_RECEIVED}
+)
+
 # Nothing may act on a job in one of these — no bids, no transitions, no
 # payment confirmations.
-TERMINAL_STATUSES: frozenset[JobStatus] = frozenset({JobStatus.CLOSED, JobStatus.DISPUTED})
+TERMINAL_STATUSES: frozenset[JobStatus] = frozenset(
+    {JobStatus.CLOSED, JobStatus.DISPUTED, JobStatus.CANCELLED}
+)
 
 
 class InvalidJobTransitionError(Exception):
@@ -41,6 +57,14 @@ class InvalidJobTransitionError(Exception):
         super().__init__(
             f"Cannot transition job from {current_status.value} to {target_status.value}"
         )
+
+
+class CancelNotAllowedError(Exception):
+    """Cancelling isn't legal for this job/request right now (HTTP 400)."""
+
+
+class EditNotAllowedError(Exception):
+    """Editing isn't legal for this job right now (HTTP 400)."""
 
 
 def transition_job_status(job: Job, target_status: JobStatus) -> Job:
@@ -73,3 +97,41 @@ def lock_job(db: Session, job_id: int) -> Job | None:
 
 def is_open_for_bids(job: Job) -> bool:
     return job.status in OPEN_FOR_BIDS and job.accepted_bid_id is None
+
+
+def is_editable(job: Job) -> bool:
+    """No price has been agreed yet, so nothing is invalidated by a change.
+    The exact same condition as "free to cancel" — see EDITABLE_STATUSES."""
+    return job.status in EDITABLE_STATUSES and job.accepted_bid_id is None
+
+
+def assert_editable(job: Job) -> None:
+    if not is_editable(job):
+        raise EditNotAllowedError(
+            f"Cannot edit a job once a provider has been hired (it is {job.status.value})"
+        )
+
+
+def cancel_job(job: Job, reason: str | None = None) -> Job:
+    """The client cancelling their own job — see JobStatus.CANCELLED's
+    docstring for which states this is legal from.
+
+    A reason is required once a bid has been accepted (a hired provider is
+    owed an explanation for time already committed); optional before that.
+    Ownership is the caller's responsibility to check, matching every other
+    action here.
+
+    Cascading effects — rejecting other live bids, notifying whoever is
+    affected — are deliberately NOT this function's job. See main.py's
+    cancel route, which orchestrates this alongside bid_service and
+    notification_service the same way POST /jobs/{id}/complete already
+    orchestrates job_service and reward_service together.
+    """
+    reason = (reason or "").strip() or None
+    if job.accepted_bid_id is not None and reason is None:
+        raise CancelNotAllowedError("A reason is required to cancel a job after hiring a provider")
+
+    transition_job_status(job, JobStatus.CANCELLED)
+    job.cancelled_at = datetime.datetime.now(datetime.timezone.utc)
+    job.cancellation_reason = reason
+    return job

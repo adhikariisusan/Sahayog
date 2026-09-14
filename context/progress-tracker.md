@@ -17,6 +17,7 @@ Update this file after every meaningful implementation change.
 ## Completed
 
 - Job lifecycle: `DRAFT → PUBLISHED → BIDS_RECEIVED → ACCEPTED → IN_PROGRESS → COMPLETED → CLOSED`, backend-enforced via `job_service.ALLOWED_TRANSITIONS`.
+- Client can delete (`DRAFT`-only, hard delete), edit (`PATCH`, any pre-accept state, notifies live bidders), and cancel (`POST /jobs/{id}/cancel`, any pre-`COMPLETED` state — free before accept, reasoned after) their own job. Backend only — mobile has no UI for any of these three yet.
 - Fixed a real mobile bug: "Take this job" (`provider_home_screen.dart` and `provider_job_detail_screen.dart`) claimed "someone else took it" for **any** failure whatsoever — network blip, timeout, server error, anything — not just an actual conflict. Now shows the real `AppFailure.message`, which already says the right thing for a genuine 409 (the backend's own "This job has already been taken") and the true cause for everything else.
 - Bid negotiation: counter-offers, direct accept-offer, reject, withdraw, concurrency-safe atomic accept (`bid_service.accept_bid`).
 - Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
@@ -44,6 +45,7 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 `ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
 before starting):
 
+- **Mobile UI for job delete/edit/cancel (Phase 2's remaining unit)**: a delete action on the client's own `DRAFT` requests, an edit flow (form pre-filled from the job, `PATCH` on save, only shown pre-accept), and a cancel action with an optional/required-post-accept reason field. `SahayogStatusChip` needs a `CANCELLED` case. Backend is fully done and tested (22 new tests) — see Completed.
 - **Mobile UI for the Dual-Handshake settlement (Phase 1's remaining unit)**: client "Job Done" action on the request-details screen (bare one-tap, mirroring the provider's existing "Payment Received" button — decided 2026-09-14), a "raise a dispute" action for either party once `COMPLETED`, updated `_WhatHappensNext`-style copy on both screens for the new waiting/disputed states, a `DISPUTED` case on `SahayogStatusChip`, and a new mobile `JobPayment`/payment-status fetch (nothing on mobile reads `GET /jobs/{id}/payment` today — this state was never surfaced to mobile before). Backend is fully done and tested — see Completed.
 - Mobile UI for bid withdrawal: a provider-facing "Withdraw offer" action calling `POST /jobs/{id}/bids/{bid_id}/withdraw` (backend done 2026-09-12 — see Completed). `sahayog_status_chip.dart` already renders a `WITHDRAWN` chip, so this is purely wiring an action, not new display work.
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
@@ -100,16 +102,23 @@ one-tap pattern exactly, no confirmation dialog).
 
 **Phase 1b (still deferred, as decided)**: admin/superadmin role + dispute-resolution tooling. `DISPUTED` is a real, correctly-reached, correctly-notified dead end until this lands — nothing today can move a job out of it.
 
-### Phase 2 — Job state machine: add `CANCELLED` and `EXPIRED`
+### Phase 2 — Job state machine: `CANCELLED`, edit, delete (backend done 2026-09-14; `EXPIRED` still open)
 
-Independent of Phase 1's `DISPUTED` addition (different edges, can ship
-separately or together in the same migration):
+Grew beyond the original scope below after a brainstorm+pushback session
+with the user (bug report: "no way to delete/edit/cancel a posted job").
+Three genuinely different capabilities, deliberately not conflated:
 
-1. Add `CANCELLED` and `EXPIRED` to `JobStatus` + migration.
-2. `CANCELLED`: add to `ALLOWED_TRANSITIONS` as reachable from `DRAFT`/`PUBLISHED`/`BIDS_RECEIVED` (before a bid is accepted) via a new `POST /jobs/{id}/cancel`, owning client only.
-3. `EXPIRED`: needs a scheduler, which doesn't exist yet — smallest viable version is a periodic job (APScheduler in-process, or an external cron hitting a new internal `POST /jobs/sweep-expired` endpoint) that moves any `PUBLISHED`/`BIDS_RECEIVED` job past its target date with no accepted bid to `EXPIRED`. **Verified: `Job` has no target/needed-by date today** (only `created_at`/`updated_at`) — add one (e.g. `needed_by: Mapped[datetime.date | None]`) as a prerequisite migration before this step is meaningful; until then "expired" would have to mean something looser like "N days since publish with no accepted bid," which is a product decision, not a technical one.
-4. Mobile: cancel action on the client's own pre-accept job screens; `EXPIRED` treated as a read-only terminal state in `SahayogStatusChip`.
-5. Tests: cancel only legal pre-accept, expiry sweep doesn't touch accepted/in-progress jobs, both new edges respect the "no skipping" invariant.
+1. ~~Add `CANCELLED`~~ **Done**, reachable from every pre-`COMPLETED` state (`DRAFT` through `IN_PROGRESS`) — wider than originally scoped (was pre-accept only). Free/reason-less before a bid is accepted; requires a reason once a provider is hired (they're owed an explanation for committed time). Never reachable from `COMPLETED` onward — that's dispute territory, not cancel's. New `POST /jobs/{id}/cancel`; `job_service.cancel_job()` + `CancelNotAllowedError`.
+2. **New, not originally scoped: edit.** `PATCH /jobs/{id}`, any of title/description/category/price/location, legal only while `accepted_bid_id IS NULL` (mirrors "free to cancel" exactly — see `job_service.EDITABLE_STATUSES`/`is_editable()`/`assert_editable()`). Editing with any live `PENDING` bid notifies every bidder (new `JOB_EDITED` notification type) so they can withdraw or let it stand — leans on the bid-withdraw feature from earlier. `EditNotAllowedError`.
+3. **New, not originally scoped: delete.** `DELETE /jobs/{id}`, `DRAFT`-only, real hard delete (the only lifecycle exit that actually removes the row) — legitimate because nothing else has any stake in a job that was never published. Cleans up any `JobAttachment` rows first (a draft can already carry attachments — no status check ever gated upload) to avoid an FK violation; the object-storage bytes are left to the existing lifecycle-expiry policy rather than actively deleted.
+4. Pre-accept cancel cascades every `PENDING` bid to `REJECTED` and notifies each bidder (new `bid_service.reject_all_pending_bids_for_cancelled_job()`, mirrors `accept_bid`'s existing cascade to losing bids) — new `JOB_CANCELLED` notification type, reused for both the pre-accept (every bidder) and post-accept (the hired provider, with the reason) cases.
+5. Migration `d1e81faf8b14`: `CANCELLED` + `JOB_CANCELLED`/`JOB_EDITED` enum values, `Job.cancelled_at`/`cancellation_reason` (nullable, only set together).
+6. `EXPIRED` — **still not done**, unrelated to this unit, see the original scoping directly below.
+7. Mobile — **not started**, next unit. See Next Up.
+8. ~~Tests~~ **Done**: `tests/test_job_cancel_edit_delete.py` (22 new — ownership, state-boundary, cascade/notification, 404s for all three routes) plus `tests/test_job_state_machine.py` extended for every new `CANCELLED` edge and its dead-end/not-reachable-post-completion behavior. Full suite: 379 passed (up from 357... which was already up from 338 earlier the same day). `alembic check` clean.
+
+**Original scoping for `EXPIRED` (still applies, untouched by the above):**
+`EXPIRED` needs a scheduler, which doesn't exist yet — smallest viable version is a periodic job (APScheduler in-process, or an external cron hitting a new internal `POST /jobs/sweep-expired` endpoint) that moves any `PUBLISHED`/`BIDS_RECEIVED` job past its target date with no accepted bid to `EXPIRED`. **Verified: `Job` has no target/needed-by date today** (only `created_at`/`updated_at`) — add one (e.g. `needed_by: Mapped[datetime.date | None]`) as a prerequisite migration before this step is meaningful; until then "expired" would have to mean something looser like "N days since publish with no accepted bid," which is a product decision, not a technical one. `EXPIRED` treated as a read-only terminal state in `SahayogStatusChip` once built.
 
 ### Phase 3 — Trust Badge / ID verification
 
@@ -396,3 +405,28 @@ phase, not before starting any of the others:
   AppFailure` check anywhere in `lib/presentation/`. Full verification:
   mobile 87 passed (was 80), `flutter analyze` clean; backend 338 passed
   (untouched).
+- 2026-09-14 (same day, final item): User reported a real gap — no way to
+  delete, edit, or cancel a posted job. Brainstormed with the user first
+  rather than assuming (they explicitly asked for pushback): pointed out
+  their own request self-contradicted across two answers (cancel allowed
+  post-accept vs. "no edit or cancel" once price is agreed, and accepting
+  a bid *is* agreeing on price) — asked directly rather than guessing,
+  resolved to: cancel *is* allowed post-accept, with a required reason.
+  Pushed back on conflating "delete" and "cancel" — argued hard delete
+  should be narrowly `DRAFT`-only (nothing and no one else has a stake in
+  a never-published job), everything else a real `CANCELLED` state
+  transition that notifies whoever's affected. Built all three: delete
+  (`DELETE /jobs/{id}`, cleans up any attachments first — a draft can
+  already carry them, the upload endpoint never checked job status — to
+  avoid an FK violation), edit (`PATCH /jobs/{id}`, pre-accept only,
+  notifies live bidders via new `JOB_EDITED`), cancel (`POST
+  /jobs/{id}/cancel`, any pre-`COMPLETED` state, free pre-accept +
+  cascades pending bids to `REJECTED` via new
+  `bid_service.reject_all_pending_bids_for_cancelled_job()`, reasoned
+  post-accept + notifies the hired provider, new `JOB_CANCELLED`). New
+  `JobStatus.CANCELLED` (terminal, wider than originally scoped — every
+  pre-`COMPLETED` state, not just pre-accept). Migration `d1e81faf8b14`.
+  22 new endpoint tests (`test_job_cancel_edit_delete.py`) plus
+  `test_job_state_machine.py` extended for every new edge. Full suite:
+  379 passed (up from 357), `alembic check` clean. Backend-only — mobile
+  is next, see Next Up.

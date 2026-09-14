@@ -428,3 +428,34 @@ def visible_bids_for(db: Session, job: Job, viewer: User) -> list[Bid]:
     if viewer.id != job.client_id:
         query = query.where(Bid.provider_id == viewer.id)
     return list(db.scalars(query))
+
+
+def reject_all_pending_bids_for_cancelled_job(db: Session, job: Job) -> None:
+    """The other half of cancelling a job: every live offer on it is now
+    moot. Mirrors accept_bid's cascade to the losing bids — same shape,
+    different cause, so a different notification (a cancelled job is not
+    "someone else was chosen").
+
+    Only ever called from job.py's cancel route, after the job itself has
+    already moved to CANCELLED — a job with an accepted bid has none left
+    PENDING to cascade (see accept_bid), so this is only meaningful for a
+    pre-accept cancellation.
+    """
+    pending = list(db.scalars(select(Bid).where(Bid.job_id == job.id, Bid.status == BidStatus.PENDING)))
+    if not pending:
+        return
+
+    db.execute(
+        update(Bid).where(Bid.job_id == job.id, Bid.status == BidStatus.PENDING).values(
+            status=BidStatus.REJECTED
+        )
+    )
+    for bid in pending:
+        notify(
+            db,
+            user_id=bid.provider_id,
+            type=NotificationType.JOB_CANCELLED,
+            title="Job cancelled",
+            body=f"The client cancelled \"{job.title}\". Your offer no longer applies.",
+            reference_id=job.id,
+        )

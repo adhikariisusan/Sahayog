@@ -14,7 +14,7 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -46,12 +46,14 @@ from app.schemas import (
     ContactRead,
     ConversationRead,
     JobAttachmentRead,
+    JobCancelRequest,
     JobCreate,
     JobEngagementRead,
     JobLocationRead,
     JobRead,
     JobRouteRead,
     JobTransitionRequest,
+    JobUpdate,
     LoginRequest,
     MessageCreate,
     MessageRead,
@@ -77,6 +79,7 @@ from app.services.bid_service import (
     JobAlreadyDecidedError,
     accept_bid,
     accept_client_offer,
+    reject_all_pending_bids_for_cancelled_job,
     reject_bid,
     submit_offer,
     visible_bids_for,
@@ -92,7 +95,11 @@ from app.services.contact_service import ContactNotAvailableError, get_client_co
 from app.services.job_attachment_service import InvalidAttachmentError, build_storage_key, validate_attachment
 from app.services.job_query_service import open_jobs_for, provider_engagements
 from app.services.job_service import (
+    CancelNotAllowedError,
+    EditNotAllowedError,
     InvalidJobTransitionError,
+    assert_editable,
+    cancel_job,
     lock_job,
     transition_job_status,
 )
@@ -592,6 +599,154 @@ def create_job(
     db.commit()
     db.refresh(job)
     return job_read(job)
+
+
+@app.patch("/jobs/{job_id}", response_model=JobRead)
+def update_job(
+    job_id: int,
+    payload: JobUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> JobRead:
+    """The client editing their own job — only while it's still open for
+    negotiation (see job_service.is_editable). Once a bid is accepted,
+    nothing here is reachable: the price and scope a provider committed to
+    can no longer move out from under them.
+
+    A partial update — only the fields actually sent are changed. If any
+    provider has a live (PENDING) offer on this job, they're each told the
+    details changed, so they can decide whether their offer still stands.
+    """
+    job = _locked_job_or_404(db, job_id)
+
+    if job.client_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the job's client can edit it"
+        )
+    try:
+        assert_editable(job)
+    except EditNotAllowedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    changes = payload.model_dump(exclude_unset=True)
+    if "category_id" in changes:
+        _get_active_category_or_400(db, changes["category_id"])
+    for field, value in changes.items():
+        setattr(job, field, value)
+
+    if changes:
+        pending_providers = {
+            bid.provider_id
+            for bid in db.scalars(
+                select(Bid).where(Bid.job_id == job.id, Bid.status == BidStatus.PENDING)
+            )
+        }
+        for provider_id in pending_providers:
+            notify(
+                db,
+                user_id=provider_id,
+                type=NotificationType.JOB_EDITED,
+                title="A job you bid on changed",
+                body=f"The client updated the details of \"{job.title}\". Take a look before it's decided.",
+                reference_id=job.id,
+            )
+
+    db.commit()
+    db.refresh(job)
+    return job_read(job)
+
+
+@app.post("/jobs/{job_id}/cancel", response_model=JobRead)
+def cancel_job_route(
+    job_id: int,
+    payload: JobCancelRequest | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> JobRead:
+    """The client cancelling their own job. Free before a bid is accepted;
+    requires `reason` once a provider has actually been hired — see
+    job_service.cancel_job.
+
+    Pre-accept, every live offer on the job is rejected and each bidder is
+    told the job was cancelled. Post-accept, the accepted provider
+    specifically is told, with the reason.
+    """
+    job = _locked_job_or_404(db, job_id)
+    payload = payload or JobCancelRequest()
+
+    if job.client_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the job's client can cancel it"
+        )
+
+    had_accepted_bid = job.accepted_bid_id is not None
+    try:
+        cancel_job(job, reason=payload.reason)
+    except CancelNotAllowedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except InvalidJobTransitionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    if had_accepted_bid:
+        provider_id = job.accepted_bid.provider_id
+        if job.conversation is not None:
+            post_system_message(
+                db,
+                conversation=job.conversation,
+                sender_id=current_user.id,
+                body=f"The client cancelled this job. Reason: “{job.cancellation_reason}”",
+            )
+        notify(
+            db,
+            user_id=provider_id,
+            type=NotificationType.JOB_CANCELLED,
+            title="A job you were hired for was cancelled",
+            body=f"The client cancelled \"{job.title}\". Reason: {job.cancellation_reason}",
+            reference_id=job.id,
+        )
+    else:
+        reject_all_pending_bids_for_cancelled_job(db, job)
+
+    db.commit()
+    db.refresh(job)
+    return job_read(job)
+
+
+@app.delete("/jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """The client deleting a job that was never actually posted. DRAFT
+    only, and only while it has zero bids — which, since a DRAFT was never
+    published, is always true (nobody could have seen it to bid on it).
+
+    A real hard delete, unlike every other exit from a job's lifecycle
+    (cancel, dispute) — legitimate because nothing and no one else has any
+    stake in a job that was never live. Once PUBLISHED, use cancel instead:
+    a provider may already be considering it.
+    """
+    job = _locked_job_or_404(db, job_id)
+
+    if job.client_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the job's client can delete it"
+        )
+    if job.status != JobStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Only a draft can be deleted (this job is {job.status.value}) — cancel it instead",
+        )
+
+    # A draft can already carry attachments (uploading one doesn't require
+    # the job to be published) — clean those rows up first so the FK from
+    # job_attachments doesn't turn this into an IntegrityError. The actual
+    # object-storage bytes are left to the same lifecycle-expiry policy
+    # that already governs every other orphaned attachment.
+    db.execute(delete(JobAttachment).where(JobAttachment.job_id == job.id))
+    db.delete(job)
+    db.commit()
 
 
 @app.get("/jobs/{job_id}/location", response_model=JobLocationRead)

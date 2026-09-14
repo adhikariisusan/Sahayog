@@ -28,9 +28,16 @@ class JobStatus(str, enum.Enum):
     # dispute yet (no admin role/tooling exists); that is deliberately a
     # separate, later initiative. See app.services.payment_service.raise_dispute.
     DISPUTED = "DISPUTED"
-    # The one and only terminal state. Reached exclusively once BOTH sides
-    # of JobPayment are confirmed — see
+    # The client backing out — reachable from every pre-COMPLETED state
+    # (DRAFT through IN_PROGRESS), never after: once work is actually done,
+    # backing out is a dispute's territory, not a cancel's. Free and
+    # reason-less before a bid is accepted; requires a reason once a
+    # provider has actually been hired (see app.services.job_service.cancel_job).
+    # Terminal — see TERMINAL_STATUSES in job_service.py.
+    CANCELLED = "CANCELLED"
+    # Reached exclusively once BOTH sides of JobPayment are confirmed — see
     # app.services.payment_service.confirm_job_done / confirm_payment.
+    # Terminal, like DISPUTED and CANCELLED — see TERMINAL_STATUSES.
     CLOSED = "CLOSED"
 
 
@@ -84,6 +91,15 @@ class NotificationType(str, enum.Enum):
     # Sent to the other party when either side raises a dispute on a
     # COMPLETED job's settlement.
     DISPUTE_RAISED = "DISPUTE_RAISED"
+    # Sent to every provider whose bid was live on a job the client
+    # cancelled (pre-accept), or to the accepted provider specifically,
+    # with the client's reason (post-accept). One type, two contexts — see
+    # app.services.job_service.cancel_job.
+    JOB_CANCELLED = "JOB_CANCELLED"
+    # Sent to every provider with a live bid when the client edits a job's
+    # details out from under them — so they can decide whether their offer
+    # still stands or ought to be withdrawn.
+    JOB_EDITED = "JOB_EDITED"
     COINS_EARNED = "COINS_EARNED"
     MESSAGE_RECEIVED = "MESSAGE_RECEIVED"
 
@@ -208,6 +224,11 @@ class Job(Base):
     # (accepted_bid.amount). Set atomically by app.services.bid_service so
     # at most one bid per job is ever accepted.
     accepted_bid_id: Mapped[int | None] = mapped_column(ForeignKey("bids.id"), default=None)
+    # Only ever set together, by job_service.cancel_job(). The reason is
+    # required once a bid was already accepted (a hired provider is owed an
+    # explanation) and optional before that — see cancel_job's docstring.
+    cancelled_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
+    cancellation_reason: Mapped[str | None] = mapped_column(default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime.datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
