@@ -73,6 +73,8 @@ String statusLabel(String status) {
       return 'Withdrawn';
     case 'CANCELLED':
       return 'Cancelled';
+    case 'DISPUTED':
+      return 'Disputed';
     default:
       return status;
   }
@@ -102,6 +104,7 @@ Color statusColor(BuildContext context, String status) {
     case 'REJECTED':
     case 'WITHDRAWN':
     case 'CANCELLED':
+    case 'DISPUTED':
       return c.error;
     case 'SUPERSEDED':
       return c.textMuted;

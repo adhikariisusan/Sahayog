@@ -91,6 +91,9 @@ class NotificationType(str, enum.Enum):
     # Sent to the other party when either side raises a dispute on a
     # COMPLETED job's settlement.
     DISPUTE_RAISED = "DISPUTE_RAISED"
+    # Sent to BOTH client and provider when an admin resolves a DISPUTED
+    # job, with the outcome and the admin's note.
+    DISPUTE_RESOLVED = "DISPUTE_RESOLVED"
     # Sent to every provider whose bid was live on a job the client
     # cancelled (pre-accept), or to the accepted provider specifically,
     # with the client's reason (post-accept). One type, two contexts — see
@@ -118,6 +121,20 @@ class PaymentMethod(str, enum.Enum):
     GATEWAY = "GATEWAY"
 
 
+class DisputeResolution(str, enum.Enum):
+    """How an admin settled a DISPUTED job — see
+    app.services.payment_service.resolve_dispute."""
+
+    # The admin sided with "this is legitimately done" — forces CLOSED
+    # directly, bypassing the normal both-sides-confirm gate (that gate is
+    # exactly the mechanism that broke down and led here).
+    CLOSE = "CLOSE"
+    # The admin sided with "this isn't resolved yet" — sends the job back
+    # to IN_PROGRESS so the two parties can work it out and go through
+    # settlement again from a clean slate.
+    REOPEN = "REOPEN"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -141,6 +158,18 @@ class User(Base):
     # manually chosen point otherwise (e.g. during development).
     latitude: Mapped[float | None] = mapped_column(default=None)
     longitude: Mapped[float | None] = mapped_column(default=None)
+    # Orthogonal to `role` — a real person can plausibly still have their
+    # own client/provider account too. No signup path sets this; it's
+    # flipped directly in the database by whoever operates this deployment.
+    # Deliberately a single flag, not a role or a separate admin table:
+    # nothing in the system yet needs a second privilege tier.
+    #
+    # Unlike most other server_default columns in this file, the DB-level
+    # default is kept permanently rather than dropped after backfilling —
+    # for a privilege flag, any insert path (a raw script, a future
+    # migration, a bug) that forgets to set this explicitly should fail
+    # closed to "not admin", not fail open.
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     jobs: Mapped[list["Job"]] = relationship(
@@ -229,6 +258,17 @@ class Job(Base):
     # explanation) and optional before that — see cancel_job's docstring.
     cancelled_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
     cancellation_reason: Mapped[str | None] = mapped_column(default=None)
+    # Only ever set together, by an admin resolving a DISPUTED job — see
+    # app.services.payment_service.resolve_dispute. Stays on the record
+    # even after a REOPEN moves the job on to a fresh settlement, so a
+    # job's full history (including a dispute that was later worked out)
+    # is never lost.
+    dispute_resolution: Mapped[DisputeResolution | None] = mapped_column(default=None)
+    dispute_resolution_note: Mapped[str | None] = mapped_column(default=None)
+    dispute_resolved_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
+    dispute_resolved_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), default=None
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime.datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()

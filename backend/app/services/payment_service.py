@@ -14,13 +14,14 @@ external_reference, not redesigning the lifecycle.
 
 from __future__ import annotations
 
+import datetime
 import decimal
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Job, JobPayment, JobStatus, NotificationType, PaymentMethod
+from app.models import DisputeResolution, Job, JobPayment, JobStatus, NotificationType, PaymentMethod
 from app.services.chat_service import post_system_message
 from app.services.job_service import transition_job_status
 from app.services.notification_service import notify
@@ -209,12 +210,8 @@ def raise_dispute(db: Session, job: Job, user_id: int) -> Job:
     nothing settled yet to dispute, and CLOSED/DISPUTED are already past
     the point of raising one.
 
-    Dead end for now, deliberately: nothing resolves a DISPUTED job yet —
-    no admin role or tooling exists in this system. That is intentionally a
-    separate, later initiative (see JobStatus.DISPUTED's docstring). This
-    still records who raised it and tells the other party, so the facts
-    are captured and correct once resolution tooling exists — it just
-    isn't acted on automatically today.
+    Resolved by an admin — see resolve_dispute() below — not automatically.
+    This function only records who raised it and tells the other party.
     """
     is_client = job.client_id == user_id
     is_provider = job.accepted_bid is not None and job.accepted_bid.provider_id == user_id
@@ -241,6 +238,74 @@ def raise_dispute(db: Session, job: Job, user_id: int) -> Job:
         body=f"A dispute was raised regarding \"{job.title}\".",
         reference_id=job.id,
     )
+
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def resolve_dispute(
+    db: Session, job: Job, admin_id: int, outcome: DisputeResolution, note: str
+) -> Job:
+    """An admin settling a DISPUTED job — the only way one ever moves on
+    from there. Only legal while the job is actually DISPUTED.
+
+    CLOSE sides with "this is legitimately done": forces CLOSED directly,
+    bypassing the normal both-sides-confirm gate in _maybe_close — that
+    gate is exactly the mechanism a dispute means broke down.
+
+    REOPEN sides with "this isn't resolved yet": sends the job back to
+    IN_PROGRESS so the two parties can work it out and go through
+    settlement again. Any JobPayment confirmations already recorded before
+    the dispute are cleared — otherwise a provider who had already
+    confirmed payment before things went sideways would find the job
+    silently pre-confirmed on their behalf the second time around, without
+    ever tapping anything themselves.
+
+    `note` is required either way: an admin overriding two people's account
+    of what happened is owed a real explanation, on the record, same as a
+    client cancelling a job after hiring someone.
+    """
+    note = (note or "").strip()
+    if not note:
+        raise DisputeNotAllowedError("A note is required to resolve a dispute")
+    if job.status != JobStatus.DISPUTED:
+        raise DisputeNotAllowedError(f"Cannot resolve a dispute while the job is {job.status.value}")
+
+    if outcome == DisputeResolution.REOPEN:
+        existing = get_payment(db, job.id)
+        if existing is not None:
+            db.delete(existing)
+            db.flush()
+
+    target_status = JobStatus.CLOSED if outcome == DisputeResolution.CLOSE else JobStatus.IN_PROGRESS
+    transition_job_status(job, target_status)
+    job.dispute_resolution = outcome
+    job.dispute_resolution_note = note
+    job.dispute_resolved_at = datetime.datetime.now(datetime.timezone.utc)
+    job.dispute_resolved_by_user_id = admin_id
+
+    outcome_line = (
+        "Resolved: this job is now closed."
+        if outcome == DisputeResolution.CLOSE
+        else "Resolved: this job is back in progress — settlement will need to go through again."
+    )
+    if job.conversation is not None:
+        post_system_message(
+            db,
+            conversation=job.conversation,
+            sender_id=admin_id,
+            body=f"{outcome_line} Note from the reviewer: “{note}”",
+        )
+    for user_id in (job.client_id, job.accepted_bid.provider_id):
+        notify(
+            db,
+            user_id=user_id,
+            type=NotificationType.DISPUTE_RESOLVED,
+            title="Your dispute was resolved",
+            body=f"{outcome_line} \"{job.title}\": {note}",
+            reference_id=job.id,
+        )
 
     db.commit()
     db.refresh(job)

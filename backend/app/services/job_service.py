@@ -13,11 +13,13 @@ from app.models import Job, JobStatus
 # meant a job closed itself before anyone had been paid. CLOSED is reached
 # only once BOTH sides of the Dual-Handshake settlement (JobPayment) are
 # confirmed. DISPUTED is the other possible exit from COMPLETED, for when
-# one side's claim doesn't match the other's — currently a dead end (see
-# JobStatus.DISPUTED's docstring in models.py). CANCELLED is reachable from
-# every pre-COMPLETED state — see JobStatus.CANCELLED's docstring — but
-# never from COMPLETED onward: once the work is actually done, backing out
-# is a dispute's territory, not a cancel's.
+# one side's claim doesn't match the other's — only an admin can move a job
+# on from there (see app.services.payment_service.resolve_dispute), either
+# to CLOSED (siding with "this is legitimately done") or back to
+# IN_PROGRESS (siding with "this isn't resolved yet"). CANCELLED is
+# reachable from every pre-COMPLETED state — see JobStatus.CANCELLED's
+# docstring — but never from COMPLETED onward: once the work is actually
+# done, backing out is a dispute's territory, not a cancel's.
 ALLOWED_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
     JobStatus.DRAFT: frozenset({JobStatus.PUBLISHED, JobStatus.CANCELLED}),
     JobStatus.PUBLISHED: frozenset({JobStatus.BIDS_RECEIVED, JobStatus.CANCELLED}),
@@ -25,7 +27,7 @@ ALLOWED_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
     JobStatus.ACCEPTED: frozenset({JobStatus.IN_PROGRESS, JobStatus.CANCELLED}),
     JobStatus.IN_PROGRESS: frozenset({JobStatus.COMPLETED, JobStatus.CANCELLED}),
     JobStatus.COMPLETED: frozenset({JobStatus.CLOSED, JobStatus.DISPUTED}),
-    JobStatus.DISPUTED: frozenset(),
+    JobStatus.DISPUTED: frozenset({JobStatus.CLOSED, JobStatus.IN_PROGRESS}),
     JobStatus.CANCELLED: frozenset(),
     JobStatus.CLOSED: frozenset(),
 }

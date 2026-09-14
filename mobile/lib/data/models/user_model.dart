@@ -7,6 +7,7 @@ class UserModel extends User {
     required super.fullName,
     required super.role,
     super.avatarUrl,
+    super.isAdmin,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -16,6 +17,7 @@ class UserModel extends User {
       fullName: json['full_name'] as String,
       role: json['role'] as String,
       avatarUrl: json['avatar_url'] as String?,
+      isAdmin: json['is_admin'] as bool? ?? false,
     );
   }
 }

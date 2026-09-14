@@ -8,6 +8,7 @@ import 'package:sahayog_mobile/domain/entities/coin_transaction.dart';
 import 'package:sahayog_mobile/domain/entities/chat_message.dart';
 import 'package:sahayog_mobile/domain/entities/coin_wallet.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
+import 'package:sahayog_mobile/domain/entities/disputed_job.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/job_attachment.dart';
 import 'package:sahayog_mobile/domain/entities/job_engagement.dart';
@@ -17,6 +18,7 @@ import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
+import 'package:sahayog_mobile/domain/repositories/admin_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/bid_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/category_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/chat_repository.dart';
@@ -63,6 +65,13 @@ class FakeCategoryRepository implements CategoryRepository {
 
 const fakeClientUser = User(id: '1', email: 'client@example.com', fullName: 'Test Client', role: 'CLIENT');
 const fakeProviderUser = User(id: '2', email: 'provider@example.com', fullName: 'Test Provider', role: 'PROVIDER');
+const fakeAdminUser = User(
+  id: '3',
+  email: 'admin@example.com',
+  fullName: 'Test Admin',
+  role: 'CLIENT',
+  isAdmin: true,
+);
 
 class FakeUserRepository implements UserRepository {
   FakeUserRepository([this.user = fakeClientUser]);
@@ -86,6 +95,7 @@ class FakeUserRepository implements UserRepository {
       fullName: fullName ?? user.fullName,
       role: user.role,
       avatarUrl: clearAvatar ? null : (avatarUrl ?? user.avatarUrl),
+      isAdmin: user.isAdmin,
     );
     return user;
   }
@@ -522,4 +532,37 @@ class FailingUserRepository implements UserRepository {
   @override
   Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async =>
       throw const AppFailure.offline();
+}
+
+const fakeDisputedJob = DisputedJob(
+  id: '1',
+  title: 'Fix leaking sink',
+  description: 'Kitchen tap',
+  offeredAmount: '1000.00',
+  client: fakeClientParticipant,
+  acceptedProvider: fakeProviderParticipant,
+);
+
+class FakeAdminRepository implements AdminRepository {
+  FakeAdminRepository([this.disputedJobs = const [fakeDisputedJob]]);
+
+  List<DisputedJob> disputedJobs;
+
+  /// Set to make the next `resolveDispute` call fail with any error, so
+  /// tests can assert the UI shows what actually happened.
+  Object? failure;
+
+  /// Every resolve call recorded as (jobId, outcome, note), so a test can
+  /// assert the right outcome/note reached the repository.
+  final calls = <(String, String, String)>[];
+
+  @override
+  Future<List<DisputedJob>> fetchDisputedJobs() async => disputedJobs;
+
+  @override
+  Future<void> resolveDispute(String jobId, {required String outcome, required String note}) async {
+    calls.add((jobId, outcome, note));
+    if (failure != null) throw failure!;
+    disputedJobs = disputedJobs.where((job) => job.id != jobId).toList();
+  }
 }

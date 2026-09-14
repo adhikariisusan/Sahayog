@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.models import (
     BidStatus,
     CoinTransactionType,
+    DisputeResolution,
     JobStatus,
     NotificationType,
     PaymentMethod,
@@ -23,6 +24,10 @@ class UserRead(BaseModel):
     full_name: str
     role: UserRole
     avatar_url: str | None = None
+    # So the client can decide whether to show admin-only screens/entry
+    # points. Every admin route still checks this server-side too — this
+    # is a UI hint, never itself a grant of access.
+    is_admin: bool = False
     # Deliberately no phone_number here — see app/services/contact_service.py
     # for the only path that ever returns it.
 
@@ -125,6 +130,12 @@ class JobRead(BaseModel):
     payment_received_confirmed: bool = False
     cancelled_at: datetime.datetime | None = None
     cancellation_reason: str | None = None
+    # Set only once an admin has resolved a DISPUTED job — see
+    # app/services/payment_service.py:resolve_dispute. Stays on the record
+    # even after a REOPEN moves the job on, so a job's history isn't lost.
+    dispute_resolution: DisputeResolution | None = None
+    dispute_resolution_note: str | None = None
+    dispute_resolved_at: datetime.datetime | None = None
     created_at: datetime.datetime | None = None
 
 
@@ -167,6 +178,13 @@ class JobCancelRequest(BaseModel):
     # job_service.cancel_job, not here, since the rule depends on the
     # job's own state, not just the request shape.
     reason: str | None = Field(default=None, max_length=500)
+
+
+class DisputeResolveRequest(BaseModel):
+    outcome: DisputeResolution
+    # Always required — an admin overriding two people's account of what
+    # happened is owed a real explanation, on the record.
+    note: str = Field(min_length=1, max_length=1000)
 
 
 class JobLocationRead(BaseModel):

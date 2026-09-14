@@ -1,3 +1,6 @@
+from sqlalchemy import text
+
+
 def _create_published_job(client, headers, offered_amount="1000.00"):
     job = client.post(
         "/jobs",
@@ -25,6 +28,26 @@ class TestGetMe:
         response = client.get("/users/me")
 
         assert response.status_code == 401
+
+    def test_is_admin_defaults_to_false(self, client, register) -> None:
+        headers = register("nobody@example.com", role="CLIENT")
+
+        response = client.get("/users/me", headers=headers)
+
+        assert response.json()["is_admin"] is False
+
+    def test_is_admin_reflects_a_flag_set_directly_in_the_database(
+        self, client, register, db_session
+    ) -> None:
+        """There's no signup path that sets this — an admin account is made
+        by flipping the column directly, same mechanism this test uses."""
+        headers = register("admin@example.com", role="CLIENT")
+        db_session.execute(text("UPDATE users SET is_admin = true WHERE email = :email"), {"email": "admin@example.com"})
+        db_session.commit()
+
+        response = client.get("/users/me", headers=headers)
+
+        assert response.json()["is_admin"] is True
 
 
 class TestListMyBids:

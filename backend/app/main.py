@@ -45,6 +45,7 @@ from app.schemas import (
     CoinWalletRead,
     ContactRead,
     ConversationRead,
+    DisputeResolveRequest,
     JobAttachmentRead,
     JobCancelRequest,
     JobCreate,
@@ -117,6 +118,7 @@ from app.services.payment_service import (
     confirm_payment,
     get_payment,
     raise_dispute,
+    resolve_dispute,
 )
 from app.services.reward_service import (
     InsufficientCoinsError,
@@ -1211,10 +1213,9 @@ def raise_job_dispute(
     """Either party flagging that the other side's confirmation doesn't
     match what actually happened. Only legal once the job is COMPLETED.
 
-    Moves the job to DISPUTED — currently a dead end with no resolution
-    path (no admin role/tooling exists in this system yet); that is
-    deliberately a separate, later initiative. This still records who
-    raised it and notifies the other party.
+    Moves the job to DISPUTED — only an admin can move it on from there,
+    see POST /jobs/{id}/disputes/resolve. This just records who raised it
+    and notifies the other party.
     """
     job = _locked_job_or_404(db, job_id)
 
@@ -1229,6 +1230,48 @@ def raise_job_dispute(
         raise HTTPException(status_code=code, detail=str(exc)) from exc
 
     return job_read(disputed)
+
+
+@app.get("/admin/disputed-jobs", response_model=list[JobRead])
+def list_disputed_jobs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[JobRead]:
+    """Every job currently DISPUTED, for an admin to find work to do.
+    Admin-only — see User.is_admin."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+
+    jobs = list(db.scalars(select(Job).where(Job.status == JobStatus.DISPUTED)))
+    return job_reads(db, jobs, current_user)
+
+
+@app.post("/jobs/{job_id}/disputes/resolve", response_model=JobRead)
+def resolve_job_dispute(
+    job_id: int,
+    payload: DisputeResolveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> JobRead:
+    """An admin settling a DISPUTED job — the only way one ever moves on.
+    Admin-only — see User.is_admin.
+
+    CLOSE sides with "this is legitimately done" and forces the job
+    CLOSED. REOPEN sides with "this isn't resolved yet" and sends it back
+    to IN_PROGRESS — any payment confirmations already recorded before the
+    dispute are cleared, so settlement starts fresh.
+    """
+    if not current_user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+
+    job = _locked_job_or_404(db, job_id)
+
+    try:
+        resolved = resolve_dispute(db, job, current_user.id, payload.outcome, payload.note)
+    except DisputeNotAllowedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return job_read(resolved)
 
 
 @app.get("/jobs/{job_id}/payment", response_model=PaymentRead)

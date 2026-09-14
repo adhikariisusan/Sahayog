@@ -23,7 +23,8 @@ Update this file after every meaningful implementation change.
 - Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
 - Chat: REST + WebSocket, conversation auto-created on bid acceptance. Read-receipt/unread tracking (`Message.read_at`) is fully implemented — this was previously mis-documented here as an unreachable/dead column; corrected 2026-09-12 after re-verifying `chat_service.py` directly.
 - Coin rewards: idempotent +10 coins on job completion, redeemable reward catalog, atomic wallet decrement.
-- Cash/QR Dual-Handshake payment settlement (backend): `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status (dead end for now, no admin tooling exists yet). Backend only — no mobile screen calls any of this yet, tracked in Next Up.
+- Cash/QR Dual-Handshake payment settlement (backend): `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status. Backend only — no mobile screen calls any of this yet, tracked in Next Up.
+- Admin dispute resolution (Phase 1b, backend + mobile both done): a single `User.is_admin` boolean (not a role, not a separate table, kept `server_default=false` permanently so it fails closed) plus `payment_service.resolve_dispute()` — the only way a `DISPUTED` job ever moves on. `CLOSE` forces `CLOSED` directly; `REOPEN` sends it back to `IN_PROGRESS` and deletes any `JobPayment` row already recorded, so a pre-dispute confirmation can't silently carry over. Both outcomes require a note and notify both parties (new `DISPUTE_RESOLVED` type). Two new admin-only routes: `GET /admin/disputed-jobs`, `POST /jobs/{id}/disputes/resolve`. No signup path sets `is_admin` — it's flipped directly in the database. `tests/test_admin_disputes.py` (12 tests: 403 for non-admins on both routes, list scoping, CLOSE, REOPEN + payment-clearing, notifications, required-note validation, non-`DISPUTED` 400, nonexistent-job 404). `UserRead.is_admin` exposes the flag to mobile as a UI hint (`tests/test_users_me.py`, 2 new tests). Mobile: `AdminDisputesScreen` (list) + `AdminDisputeResolveScreen` (outcome picker + required note), reached from a new "Admin" section on `ProfileScreen` shown only `if (user.isAdmin)` — a display decision only, since both routes independently re-check `is_admin` server-side. New `DisputedJob` domain entity, deliberately separate from the already-stale `Job` entity (see the Dual-Handshake mobile UI note below) rather than retrofitted into it. Added a `DISPUTED` case to `SahayogStatusChip` along the way. `test/admin_disputes_test.dart` (10 new widget tests). Full suite: backend 393 passed (up from 391), mobile 97 passed (up from 87). `flutter analyze` clean, `alembic check` clean (no migration needed — `is_admin` already existed as a column, this only added it to the response schema).
 - Contact-info privacy: phone number only ever surfaced via `contact_service`, gated to accepted provider + completed/closed job.
 - Location/ETA: Haversine distance + estimated travel time, no PostGIS.
 - Auth: email/password + JWT end to end (backend + mobile).
@@ -46,7 +47,7 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 before starting):
 
 - **Mobile UI for job delete/edit/cancel (Phase 2's remaining unit)**: a delete action on the client's own `DRAFT` requests, an edit flow (form pre-filled from the job, `PATCH` on save, only shown pre-accept), and a cancel action with an optional/required-post-accept reason field. `SahayogStatusChip` needs a `CANCELLED` case. Backend is fully done and tested (22 new tests) — see Completed.
-- **Mobile UI for the Dual-Handshake settlement (Phase 1's remaining unit)**: client "Job Done" action on the request-details screen (bare one-tap, mirroring the provider's existing "Payment Received" button — decided 2026-09-14), a "raise a dispute" action for either party once `COMPLETED`, updated `_WhatHappensNext`-style copy on both screens for the new waiting/disputed states, a `DISPUTED` case on `SahayogStatusChip`, and a new mobile `JobPayment`/payment-status fetch (nothing on mobile reads `GET /jobs/{id}/payment` today — this state was never surfaced to mobile before). Backend is fully done and tested — see Completed.
+- **Mobile UI for the Dual-Handshake settlement (Phase 1's remaining unit)**: client "Job Done" action on the request-details screen (bare one-tap, mirroring the provider's existing "Payment Received" button — decided 2026-09-14), a "raise a dispute" action for either party once `COMPLETED`, updated `_WhatHappensNext`-style copy on both screens for the new waiting/disputed states, `CANCELLED`/`DISPUTED` cases on `SahayogStatusChip`, and a new mobile `JobPayment`/payment-status fetch (nothing on mobile reads `GET /jobs/{id}/payment` today — this state was never surfaced to mobile before). Backend is fully done and tested — see Completed.
 - Mobile UI for bid withdrawal: a provider-facing "Withdraw offer" action calling `POST /jobs/{id}/bids/{bid_id}/withdraw` (backend done 2026-09-12 — see Completed). `sahayog_status_chip.dart` already renders a `WITHDRAWN` chip, so this is purely wiring an action, not new display work.
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
 - Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
@@ -84,13 +85,14 @@ Phase 3.
 **Backend: done 2026-09-14.** Brainstormed with the user first (three
 decisions locked in before writing code: defer provider-side evidence
 upload — no admin view exists yet to review it; `DISPUTED` ships as a
-genuine dead end for now, no admin/superadmin role built in this pass;
+dead end for this pass, admin/superadmin role deferred to a later unit
+(built the same day — see Phase 1b below);
 the client's "Job Done" action mirrors the provider's existing bare
 one-tap pattern exactly, no confirmation dialog).
 
 1. ~~Add a second confirmation column~~ **Done.** `JobPayment.confirmed_at`/`confirmed_by_user_id` (single, provider-only) replaced with `client_confirmed_at`/`provider_confirmed_at` (both nullable, independent). `confirmed_by_user_id` dropped entirely rather than duplicated — the confirmer's identity is always derivable from the job (`job.client_id` / `job.accepted_bid.provider_id`), so a separate column would just be a second, driftable source of the same fact. Migration `541cd57da822`, with a real (not hypothetical) downgrade path and a backfill for any pre-existing rows (none existed in this dev DB, but the logic is correct for a real deployment).
 2. ~~Split `confirm_payment` into two calls~~ **Done.** `payment_service.confirm_job_done()` (client) and the existing `confirm_payment()` (provider) — both create-or-update the same `JobPayment` row via a shared `_get_or_create_payment()` helper, both independently idempotent. `_maybe_close()` is the one place that performs `COMPLETED → CLOSED`, and only acts once both columns are set.
-3. ~~Add `DISPUTED`~~ **Done.** New `JobStatus.DISPUTED`, reachable only from `COMPLETED`, zero outgoing transitions (dead end, per the decision above) — `job_service.ALLOWED_TRANSITIONS` and `TERMINAL_STATUSES` both updated.
+3. ~~Add `DISPUTED`~~ **Done.** New `JobStatus.DISPUTED`, reachable only from `COMPLETED`; shipped with zero outgoing transitions per the decision above, until Phase 1b (same day) gave it exactly two, both admin-only — see below.
 4. ~~New endpoints~~ **Done**, with a naming change from what was originally scoped: `POST /jobs/{id}/payments/confirm-job-done` (not `confirm-seeker` — matches the vision's own "Job Done" terminology, clearer). `POST /jobs/{id}/disputes` (either party, `COMPLETED`-only).
 5. **Evidence collection: deferred**, per the brainstorm decision — not built this pass.
 6. **Mobile: not started** — see Next Up. This was deliberately split into its own unit, same pattern as Phase 0.
@@ -100,7 +102,24 @@ one-tap pattern exactly, no confirmation dialog).
 
 **API surface change worth flagging**: `JobRead.payment_confirmed: bool` (a single flag, `job.payment is not None`) is now two fields, `job_done_confirmed` and `payment_received_confirmed` — the old single flag was ambiguous the moment a row could exist with only one side set. `PaymentRead.confirmed_at`/`confirmed_by_user_id` similarly became `client_confirmed_at`/`provider_confirmed_at` (no `confirmed_by`). No mobile code depended on either field yet (payment/job-done state wasn't surfaced to mobile at all before this), so nothing broke — but this is the shape mobile's Phase 1 unit needs to build against.
 
-**Phase 1b (still deferred, as decided)**: admin/superadmin role + dispute-resolution tooling. `DISPUTED` is a real, correctly-reached, correctly-notified dead end until this lands — nothing today can move a job out of it.
+**Phase 1b: backend + mobile both done 2026-09-14** (built later the same day, once the user revisited the earlier deferral — see below). `DISPUTED` is no longer a dead end, and it now has a real admin UI.
+
+### Phase 1b — Admin dispute resolution (backend + mobile done 2026-09-14)
+
+Originally deferred deliberately during Phase 1 ("okay for now make it dead
+end, we add admin later") — reopened later the same session when the user
+asked "how do i approach admin work." Scoped down from the two-tier
+admin/superadmin idea floated during the Phase 1 brainstorm: a single
+`is_admin: bool`, since nothing in the system yet needs a second privilege
+level (no refund/gateway concept exists to justify one).
+
+1. **`User.is_admin: bool`**, `server_default=false`. Unlike most other server-default columns in this codebase (e.g. `messages.is_system`), the default is kept **permanently** rather than backfill-then-dropped — a privilege flag should fail closed if some insert path ever forgets to set it explicitly. (Caught this the hard way: the first version of the migration dropped the default after backfilling, which broke `test_db_constraints.py`'s raw-SQL inserts with a `NotNullViolation`; fixed by downgrading, adding the permanent default, and re-applying.) No signup path sets it — flipped directly in the database.
+2. **`DisputeResolution{CLOSE,REOPEN}`** enum, and `Job.dispute_resolution`/`dispute_resolution_note`/`dispute_resolved_at`/`dispute_resolved_by_user_id` (all nullable, only set together).
+3. **`payment_service.resolve_dispute()`** — the only caller ever allowed to move a job out of `DISPUTED`. `job_service.ALLOWED_TRANSITIONS[DISPUTED]` changed from `frozenset()` to `{CLOSED, IN_PROGRESS}`. `CLOSE` forces `CLOSED` directly, bypassing the normal both-sides-confirm gate in `_maybe_close()` — that gate is exactly the mechanism a dispute means broke down. `REOPEN` sends the job back to `IN_PROGRESS` and deletes any `JobPayment` row already recorded, so a confirmation made before the dispute doesn't silently carry over once settlement restarts. Both outcomes require a `note` and notify both parties (new `DISPUTE_RESOLVED` notification type). Raises `DisputeNotAllowedError` for an empty note or a non-`DISPUTED` job.
+4. **Two new routes**, both admin-only (`403` otherwise): `GET /admin/disputed-jobs`, `POST /jobs/{id}/disputes/resolve` (`DisputeResolveRequest{outcome, note}`).
+5. Migration `acc001f6e2a3`: `is_admin` on `users`; `disputeresolution` enum; `dispute_resolution`/`dispute_resolution_note`/`dispute_resolved_at`/`dispute_resolved_by_user_id` (+ FK) on `jobs`; `DISPUTE_RESOLVED` added to `notificationtype`.
+6. ~~Tests~~ **Done.** New `tests/test_admin_disputes.py` (12 tests: 403 for non-admins on both routes, a fresh account isn't admin by default, list scoping to only `DISPUTED` jobs, `CLOSE` forcing closure without either side needing to have confirmed, `REOPEN` returning to `IN_PROGRESS`, `REOPEN` clearing a prior `JobPayment` confirmation, notifications to both parties, empty-note 422, non-`DISPUTED` 400, nonexistent-job 404); `tests/test_job_state_machine.py`'s dead-end test rewritten to `test_disputed_only_moves_via_admin_resolution` (asserts exactly `{CLOSED, IN_PROGRESS}` reachable, nothing else). Backend suite: 391 passed (up from 379). `alembic check` clean.
+7. ~~Mobile~~ **Done.** `UserRead.is_admin` (new) exposes the flag from `GET /users/me`, purely as a UI hint — both admin routes still independently check `current_user.is_admin` server-side regardless of what the client believes. `User.isAdmin`/`UserModel` updated to parse it. New self-contained slice (deliberately not reusing the already-stale `Job` entity — see the Dual-Handshake mobile UI item below): `DisputedJob` entity, `AdminRepository`/`AdminRepositoryImpl`, `AdminRemoteDataSource`, `AdminDisputesScreen` (list, pull-to-refresh, empty/error states) and `AdminDisputeResolveScreen` (job summary, outcome picker via `SahayogSegmentedTabs`, required note, submit — honest error surfacing via `error is AppFailure`, matching this session's earlier error-masking fixes). Entry point: a new "Admin" `SettingsGroup` on `ProfileScreen`, shown only `if (user.isAdmin)`. Added a `DISPUTED` case to `SahayogStatusChip` (was previously falling through to the raw backend string). `test/admin_disputes_test.dart` (10 tests: list rendering, empty state, load-failure state, note-required validation, CLOSE/REOPEN outcome submission, honest vs. generic error surfacing, admin/non-admin `ProfileScreen` entry-point visibility). Mobile suite: 97 passed (up from 87), `flutter analyze` clean.
 
 ### Phase 2 — Job state machine: `CANCELLED`, edit, delete (backend done 2026-09-14; `EXPIRED` still open)
 
@@ -123,10 +142,10 @@ Three genuinely different capabilities, deliberately not conflated:
 ### Phase 3 — Trust Badge / ID verification
 
 Depends on Phase 0 (attachment pipeline) for the document upload itself,
-and benefits from Phase 1b's admin surface (can share the same review UI).
+and can reuse Phase 1b's `is_admin` gate and its admin UI shell (`ProfileScreen`'s Admin section, `AdminDisputesScreen`'s list/detail pattern).
 
 1. New `IdentityVerification` table: `provider_id`, `document_attachment_id` (FK into the now-real attachment pipeline), `status` (`PENDING`/`APPROVED`/`REJECTED`), `reviewed_by`, `reviewed_at`.
-2. `POST /users/me/verification` (provider uploads ID), admin-only `POST /verifications/{id}/review` — reuses whatever admin auth model Phase 1b establishes.
+2. `POST /users/me/verification` (provider uploads ID), admin-only `POST /verifications/{id}/review` — gated the same way as Phase 1b's routes (`current_user.is_admin`).
 3. Expose a `trust_badge: bool` (or verification status) on `ParticipantRead`/provider-facing responses so seekers can see it, per `project-overview.md` §4's "seekers naturally prioritize verified workers" incentive.
 4. Mobile: upload screen under Provider profile; badge indicator on provider-facing cards (`SahayogJobCard`/bid rows).
 
@@ -160,7 +179,7 @@ phase, not before starting any of the others:
 
 1. ~~Phase 1 timeout-based auto-dispute vs. explicit-only~~ **Resolved 2026-09-14**: explicit-only, decided and built. No scheduler dependency introduced.
 2. Phase 2: once a `needed_by` date exists on `Job` (see Phase 2 step 3), what's the actual expiry rule — expire exactly on that date, or some grace window after it?
-3. Phase 3/1b: what does "admin" mean in this system today — is there any existing staff/admin role, or does one need to be added to `UserRole` first? **Partially informed by 2026-09-14's brainstorm**: leaning toward a single `is_admin: bool` on `User` (not a two-tier admin/superadmin — no basis yet for a second privilege level, e.g. no refund/gateway concept exists to justify one), but not decided or built — this is exactly the Phase 1b work `DISPUTED` is currently waiting on.
+3. ~~Phase 3/1b: what does "admin" mean in this system today~~ **Resolved and built 2026-09-14.** A single `is_admin: bool` on `User` (not a two-tier admin/superadmin — no basis yet for a second privilege level, e.g. no refund/gateway concept exists to justify one). See Phase 1b above. Still open for Phase 3: whether verification review reuses this same flag (current assumption, see Phase 3 above) or needs a separate reviewer concept once one exists.
 4. Phase 4: OTP vendor choice (WhatsApp Business API vs. SMS provider vs. email-only first cut) — and whether password auth is kept as a fallback or fully replaced.
 5. Phase 5: self-hosted PostHog vs. Cloud, and event-payload PII review.
 
@@ -430,3 +449,73 @@ phase, not before starting any of the others:
   `test_job_state_machine.py` extended for every new edge. Full suite:
   379 passed (up from 357), `alembic check` clean. Backend-only — mobile
   is next, see Next Up.
+- 2026-09-14 (same day, later still): User asked "how do i approach admin
+  work," reopening the admin/dispute-resolution unit explicitly deferred
+  earlier this session. Built the backend end to end, same rigor as every
+  other unit today: `User.is_admin: bool`, `DisputeResolution{CLOSE,REOPEN}`
+  enum, four new `Job` columns recording how/why/when/by-whom a dispute was
+  resolved, `payment_service.resolve_dispute()`, and two new admin-only
+  routes (`GET /admin/disputed-jobs`, `POST /jobs/{id}/disputes/resolve`).
+  `job_service.ALLOWED_TRANSITIONS[DISPUTED]` changed from `frozenset()` to
+  `{CLOSED, IN_PROGRESS}` — the first and only genuine dead end in this
+  codebase to become resolvable. Hit one real bug mid-way: the first cut of
+  the migration followed this codebase's usual backfill-then-drop
+  `server_default` pattern (matching `messages.is_system`'s precedent),
+  which broke `test_db_constraints.py`'s raw-SQL inserts with a
+  `NotNullViolation` the moment the default was dropped. Reasoned through
+  why a privilege flag is different from an ordinary column — it should
+  fail *closed*, not open, if some insert path ever forgets to set it —
+  downgraded the migration, made the default permanent in both
+  `models.py` and the migration file, re-applied, confirmed `alembic
+  check` clean and the previously-failing tests green with no test-file
+  changes needed. Wrote `tests/test_admin_disputes.py` (12 new tests) by
+  first reading the actual route/service code for exact request/response
+  shapes rather than assuming — caught two of my own test bugs this way
+  (checking `/jobs/{id}/payment` as the admin instead of the job's own
+  client, which is 403 for a non-party not 404) before they ever became
+  false failures. Updated `architecture.md` (data model, services table,
+  API surface, invariants, known limitations, vision-vs-build) and this
+  file's Phase 1b section throughout, removing every stale "dead end"/"no
+  admin tooling" claim now made false by this unit. Full suite: 391
+  passed (up from 379), `alembic check` clean. Backend-only — no admin UI
+  exists on mobile yet, see Next Up.
+- 2026-09-14 (same day, later still): User asked to work the "admin UI"
+  open item left from the previous unit. Asked one clarifying question
+  first — reach the admin screens as a gated tab inside the existing
+  Flutter app, or build a separate standalone admin tool — since it
+  decided everything downstream; user chose the in-app route. Added
+  `UserRead.is_admin` (backend, no migration needed — the column already
+  existed, this only exposed it) and threaded it through to mobile
+  (`User.isAdmin`, `UserModel.fromJson`) as a pure UI hint: it decides
+  whether `ProfileScreen` shows an "Admin" entry point, never a grant by
+  itself, since both admin routes already independently re-check
+  `is_admin` server-side. Built a self-contained new slice rather than
+  retrofitting the already-known-stale `Job`/`JobModel` (which still
+  parses a `payment_confirmed` field the backend dropped — a separate,
+  already-tracked gap, not touched here): `DisputedJob` entity,
+  `AdminRepository`/`AdminRepositoryImpl`/`AdminRemoteDataSource`,
+  `AdminDisputesScreen` (list, pull-to-refresh, empty/error states) and
+  `AdminDisputeResolveScreen` (job summary, `SahayogSegmentedTabs` outcome
+  picker, required note field, submit — errors shown via
+  `error is AppFailure ? error.message : ...`, the same honest-surfacing
+  pattern fixed everywhere else this session). Added a `DISPUTED` case to
+  `SahayogStatusChip` (previously fell through to the raw backend string).
+  Hit one real test-infrastructure bug while writing
+  `test/admin_disputes_test.dart`: a plain `ListView(children: [...])`
+  still lazily builds only what's near the viewport (same as
+  `.builder`), so `tester.ensureVisible()` couldn't find the submit
+  button — it requires the element to already exist. Fixed by switching to
+  `tester.scrollUntilVisible()`, which then hit a second bug
+  (`find.byType(Scrollable)` matched more than one — the multi-line note
+  field's own internal `EditableText` scrollable, not just the screen's
+  outer `ListView`) — fixed by scoping to `.first`. 10 new tests: list
+  rendering, empty state, load-failure state, note-required validation,
+  CLOSE/REOPEN outcome submission, honest vs. generic error surfacing, and
+  admin/non-admin visibility of `ProfileScreen`'s new entry point. Also
+  added 2 backend tests (`test_users_me.py`) confirming `is_admin`
+  defaults to false and reflects a directly-set database value. Full
+  verification: backend 393 passed (up from 391), mobile 97 passed (up
+  from 87), `flutter analyze` clean, `alembic check` clean. Updated
+  `architecture.md` (mobile feature-slice table, Known Limitations, Auth
+  and Access Model, Vision vs. current build) and this file's Phase 1b
+  section to reflect mobile now being done, not just backend.

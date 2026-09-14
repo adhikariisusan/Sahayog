@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
+import 'package:sahayog_mobile/presentation/admin/admin_disputes_screen.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
@@ -292,6 +293,21 @@ class ProfileScreen extends ConsumerWidget {
                             title: 'My location',
                             subtitle: 'Used to show how far jobs are from you',
                             onTap: () => _showSetLocationDialog(context, ref),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (user.isAdmin) ...[
+                      const SettingsGroupLabel('Admin'),
+                      SettingsGroup(
+                        children: [
+                          SettingsTile(
+                            icon: Icons.gavel_rounded,
+                            title: 'Disputed jobs',
+                            subtitle: 'Review and resolve open disputes',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const AdminDisputesScreen()),
+                            ),
                           ),
                         ],
                       ),

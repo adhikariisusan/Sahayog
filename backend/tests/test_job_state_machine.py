@@ -25,6 +25,11 @@ VALID_TRANSITIONS = {
     (JobStatus.BIDS_RECEIVED, JobStatus.CANCELLED),
     (JobStatus.ACCEPTED, JobStatus.CANCELLED),
     (JobStatus.IN_PROGRESS, JobStatus.CANCELLED),
+    # Only an admin can move a job on from DISPUTED — see
+    # payment_service.resolve_dispute. CLOSE sides with "this is
+    # legitimately done"; REOPEN sides with "this isn't resolved yet".
+    (JobStatus.DISPUTED, JobStatus.CLOSED),
+    (JobStatus.DISPUTED, JobStatus.IN_PROGRESS),
 }
 
 ALL_PAIRS = [(a, b) for a in JobStatus for b in JobStatus]
@@ -109,12 +114,17 @@ def test_closed_is_a_terminal_state() -> None:
         assert job.status is JobStatus.CLOSED
 
 
-def test_disputed_is_a_dead_end_for_now() -> None:
-    """No resolution path exists yet — see JobStatus.DISPUTED's docstring.
-    This test exists so building one later is a deliberate change to
-    ALLOWED_TRANSITIONS, not a silent gap left open by accident."""
-    job = make_job(JobStatus.DISPUTED)
+def test_disputed_only_moves_via_admin_resolution() -> None:
+    """Only CLOSED (admin sides with "legitimately done") and IN_PROGRESS
+    (admin sides with "not resolved yet") are reachable from DISPUTED — see
+    payment_service.resolve_dispute, the only caller that should ever
+    request either of these two transitions."""
     for target in JobStatus:
+        job = make_job(JobStatus.DISPUTED)
+        if target in (JobStatus.CLOSED, JobStatus.IN_PROGRESS):
+            transition_job_status(job, target)
+            assert job.status is target
+            continue
         with pytest.raises(InvalidJobTransitionError):
             transition_job_status(job, target)
         assert job.status is JobStatus.DISPUTED
