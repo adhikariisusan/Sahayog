@@ -83,5 +83,7 @@
 	<string>Sahayog needs access to your photos so you can attach a picture to your job.</string>
 	<key>NSCameraUsageInfo</key>
 	<string>Sahayog needs access to your camera so you can take a picture to attach to your job.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Sahayog uses your location so you can set a job's location with one tap instead of searching for it.</string>
 </dict>
 </plist>

@@ -36,6 +36,11 @@ services:
       # as running the app directly, on purpose — this compose file is a
       # dev convenience, not a production deployment.
       DATABASE_URL: postgresql+psycopg://sahayog:sahayog@db:5432/sahayog
+      # Substituted from a `.env` file in this directory (gitignored, same
+      # file Settings itself reads) or the shell environment — never a
+      # literal value here. Blank means address search returns 503; nothing
+      # else in the app depends on it.
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
     ports:
       - "8000:8000"
     depends_on:

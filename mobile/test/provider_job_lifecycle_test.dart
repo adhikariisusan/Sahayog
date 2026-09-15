@@ -50,6 +50,8 @@ class _EngagementJobRepository extends FakeJobRepository {
         return EngagementStage.working;
       case 'COMPLETED':
         return EngagementStage.awaitingPayment;
+      case 'DISPUTED':
+        return EngagementStage.disputed;
       case 'CLOSED':
         return EngagementStage.closed;
       default:
@@ -100,7 +102,11 @@ Future<void> _confirm(WidgetTester tester, String label) async {
 
 void main() {
   testWidgets('a job runs from hired to closed, and only payment closes it', (tester) async {
-    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob);
+    // The client's "Job Done" confirmation is simulated as already in, so
+    // this scenario — provider-only — still reaches a real CLOSED. The
+    // two-sided wait itself (provider confirms, client hasn't) is its own
+    // test below.
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob, clientAlreadyConfirmed: true);
     await _pumpMyJobs(tester, lifecycle);
 
     // "My work" is the second group, and a hired job belongs there.
@@ -166,6 +172,7 @@ void main() {
         offeredAmount: _hiredJob.offeredAmount,
         agreedAmount: _hiredJob.agreedAmount,
         status: 'COMPLETED',
+        jobDoneConfirmed: true,
       ),
     );
     await _pumpMyJobs(tester, lifecycle);
@@ -182,6 +189,64 @@ void main() {
     // A second attempt from a stale screen resolves to the same payment.
     await lifecycle.confirmPaymentReceived(lifecycle.job.id);
     expect(lifecycle.payment!.id, 'pay-1');
+  });
+
+  testWidgets('confirming payment alone does not close the job — it waits on the client', (
+    tester,
+  ) async {
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob);
+    await _pumpMyJobs(tester, lifecycle);
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start work'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work is finished'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, "Yes, it's finished");
+    // Let the first snackbar's own timer clear so the second one asserted
+    // below isn't queued behind it.
+    await tester.pump(const Duration(seconds: 5));
+
+    await tester.tap(find.text('Payment received'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, 'Yes, I was paid');
+
+    // This side is done, but the client hasn't confirmed — the job stays
+    // COMPLETED, and the button is gone rather than inviting a re-tap. (The
+    // transient snackbar confirming this isn't asserted here — the queued
+    // provider refetch that follows keeps pumpAndSettle running long enough
+    // for the snackbar's own timer to also clear it, so the durable copy
+    // below is what a test can reliably observe.)
+    expect(lifecycle.job.status, 'COMPLETED');
+    expect(lifecycle.job.paymentReceivedConfirmed, isTrue);
+    expect(find.text('Payment received'), findsNothing);
+    expect(find.text('You confirmed payment. Waiting for the client to confirm too.'), findsOneWidget);
+  });
+
+  testWidgets('a dispute can be raised once the work is finished', (tester) async {
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJob);
+    await _pumpMyJobs(tester, lifecycle);
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start work'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work is finished'));
+    await tester.pumpAndSettle();
+    await _confirm(tester, "Yes, it's finished");
+    await tester.pump(const Duration(seconds: 5));
+
+    expect(find.text('Raise a dispute'), findsOneWidget);
+    await tester.tap(find.text('Raise a dispute'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Raise dispute'));
+    await tester.pumpAndSettle();
+
+    expect(lifecycle.disputesRaised, 1);
+    expect(lifecycle.job.status, 'DISPUTED');
+    expect(find.text('Under review'), findsOneWidget);
+    expect(find.text('Under review — an admin will decide how this settles.'), findsOneWidget);
   });
 
   testWidgets('a failed lifecycle action shows what actually happened, not a fixed guess', (

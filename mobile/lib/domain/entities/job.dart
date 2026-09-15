@@ -13,7 +13,8 @@ class Job {
     this.client,
     this.matchesMyServices = false,
     this.openOfferCount = 0,
-    this.paymentConfirmed = false,
+    this.jobDoneConfirmed = false,
+    this.paymentReceivedConfirmed = false,
     this.latitude,
     this.longitude,
     this.address,
@@ -60,7 +61,11 @@ class Job {
   /// client's own requests.
   final int openOfferCount;
 
-  final bool paymentConfirmed;
+  /// The two independent halves of the Dual-Handshake settlement — see
+  /// `payment_service.py`. The job only reaches CLOSED once both are true;
+  /// either alone means it is COMPLETED and waiting on the other party.
+  final bool jobDoneConfirmed;
+  final bool paymentReceivedConfirmed;
 
   final double? latitude;
   final double? longitude;
@@ -69,7 +74,9 @@ class Job {
   bool get isOpenForOffers => status == 'PUBLISHED' || status == 'BIDS_RECEIVED';
   bool get isClosed => status == 'CLOSED';
 
-  /// The work is finished but the provider hasn't confirmed being paid, so
-  /// the job is not over.
+  /// The work is finished but the job hasn't closed, so at least one side
+  /// still has to confirm.
   bool get isAwaitingPayment => status == 'COMPLETED';
+
+  bool get isDisputed => status == 'DISPUTED';
 }

@@ -12,6 +12,7 @@ enum EngagementStage {
   hired,
   working,
   awaitingPayment,
+  disputed,
   closed;
 
   static EngagementStage fromApi(String raw) {
@@ -26,6 +27,8 @@ enum EngagementStage {
         return EngagementStage.working;
       case 'AWAITING_PAYMENT':
         return EngagementStage.awaitingPayment;
+      case 'DISPUTED':
+        return EngagementStage.disputed;
       case 'CLOSED':
         return EngagementStage.closed;
       default:
@@ -46,6 +49,8 @@ enum EngagementStage {
         return 'Working on it';
       case EngagementStage.awaitingPayment:
         return 'Waiting to be paid';
+      case EngagementStage.disputed:
+        return 'Under review';
       case EngagementStage.closed:
         return 'Finished and paid';
     }

@@ -12,18 +12,23 @@ Update this file after every meaningful implementation change.
 ## Current Goal
 
 - Not recorded as of this write-up — set this to whatever feature unit is
-  actively being built next, and keep it current.
+  actively being built next, and keep it current. As of 2026-09-14, every
+  previously backend-only capability with mobile UI still outstanding (bid
+  withdrawal, job delete/edit/cancel, Dual-Handshake settlement) is done
+  end to end, and the location/maps feature (GPS, map picker, address
+  search, saved addresses) is built and live — see Next Up for what's
+  unblocked and unstarted.
 
 ## Completed
 
 - Job lifecycle: `DRAFT → PUBLISHED → BIDS_RECEIVED → ACCEPTED → IN_PROGRESS → COMPLETED → CLOSED`, backend-enforced via `job_service.ALLOWED_TRANSITIONS`.
-- Client can delete (`DRAFT`-only, hard delete), edit (`PATCH`, any pre-accept state, notifies live bidders), and cancel (`POST /jobs/{id}/cancel`, any pre-`COMPLETED` state — free before accept, reasoned after) their own job. Backend only — mobile has no UI for any of these three yet.
+- Client can delete (`DRAFT`-only, hard delete), edit (`PATCH`, any pre-accept state, notifies live bidders), and cancel (`POST /jobs/{id}/cancel`, any pre-`COMPLETED` state — free before accept, reasoned after) their own job. Backend and mobile both done (2026-09-14) — see Session Notes.
 - Fixed a real mobile bug: "Take this job" (`provider_home_screen.dart` and `provider_job_detail_screen.dart`) claimed "someone else took it" for **any** failure whatsoever — network blip, timeout, server error, anything — not just an actual conflict. Now shows the real `AppFailure.message`, which already says the right thing for a genuine 409 (the backend's own "This job has already been taken") and the true cause for everything else.
 - Bid negotiation: counter-offers, direct accept-offer, reject, withdraw, concurrency-safe atomic accept (`bid_service.accept_bid`).
-- Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend only — no mobile screen calls it yet.
+- Bid withdrawal: `POST /jobs/{id}/bids/{bid_id}/withdraw` (provider-only, own pending bid, idempotent, notifies the client via new `OFFER_WITHDRAWN` notification type). Backend and mobile both done (2026-09-14) — see Session Notes.
 - Chat: REST + WebSocket, conversation auto-created on bid acceptance. Read-receipt/unread tracking (`Message.read_at`) is fully implemented — this was previously mis-documented here as an unreachable/dead column; corrected 2026-09-12 after re-verifying `chat_service.py` directly.
 - Coin rewards: idempotent +10 coins on job completion, redeemable reward catalog, atomic wallet decrement.
-- Cash/QR Dual-Handshake payment settlement (backend): `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status. Backend only — no mobile screen calls any of this yet, tracked in Next Up.
+- Cash/QR Dual-Handshake payment settlement: `payment_service.confirm_job_done()` (client) and `confirm_payment()` (provider, `CASH_ON_COMPLETION` today, `GATEWAY` reserved) are independent, idempotent, order-independent confirmations on the same `JobPayment` row; `COMPLETED → CLOSED` fires only once both are set. New `DISPUTED` status. Backend and mobile both done (2026-09-14) — see Session Notes.
 - Admin dispute resolution (Phase 1b, backend + mobile both done): a single `User.is_admin` boolean (not a role, not a separate table, kept `server_default=false` permanently so it fails closed) plus `payment_service.resolve_dispute()` — the only way a `DISPUTED` job ever moves on. `CLOSE` forces `CLOSED` directly; `REOPEN` sends it back to `IN_PROGRESS` and deletes any `JobPayment` row already recorded, so a pre-dispute confirmation can't silently carry over. Both outcomes require a note and notify both parties (new `DISPUTE_RESOLVED` type). Two new admin-only routes: `GET /admin/disputed-jobs`, `POST /jobs/{id}/disputes/resolve`. No signup path sets `is_admin` — it's flipped directly in the database. `tests/test_admin_disputes.py` (12 tests: 403 for non-admins on both routes, list scoping, CLOSE, REOPEN + payment-clearing, notifications, required-note validation, non-`DISPUTED` 400, nonexistent-job 404). `UserRead.is_admin` exposes the flag to mobile as a UI hint (`tests/test_users_me.py`, 2 new tests). Mobile: `AdminDisputesScreen` (list) + `AdminDisputeResolveScreen` (outcome picker + required note), reached from a new "Admin" section on `ProfileScreen` shown only `if (user.isAdmin)` — a display decision only, since both routes independently re-check `is_admin` server-side. New `DisputedJob` domain entity, deliberately separate from the already-stale `Job` entity (see the Dual-Handshake mobile UI note below) rather than retrofitted into it. Added a `DISPUTED` case to `SahayogStatusChip` along the way. `test/admin_disputes_test.dart` (10 new widget tests). Full suite: backend 393 passed (up from 391), mobile 97 passed (up from 87). `flutter analyze` clean, `alembic check` clean (no migration needed — `is_admin` already existed as a column, this only added it to the response schema).
 - Contact-info privacy: phone number only ever surfaced via `contact_service`, gated to accepted provider + completed/closed job.
 - Location/ETA: Haversine distance + estimated travel time, no PostGIS.
@@ -35,6 +40,7 @@ Update this file after every meaningful implementation change.
 - Fixed the `Conversation.job_id`/`JobPayment.job_id` model↔migration drift — `alembic check` now passes cleanly (was failing). New migration `e7db12d70e26` replaces each table's hand-written `UniqueConstraint` + separate non-unique index with the single true unique index the models' `unique=True, index=True` actually declares. `models.py` needed no change — the models were already correct; the drift was entirely in how the original migrations were hand-written. `tests/test_migrations.py`'s invariant-index test updated to assert the correct (unique-index) shape for both tables, extended to cover `conversations` too (previously only checked `job_payments`).
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 - Mobile attachment upload: real multipart upload from `RequestDetailsScreen` (client, via a new "Add photo" action) with Camera/Photo Library picker and client-side downscaling; read-only thumbnail gallery on `ProviderJobDetailScreen`. Full Phase 0 (backend + mobile) is done.
+- Location/maps (backend + mobile, done 2026-09-14): real GPS, an interactive map picker, address search/autocomplete, reverse geocoding, and a saved-address book, via Geoapify — closes `ui-context.md`'s former Known UI Gap #1 ("the single worst UX problem left"). See `ui-context.md` → Location & Maps for the component map and the security architecture (search/reverse-geocode proxied server-side through new `GET /geocode/autocomplete`/`GET /geocode/reverse`; only a separate, lower-stakes tile-loading key ships to mobile). New backend `SavedAddress` table/routes (`GET/POST /users/me/addresses`, `DELETE /users/me/addresses/{id}`, capped at 15/user) and `app/services/geocoding_service.py`. Wired into `CreateRequestScreen`, the new `EditRequestScreen`, and `ProfileScreen`'s "My location" (now a real picker instead of a manual lat/lng dialog).
 
 ## In Progress
 
@@ -46,11 +52,7 @@ Candidates surfaced by `architecture.md` → Known Limitations and
 `ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
 before starting):
 
-- **Mobile UI for job delete/edit/cancel (Phase 2's remaining unit)**: a delete action on the client's own `DRAFT` requests, an edit flow (form pre-filled from the job, `PATCH` on save, only shown pre-accept), and a cancel action with an optional/required-post-accept reason field. `SahayogStatusChip` needs a `CANCELLED` case. Backend is fully done and tested (22 new tests) — see Completed.
-- **Mobile UI for the Dual-Handshake settlement (Phase 1's remaining unit)**: client "Job Done" action on the request-details screen (bare one-tap, mirroring the provider's existing "Payment Received" button — decided 2026-09-14), a "raise a dispute" action for either party once `COMPLETED`, updated `_WhatHappensNext`-style copy on both screens for the new waiting/disputed states, `CANCELLED`/`DISPUTED` cases on `SahayogStatusChip`, and a new mobile `JobPayment`/payment-status fetch (nothing on mobile reads `GET /jobs/{id}/payment` today — this state was never surfaced to mobile before). Backend is fully done and tested — see Completed.
-- Mobile UI for bid withdrawal: a provider-facing "Withdraw offer" action calling `POST /jobs/{id}/bids/{bid_id}/withdraw` (backend done 2026-09-12 — see Completed). `sahayog_status_chip.dart` already renders a `WITHDRAWN` chip, so this is purely wiring an action, not new display work.
 - Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
-- Location: real GPS + map picker + saved addresses (`ui-context.md` → Known UI Gaps #1 — flagged as the single worst UX gap today).
 - Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
 - Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #1).
 - Consider adding `alembic check` (not just `alembic upgrade head`) as its own CI step now that it passes cleanly — would catch this exact class of model/migration drift automatically on future changes, rather than only on manual verification. Not done; a suggestion surfaced while fixing the drift below.
@@ -193,6 +195,174 @@ phase, not before starting any of the others:
 - **Cloudflare R2 over AWS S3** — see Roadmap → Phase 0 step 1. `storage_service.py` is written against the S3 API generically (via `boto3`), so switching to real S3 later is a config change (clear `OBJECT_STORAGE_ENDPOINT_URL`), not a rewrite.
 
 ## Session Notes
+
+- 2026-09-14 (earliest item this day): User reported "No internet
+  connection. Check your network and try again." on login, despite the
+  backend being up. Traced the real login/network path first rather than
+  guessing (`ResilientHttpClient`, `AppFailure.offline`, `AppConfig.apiBaseUrl`)
+  and confirmed the classification logic itself was correct — the actual
+  cause was environmental, not a code bug. Two stacked issues: (1)
+  `mobile/dev.json` (gitignored, per-machine — see `run_device.sh`'s own
+  header comment, which already documented this exact failure mode) held a
+  stale LAN IP from a previous network, unreachable from the phone; fixed
+  by regenerating it with the Mac's current IP. (2) The Docker backend
+  (`backend-backend-1`) turned out to be running a **10-day-stale image**
+  (built 2026-09-04, confirmed via `docker ps` and by diffing
+  `/openapi.json` against current `main.py` — missing routes going back
+  through nearly this entire session's worth of work); rebuilt with
+  `docker compose down` + `docker compose up --build` (stopping the
+  conflicting native Homebrew Postgres on 5432 first, restarting it after,
+  per the documented port-conflict gotcha). Neither issue was a code
+  change — both were stale local dev state — but they blocked every
+  feature built afterward this session from actually being reachable, so
+  this rebuild step was repeated at the end of each later unit below
+  whenever backend routes changed.
+
+- 2026-09-14 (later still, final item): Built the location/maps feature end
+  to end (backend + mobile) using Geoapify, per an explicit implementation
+  plan reviewed with the user first. Key architectural decision, stated to
+  the user directly rather than glossed over: a key embedded in a shipped
+  mobile app (however it's supplied — dart-define, a gitignored local file)
+  can always be extracted from the compiled binary or its network traffic;
+  `.gitignore`/`.env` only keep a key out of *this repo*, a different and
+  narrower protection. Given the user's single Geoapify key had to cover
+  both map tiles (inherently client-facing — a slippy map requests tiles
+  directly from the device) and address search/reverse-geocoding (real,
+  metered quota, no reason to expose it), the split chosen was: proxy
+  search/reverse-geocode through two new backend routes
+  (`GET /geocode/autocomplete`, `GET /geocode/reverse` →
+  `app/services/geocoding_service.py`, mirroring `storage_service.py`'s
+  external-API-wrapper shape exactly) so that key never reaches mobile at
+  all, and accept that the tile-loading key is mobile-facing by necessity —
+  recommended the user create a second, tile-only, referrer/bundle-ID-
+  restricted Geoapify key later to shrink that one's blast radius, since
+  only one key was available this session. Real key values live only in
+  `backend/.env` and `mobile/dev.json` (both pre-existing gitignored files,
+  the same mechanism `API_BASE_URL` already used) — never in a tracked
+  file; `docker-compose.yml` and `run_device.sh` reference the env var name
+  only, `${GEOAPIFY_API_KEY:-}` and a shell-exported var respectively.
+  Backend: new `SavedAddress` model/migration (`be9cca545f2e` — hand-
+  trimmed after `alembic revision --autogenerate` also picked up dozens of
+  unrelated drop statements for the PostGIS/tiger-geocoder Docker image's
+  own lookup tables, not part of this project's schema), `GeocodeSuggestion`
+  schema, `GET/POST /users/me/addresses` + `DELETE .../{id}` (capped at 15,
+  inline in `main.py` — plain CRUD, no dedicated service file, matching how
+  `/users/me/categories` is already handled). Mobile: new `location/`
+  Clean-Architecture slice (`GeocodingRepository`/`SavedAddressRepository`
+  + data/domain layers), `core/location_access.dart` wrapping `geolocator`
+  with a typed `LocationAccessException` (kept separate from `AppFailure` —
+  a device-capability failure, not a server response), `core/map_tiles.dart`
+  (one shared tile-URL/attribution helper — Geoapify when configured, else
+  OpenStreetMap unchanged, so `SahayogMapCard` keeps working with zero
+  config), `LocationPickerScreen` (center-pin-on-map, debounced search with
+  a stale-result guard via a generation counter, debounced reverse-geocode
+  on pan, "use my current location", every failure path — permission
+  denied/denied-forever/service-disabled/timeout/network — gets real UI),
+  `SavedAddressesScreen`, and `location_source_sheet.dart`'s
+  `showLocationSourceSheet()` (the one shared "search/pick on map vs. a
+  saved address" entry point `CreateRequestScreen`, the new
+  `EditRequestScreen`, and nothing else needs — kept as a single reusable
+  helper rather than duplicated per screen). `ProfileScreen`'s "My
+  location" now pushes the real picker instead of the old manual lat/lng
+  dialog. New `geolocator` dependency (the only new package — GPS and
+  permission checks are both built into it, so `permission_handler` wasn't
+  added separately); Android gained `ACCESS_FINE_LOCATION`/
+  `ACCESS_COARSE_LOCATION`, iOS gained `NSLocationWhenInUseUsageDescription`.
+  `savedAddressesProvider` added to `session_reset.dart`'s account-scoped
+  invalidation list per `code-standards.md`'s rule for new non-autoDispose
+  `FutureProvider`s. Deliberately did not attempt pixel-level `flutter_map`
+  drag-gesture widget tests (no existing precedent in this suite for
+  pumping a map widget, and real network tile fetches inside a test run are
+  a stability risk not worth taking) — backed instead by full backend test
+  coverage (`tests/test_geocoding.py`, `tests/test_saved_addresses.py`) and
+  mobile tests around everything that doesn't require rendering a live map
+  (`test/saved_addresses_test.dart`, `FakeGeocodingRepository`/
+  `FakeSavedAddressRepository` in `test/fakes.dart`); the interactive
+  picker itself was verified by hand on a running build instead. One
+  existing test needed updating for the same reason any UI-shape change
+  does: `device_metrics_test.dart`'s keyboard-overflow regression guard
+  targeted the old "Where are you working from?" manual dialog by name;
+  retargeted to the new picker screen (its real successor), confirmed it
+  still passes bounded (non-`pumpAndSettle`) pumps rather than risk an
+  indefinite wait on a real tile fetch. Full verification: backend 414
+  passed (up from 393), `alembic upgrade head` applied clean; mobile 121
+  passed (up from 100 before this unit — includes the prior unit's 15 new
+  tests), `flutter analyze` clean. Rebuilt the Docker backend afterward so
+  the new routes are actually live (same step as the previous unit).
+
+- 2026-09-14 (later still): Brought mobile UI up to parity with three
+  backend-only capabilities — bid withdrawal, job delete/edit/cancel, and
+  the Dual-Handshake settlement — per the three items this file already had
+  written up in Next Up. Backend untouched throughout; existing patterns
+  reused (Riverpod provider chain, `AppFailure`-honest error surfacing,
+  confirm-dialog-then-`_run` shape already used by the provider lifecycle
+  screen).
+  - **Bid withdrawal**: `BidRepository.withdrawBid()` end to end; a
+    "Withdraw offer" action (behind a confirm dialog) on the provider's
+    "Waiting" tab in `provider_jobs_screen.dart`. `test/bid_withdraw_test.dart`
+    (3 tests).
+  - **Job delete/edit/cancel**: `JobRepository.editJob()/cancelJob()/deleteJob()`
+    end to end. `request_details_screen.dart` gained a status-gated overflow
+    menu (mirrors the backend's own `EDITABLE_STATUSES`/cancellable-state
+    rules exactly, duplicated as mobile-side constants rather than fetched,
+    since the backend already 400s if mobile's gate is ever wrong — the
+    same "client-side gate is UX only, server re-checks" pattern used
+    everywhere else in this app). New `EditRequestScreen` — deliberately
+    *not* built on `CreateRequestScreen`'s guided Q&A flow, since that flow
+    composes `description` from a category-specific question spec with no
+    reverse mapping back from an already-posted job's freeform text; a
+    plain form (description/amount/location) instead. Cancel's reason field
+    is conditionally required, matching `job_service.cancel_job` exactly.
+    Also fixed a real bug this surfaced: `my_requests_screen.dart`'s status
+    tabs didn't include `CANCELLED` or `DISPUTED` at all, so either status
+    would make a job silently vanish from every list — both now land in the
+    "Finished" tab. `test/request_lifecycle_test.dart` (7 tests).
+  - **Dual-Handshake settlement UI**: fixed two real pre-existing bugs this
+    unit depended on first. (1) `Job.paymentConfirmed`/`JobModel` still
+    parsed a `payment_confirmed` field the backend dropped back in Phase 1
+    — always `false`, unused everywhere except a test fake. Replaced with
+    `jobDoneConfirmed`/`paymentReceivedConfirmed`, matching `JobRead`'s
+    actual current two-flag shape. (2) `EngagementStage.fromApi` had no
+    case for `'DISPUTED'`, which `job_query_service._stage_for` has sent
+    since Phase 1b — silently fell back to `offerSent`, which would have
+    made a disputed job show up in the provider's "Waiting" tab as if it
+    were a fresh offer. Added `JobLifecycleRepository.confirmJobDone()`
+    (client) and `.raiseDispute()` (either party) end to end. Client side:
+    new `_SettlementActions` on `request_details_screen.dart` — "Job done,
+    I've paid" as a bare one-tap (no confirmation dialog, matching the
+    decision already recorded in this file's Phase 1 section) once
+    `COMPLETED`, plus "Raise a dispute" behind a confirm dialog. Provider
+    side: `provider_jobs_screen.dart`'s existing "Payment received" flow
+    now correctly reflects that confirming alone may not close the job
+    (copy and button visibility keyed off `paymentReceivedConfirmed`), plus
+    the same "Raise a dispute" action. Both screens' `_WhatHappensNext`-
+    style copy updated for the two-sided-wait and `DISPUTED` states;
+    `JobProgressIndicator` explicitly skipped for `DISPUTED`/`CANCELLED` on
+    both screens rather than fixed to understand them, since the rail only
+    ever meant to model the four-step happy path.
+  - **Deliberate scope decision**: did not wire a new `GET /jobs/{id}/payment`
+    fetch into either screen, despite that being how this file's Next Up
+    entry described the remaining gap. `JobRead` already returns
+    `job_done_confirmed`/`payment_received_confirmed` directly on every job
+    fetch — everything both screens need to know "who has confirmed" — so
+    a second network call would have been redundant for what the UI
+    actually needed. `JobLifecycleRepository.getPayment()` (payment
+    method/amount/timestamps) is left wired but still uncalled by any
+    screen; revisit if a screen ever needs to show *how* a job was paid
+    (e.g. the method), not just whether both sides confirmed.
+  - `test/settlement_test.dart` (5 tests) plus 2 new tests added to the
+    existing `test/provider_job_lifecycle_test.dart`, and its 2
+    already-passing tests updated: they asserted the provider's
+    confirmation alone closes a job, which was the *old*, pre-Phase-1
+    single-sided model this session's own bugfix (1) proves is no longer
+    true — updated to simulate the client's side as already confirmed
+    (`FakeJobLifecycleRepository(clientAlreadyConfirmed: true)`) so they
+    still test what they were written to test (idempotency, full happy
+    path) without asserting a fact that's no longer accurate.
+  - Full verification: `flutter analyze` clean throughout; `flutter test`
+    115 passed (up from 100 at the start of this unit), zero regressions in
+    any pre-existing test. Backend untouched — no backend test run needed,
+    confirmed via `git status` that nothing under `backend/` changed.
 
 - 2026-09-09: Filled in `architecture.md`, `code-standards.md`,
   `ui-context.md`, `ai-workflow-rules.md`, and this file, originally

@@ -21,4 +21,7 @@ abstract class BidRepository {
   Future<Bid> acceptBid({required String jobId, required String bidId});
 
   Future<Bid> rejectBid({required String jobId, required String bidId});
+
+  /// The provider retracting their own pending offer.
+  Future<Bid> withdrawBid({required String jobId, required String bidId});
 }

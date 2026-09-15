@@ -6,6 +6,7 @@ import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
+import 'package:sahayog_mobile/presentation/location/location_source_sheet.dart';
 import 'package:sahayog_mobile/presentation/requests/request_form_specs.dart';
 import 'package:sahayog_mobile/presentation/requests/review_request_screen.dart';
 
@@ -140,67 +141,18 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   }
 
   Future<void> _setLocation() async {
-    final addressController = TextEditingController(text: _address ?? '');
-    final latController = TextEditingController(text: _latitude?.toString() ?? '');
-    final lngController = TextEditingController(text: _longitude?.toString() ?? '');
-    final dialogFormKey = GlobalKey<FormState>();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Where is the work?'),
-        content: SingleChildScrollView(
-          child: Form(
-            key: dialogFormKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Providers use this to see how far away the job is.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SahayogTextField(
-                  labelText: 'Address or landmark (optional)',
-                  controller: addressController,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SahayogTextField(
-                  labelText: 'Latitude',
-                  controller: latController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SahayogTextField(
-                  labelText: 'Longitude',
-                  controller: lngController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          SahayogPrimaryButton(
-            label: 'Save',
-            onPressed: () {
-              if (dialogFormKey.currentState!.validate()) Navigator.of(context).pop(true);
-            },
-          ),
-        ],
-      ),
+    final picked = await showLocationSourceSheet(
+      context,
+      initialLatitude: _latitude,
+      initialLongitude: _longitude,
+      initialAddress: _address,
     );
-
-    if (confirmed == true) {
-      setState(() {
-        _latitude = double.parse(latController.text);
-        _longitude = double.parse(lngController.text);
-        _address = addressController.text.trim().isEmpty ? null : addressController.text.trim();
-      });
-    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      _latitude = picked.latitude;
+      _longitude = picked.longitude;
+      _address = picked.address;
+    });
   }
 
   @override

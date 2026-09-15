@@ -138,4 +138,63 @@ class JobRemoteDataSource {
     }
     return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
+
+  /// A partial edit — only the fields actually passed are sent, matching the
+  /// backend's `JobUpdate` (every field optional).
+  Future<JobModel> editJob({
+    required String jobId,
+    String? description,
+    String? offeredAmount,
+    double? latitude,
+    double? longitude,
+    String? address,
+  }) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.patch(
+      Uri.parse('$_baseUrl/jobs/$jobId'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'description': ?description,
+        'offered_amount': ?offeredAmount,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+        'address': ?address,
+      }),
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Future<JobModel> cancelJob({required String jobId, String? reason}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/cancel'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'reason': ?reason}),
+    );
+    if (response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return JobModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// DRAFT-only hard delete. 204 with no body.
+  Future<void> deleteJob(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.delete(
+      Uri.parse('$_baseUrl/jobs/$jobId'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 204) {
+      throwFailure(response);
+    }
+  }
 }

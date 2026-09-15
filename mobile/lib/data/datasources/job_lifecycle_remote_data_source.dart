@@ -44,6 +44,25 @@ class JobLifecycleRemoteDataSource {
     return JobPaymentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
+  /// The client confirming they received the work and paid for it — their
+  /// half of the Dual-Handshake settlement. Same idempotency shape as
+  /// [confirmPaymentReceived]: 201 the first time, 200 on any repeat.
+  Future<JobPaymentModel> confirmJobDone(String jobId) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/payments/confirm-job-done'),
+      headers: {if (token != null) 'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return JobPaymentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// Either party flagging that the other side's confirmation doesn't match
+  /// what actually happened. Moves the job to DISPUTED.
+  Future<JobModel> raiseDispute(String jobId) => _post('/jobs/$jobId/disputes');
+
   /// The payment record for a job, or null if payment hasn't been confirmed.
   Future<JobPaymentModel?> fetchPayment(String jobId) async {
     final token = await _tokenStorage.read();

@@ -13,7 +13,9 @@ import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
+import 'package:sahayog_mobile/presentation/location/location_picker_screen.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
+import 'package:sahayog_mobile/presentation/location/saved_addresses_screen.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
 import 'package:sahayog_mobile/presentation/settings/appearance_tile.dart';
@@ -24,66 +26,23 @@ import 'package:sahayog_mobile/presentation/settings/settings_group.dart';
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
-  Future<void> _showSetLocationDialog(BuildContext context, WidgetRef ref) async {
-    final latController = TextEditingController();
-    final lngController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Where are you working from?'),
-        // Scrollable so the keyboard can never overflow the dialog: with
-        // three fields there is not enough room left on a small phone.
-        content: SingleChildScrollView(
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Used to show how far each job is from you. Enter your device GPS coordinates, or any point while testing.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                SahayogTextField(
-                  labelText: 'Latitude',
-                  controller: latController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SahayogTextField(
-                  labelText: 'Longitude',
-                  controller: lngController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  validator: (value) => double.tryParse(value ?? '') == null ? 'Enter a valid number' : null,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          SahayogPrimaryButton(
-            label: 'Save',
-            onPressed: () {
-              if (formKey.currentState!.validate()) Navigator.of(context).pop(true);
-            },
-          ),
-        ],
-      ),
+  Future<void> _setMyLocation(BuildContext context, WidgetRef ref) async {
+    final picked = await Navigator.of(context).push<PickedLocation>(
+      MaterialPageRoute(builder: (_) => const LocationPickerScreen()),
     );
+    if (picked == null) return;
 
-    if (confirmed == true) {
+    try {
       await ref
           .read(locationRepositoryProvider)
-          .updateMyLocation(
-            latitude: double.parse(latController.text),
-            longitude: double.parse(lngController.text),
-          );
+          .updateMyLocation(latitude: picked.latitude, longitude: picked.longitude);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Location updated.')));
+      }
+    } catch (error) {
+      if (context.mounted) {
+        final message = error is AppFailure ? error.message : 'Unable to update your location. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }
@@ -292,11 +251,23 @@ class ProfileScreen extends ConsumerWidget {
                             icon: Icons.my_location_outlined,
                             title: 'My location',
                             subtitle: 'Used to show how far jobs are from you',
-                            onTap: () => _showSetLocationDialog(context, ref),
+                            onTap: () => _setMyLocation(context, ref),
                           ),
                         ],
                       ),
                     ],
+                    const SettingsGroupLabel('Requests'),
+                    SettingsGroup(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.bookmark_border_rounded,
+                          title: 'Saved addresses',
+                          subtitle: 'Reuse a saved location when you post a request',
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const SavedAddressesScreen())),
+                        ),
+                      ],
+                    ),
                     if (user.isAdmin) ...[
                       const SettingsGroupLabel('Admin'),
                       SettingsGroup(

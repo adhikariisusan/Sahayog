@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:sahayog_mobile/core/map_tiles.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 
 /// A compact map preview, integrated as part of the page rather than
 /// presented as a raw technical component.
 ///
-/// Uses flutter_map + OpenStreetMap tiles — no API key needed for
-/// development. Distance/ETA text is passed in rather than computed here; see
-/// the backend's Haversine-based `GET /jobs/{id}/route`.
+/// Uses flutter_map + Geoapify tiles when GEOAPIFY_API_KEY is configured,
+/// falling back to plain OpenStreetMap otherwise (see core/map_tiles.dart)
+/// — no key needed for development. Distance/ETA text is passed in rather
+/// than computed here; see the backend's Haversine-based
+/// `GET /jobs/{id}/route`.
 class SahayogMapCard extends StatelessWidget {
   const SahayogMapCard({
     super.key,
@@ -54,13 +57,17 @@ class SahayogMapCard extends StatelessWidget {
                     options: MapOptions(initialCenter: point, initialZoom: 14),
                     children: [
                       TileLayer(
-                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        urlTemplate: mapTileUrlTemplate(),
                         userAgentPackageName: 'com.sahayog.sahayogMobile',
                       ),
                       MarkerLayer(
                         markers: [
                           Marker(point: point, width: 40, height: 40, child: const _MapPin()),
                         ],
+                      ),
+                      RichAttributionWidget(
+                        alignment: AttributionAlignment.bottomLeft,
+                        attributions: [TextSourceAttribution(mapAttributionText())],
                       ),
                     ],
                   ),

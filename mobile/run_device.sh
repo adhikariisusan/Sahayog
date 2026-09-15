@@ -13,8 +13,42 @@ if [ -z "$IP" ]; then
 fi
 
 PORT="${PORT:-8000}"
-printf '{\n  "API_BASE_URL": "http://%s:%s"\n}\n' "$IP" "$PORT" > dev.json
+
+# GEOAPIFY_API_KEY is the mobile app's map-tile key — a client-facing key by
+# necessity (a slippy map requests tiles directly from the device), unlike
+# the *server-side* GEOAPIFY_API_KEY in backend/.env that powers address
+# search (never sent to this app). NEVER hardcode the real value in this
+# file — it's tracked in git. Export it once in your shell profile and every
+# run picks it up automatically; passing it inline (`GEOAPIFY_API_KEY=... ./run_device.sh`)
+# overrides that for a single run. Either way it's carried forward from the
+# previous dev.json (itself gitignored) if this run doesn't set it, so you
+# don't have to re-export it every time.
+PREV_KEY=""
+if [ -f dev.json ]; then
+  PREV_KEY="$(python3 -c "import json,sys
+try:
+    print(json.load(open('dev.json')).get('GEOAPIFY_API_KEY', ''))
+except Exception:
+    pass" 2>/dev/null || true)"
+fi
+GEOAPIFY_API_KEY="${GEOAPIFY_API_KEY:-$PREV_KEY}"
+
+python3 - "$IP" "$PORT" "$GEOAPIFY_API_KEY" <<'PY' > dev.json
+import json, sys
+ip, port, key = sys.argv[1], sys.argv[2], sys.argv[3]
+json.dump(
+    {"API_BASE_URL": f"http://{ip}:{port}", "GEOAPIFY_API_KEY": key},
+    sys.stdout,
+    indent=2,
+)
+print()
+PY
+
 echo "API_BASE_URL = http://$IP:$PORT"
+if [ -z "$GEOAPIFY_API_KEY" ]; then
+  echo "GEOAPIFY_API_KEY is not set — maps fall back to plain OpenStreetMap tiles." >&2
+  echo "  Set it once: export GEOAPIFY_API_KEY=your-tile-key" >&2
+fi
 
 if ! curl -s -m 5 -o /dev/null "http://$IP:$PORT/docs"; then
   echo "WARNING: the backend is not answering on http://$IP:$PORT" >&2

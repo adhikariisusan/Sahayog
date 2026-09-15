@@ -19,5 +19,11 @@ class JobLifecycleRepositoryImpl implements JobLifecycleRepository {
       _remoteDataSource.confirmPaymentReceived(jobId);
 
   @override
+  Future<JobPayment> confirmJobDone(String jobId) => _remoteDataSource.confirmJobDone(jobId);
+
+  @override
+  Future<Job> raiseDispute(String jobId) => _remoteDataSource.raiseDispute(jobId);
+
+  @override
   Future<JobPayment?> getPayment(String jobId) => _remoteDataSource.fetchPayment(jobId);
 }

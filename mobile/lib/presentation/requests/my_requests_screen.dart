@@ -21,7 +21,10 @@ import 'package:sahayog_mobile/presentation/requests/request_details_screen.dart
 const _statusGroups = <Set<String>>[
   {'DRAFT', 'PUBLISHED', 'BIDS_RECEIVED'},
   {'ACCEPTED', 'IN_PROGRESS', 'COMPLETED'},
-  {'CLOSED'},
+  // CANCELLED and DISPUTED land here too — "no longer active", the same
+  // reading "Finished" already has, rather than a fourth tab for two
+  // terminal-ish states that are each fairly rare.
+  {'CLOSED', 'CANCELLED', 'DISPUTED'},
 ];
 
 const _tabLabels = ['Waiting for a provider', 'In progress', 'Finished'];
