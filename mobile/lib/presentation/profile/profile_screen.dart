@@ -123,7 +123,7 @@ class ProfileScreen extends ConsumerWidget {
     // cached profile, jobs, offers and — most visibly — its notifications
     // and red dots to whoever signs in next. Same shared list as the
     // login/register path, so the two can't drift apart.
-    resetSessionScopedProviders(ref);
+    resetSessionScopedProviders(ref.container);
   }
 
   @override

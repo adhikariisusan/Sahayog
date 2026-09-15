@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
@@ -139,17 +141,30 @@ class FakeBidRepository implements BidRepository {
   final List<String> rejectedBids = [];
   final List<String> withdrawnBids = [];
 
+  /// How many times [getJobBids] has been called — lets a test prove a
+  /// screen actually re-fetched (e.g. after invalidating the provider that
+  /// backs it) rather than just trusting its local state.
+  int getJobBidsCallCount = 0;
+
   /// Set to make the next call fail with any error — a real conflict
   /// (`AppFailure(FailureKind.rejected, ...)`), or any other kind, so tests
   /// can assert the UI shows what actually happened rather than assuming a
   /// cause.
   Object? failure;
 
+  /// Set to hold [acceptBid]/[rejectBid] open, so a test can prove the
+  /// button disables itself for the duration of one in-flight request
+  /// rather than just trusting a fast, unblocked fake to prevent a race.
+  Completer<void>? respondGate;
+
   @override
   Future<List<Bid>> getMyBids() async => myBids;
 
   @override
-  Future<List<Bid>> getJobBids(String jobId) async => jobBids;
+  Future<List<Bid>> getJobBids(String jobId) async {
+    getJobBidsCallCount++;
+    return jobBids;
+  }
 
   @override
   Future<Bid> submitBid({required String jobId, required String amount, String? note}) async {
@@ -181,6 +196,7 @@ class FakeBidRepository implements BidRepository {
   @override
   Future<Bid> acceptBid({required String jobId, required String bidId}) async {
     acceptedBids.add(bidId);
+    if (respondGate != null) await respondGate!.future;
     if (failure != null) throw failure!;
     return Bid(
       id: bidId,
@@ -194,6 +210,7 @@ class FakeBidRepository implements BidRepository {
   @override
   Future<Bid> rejectBid({required String jobId, required String bidId}) async {
     rejectedBids.add(bidId);
+    if (respondGate != null) await respondGate!.future;
     if (failure != null) throw failure!;
     return Bid(
       id: bidId,
@@ -465,8 +482,20 @@ class FakeJobRepository implements JobRepository {
   List<JobEngagement> engagements;
 
   /// Records every call, so a test can show the feed was fetched without any
-  /// category filter at all.
-  final List<List<String>?> feedRequests = [];
+  /// category filter at all, and — for pagination — exactly which
+  /// limit/offset each page request carried.
+  final List<({List<String>? categoryIds, int? limit, int? offset})> feedRequests = [];
+
+  /// Set to hold every `getJobs` call open until released, so a test can
+  /// exercise "a page is still loading" (e.g. the duplicate-request guard).
+  Completer<void>? loadGate;
+
+  /// When set, `getJobs` ignores [feed]/slicing entirely and returns these
+  /// pages in call order instead (repeating the last once exhausted) — lets
+  /// a test script an exact, possibly-overlapping response sequence across
+  /// successive page requests, which real ranked-slicing can never produce.
+  List<List<Job>>? scriptedPages;
+  int _scriptedCalls = 0;
 
   /// Set to make the next `createJob`/`editJob`/`cancelJob`/`deleteJob` call
   /// fail with any error, so tests can assert the UI shows what actually
@@ -480,11 +509,22 @@ class FakeJobRepository implements JobRepository {
   final List<String> deletedJobIds = [];
 
   @override
-  Future<List<Job>> getJobs({List<String>? categoryIds}) async {
-    feedRequests.add(categoryIds);
+  Future<List<Job>> getJobs({List<String>? categoryIds, int? limit, int? offset}) async {
+    feedRequests.add((categoryIds: categoryIds, limit: limit, offset: offset));
+    if (loadGate != null) await loadGate!.future;
+    if (failure != null) throw failure!;
+    if (scriptedPages != null) {
+      final pages = scriptedPages!;
+      final page = pages[_scriptedCalls.clamp(0, pages.length - 1)];
+      _scriptedCalls++;
+      return page;
+    }
     final matching = feed.where((j) => j.matchesMyServices);
     final rest = feed.where((j) => !j.matchesMyServices);
-    return [...matching, ...rest];
+    final ranked = [...matching, ...rest];
+    final start = (offset ?? 0).clamp(0, ranked.length);
+    if (limit == null) return ranked.sublist(start);
+    return ranked.sublist(start, (start + limit).clamp(start, ranked.length));
   }
 
   @override
@@ -610,6 +650,19 @@ class FakeChatRepository implements ChatRepository {
   /// generic message.
   Object? failure;
 
+  /// Set to hold `sendMessage` open until the test completes it — lets a
+  /// test observe the state *while a send is still in flight* (the
+  /// optimistic bubble), rather than only before and after.
+  Completer<void>? sendGate;
+
+  /// Fed to `connect()`'s stream — lets a test simulate the WebSocket
+  /// delivering a message (e.g. the echo of one the app itself just sent),
+  /// independently of whatever `sendMessage` returns over REST.
+  final _wsController = StreamController<ChatMessage>.broadcast();
+
+  /// Pushes `message` as if the WebSocket had just delivered it.
+  void emitFromSocket(ChatMessage message) => _wsController.add(message);
+
   @override
   Future<List<Conversation>> getMyConversations() async => [conversation];
 
@@ -625,19 +678,21 @@ class FakeChatRepository implements ChatRepository {
 
   @override
   Future<ChatMessage> sendMessage({required String conversationId, required String body}) async {
+    if (sendGate != null) await sendGate!.future;
     if (failure != null) throw failure!;
     final message = ChatMessage(
       id: 'msg-${messages.length + 1}',
       conversationId: conversationId,
       senderId: fakeClientParticipant.id,
       body: body,
+      createdAt: DateTime.now(),
     );
     messages = [...messages, message];
     return message;
   }
 
   @override
-  Stream<ChatMessage> connect(String conversationId) => const Stream.empty();
+  Stream<ChatMessage> connect(String conversationId) => _wsController.stream;
 
   @override
   void disconnect() {}

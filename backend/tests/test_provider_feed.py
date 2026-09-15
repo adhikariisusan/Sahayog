@@ -204,3 +204,67 @@ class TestProviderEngagements:
         rows = client.get("/users/me/engagements", headers=loser).json()
 
         assert rows[0]["stage"] == "NOT_SELECTED"
+
+
+class TestFeedPagination:
+    def test_limit_caps_the_page_size(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        for i in range(5):
+            _post(client, client_headers, f"Job {i}")
+
+        page = client.get("/jobs", params={"limit": 2}, headers=provider_headers).json()
+
+        assert len(page) == 2
+
+    def test_offset_moves_through_the_feed_without_gaps_or_repeats(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        # Posted oldest-first; the feed reads newest-first, so titles arrive
+        # in reverse posting order.
+        for i in range(5):
+            _post(client, client_headers, f"Job {i}")
+
+        page1 = client.get("/jobs", params={"limit": 2, "offset": 0}, headers=provider_headers).json()
+        page2 = client.get("/jobs", params={"limit": 2, "offset": 2}, headers=provider_headers).json()
+        page3 = client.get("/jobs", params={"limit": 2, "offset": 4}, headers=provider_headers).json()
+
+        assert [j["title"] for j in page1] == ["Job 4", "Job 3"]
+        assert [j["title"] for j in page2] == ["Job 2", "Job 1"]
+        assert [j["title"] for j in page3] == ["Job 0"]
+        # No job appears on two pages, and every job appears exactly once
+        # across all three.
+        all_ids = [j["id"] for j in page1 + page2 + page3]
+        assert len(all_ids) == len(set(all_ids)) == 5
+
+    def test_a_page_shorter_than_the_limit_is_the_last_one(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        _post(client, client_headers, "Only job")
+
+        page = client.get("/jobs", params={"limit": 20, "offset": 0}, headers=provider_headers).json()
+
+        assert len(page) == 1
+
+    def test_pagination_keeps_matching_jobs_ranked_first_across_pages(
+        self, client, register, pg_engine
+    ) -> None:
+        """Paging slices the already-ranked list (see open_jobs_for's own
+        docstring) — a page boundary must never split the "matches my
+        services" group from the jobs that belong in it."""
+        plumbing_id = _seed_category(pg_engine, "Plumbing", "plumbing")
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        client.put(
+            "/users/me/categories", json={"category_ids": [plumbing_id]}, headers=provider_headers
+        )
+        _post(client, client_headers, "Cook lunch", category_id=1)
+        _post(client, client_headers, "Cook dinner", category_id=1)
+        _post(client, client_headers, "Fix pipe", category_id=plumbing_id)
+
+        page = client.get("/jobs", params={"limit": 1}, headers=provider_headers).json()
+
+        # The one matching job floats to the very first slot of the first
+        # page, even though it was posted last (oldest-first would have put
+        # it last).
+        assert [j["title"] for j in page] == ["Fix pipe"]

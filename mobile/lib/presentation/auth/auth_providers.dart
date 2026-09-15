@@ -4,6 +4,7 @@ import 'package:sahayog_mobile/data/datasources/auth_remote_data_source.dart';
 import 'package:sahayog_mobile/data/datasources/session_aware_http_client.dart';
 import 'package:sahayog_mobile/data/repositories/auth_repository_impl.dart';
 import 'package:sahayog_mobile/domain/repositories/auth_repository.dart';
+import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/common/shared_providers.dart';
 
 /// Login and register deliberately skip [sessionHttpClientProvider] — a 401
@@ -27,13 +28,26 @@ final isLoggedInProvider = FutureProvider<bool>((ref) {
 /// An [http.Client] for data sources that require an active session (jobs,
 /// bids — not auth itself: a 401 from /login just means a wrong password,
 /// not an expired session, so `authRemoteDataSourceProvider` deliberately
-/// doesn't use this). On any 401, clears the stored token and invalidates
-/// `isLoggedInProvider` — the same reaction a manual logout triggers — so
-/// `AuthGate` routes back to `AuthScreen` on its own, without every call
-/// site having to special-case a 401.
+/// doesn't use this). On any 401, clears the stored token and resets every
+/// account-scoped provider — the exact same reaction a manual logout
+/// triggers (see `resetSessionScopedProviders`, which also invalidates
+/// `isLoggedInProvider`, routing `AuthGate` back to `AuthScreen`) — so a
+/// 401 can never leave one account's cached jobs, chats or notifications
+/// sitting around for whoever logs in next.
+///
+/// Guarded to run only once per expired session (checked by re-reading the
+/// token, not a plain flag, so it naturally re-arms after the next login):
+/// once the session is actually gone, every screen still on it keeps
+/// failing with 401 too, and each of those would otherwise re-trigger this
+/// same reset — including on providers `resetSessionScopedProviders` itself
+/// invalidates, which, if still actively watched, refetch immediately and
+/// 401 again, cascading. Bailing out once the token is already cleared
+/// breaks that cascade while still performing the reset exactly once.
 final sessionHttpClientProvider = Provider<http.Client>((ref) {
   return SessionAwareHttpClient(ref.watch(baseHttpClientProvider), () async {
-    await ref.read(tokenStorageProvider).clear();
-    ref.invalidate(isLoggedInProvider);
+    final tokenStorage = ref.read(tokenStorageProvider);
+    if (await tokenStorage.read() == null) return;
+    await tokenStorage.clear();
+    resetSessionScopedProviders(ref.container);
   });
 });

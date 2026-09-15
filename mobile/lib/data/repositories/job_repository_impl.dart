@@ -9,8 +9,8 @@ class JobRepositoryImpl implements JobRepository {
   final JobRemoteDataSource _remoteDataSource;
 
   @override
-  Future<List<Job>> getJobs({List<String>? categoryIds}) =>
-      _remoteDataSource.fetchJobs(categoryIds: categoryIds);
+  Future<List<Job>> getJobs({List<String>? categoryIds, int? limit, int? offset}) =>
+      _remoteDataSource.fetchJobs(categoryIds: categoryIds, limit: limit, offset: offset);
 
   @override
   Future<Job> getJob(String jobId) => _remoteDataSource.fetchJob(jobId);

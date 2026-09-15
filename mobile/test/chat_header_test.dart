@@ -1,5 +1,7 @@
 // The chat header has to name the person on the other side — in both
 // directions, from the accepted job, with a truthful empty-avatar state.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -182,5 +184,116 @@ void main() {
 
     expect(find.text('This conversation is no longer open.'), findsOneWidget);
     expect(find.text('Unable to send message. Please try again.'), findsNothing);
+  });
+
+  group('optimistic sending', () {
+    testWidgets('the outgoing message appears immediately, before the send resolves', (tester) async {
+      final conversation = _conversationSeenBy(fakeProviderParticipant);
+      final chatRepository = FakeChatRepository(conversation: conversation)..sendGate = Completer<void>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeClientUser)),
+            notificationRepositoryProvider.overrideWithValue(FakeNotificationRepository()),
+            jobRepositoryProvider.overrideWithValue(FakeJobRepository(myJobs: const [_job])),
+            chatRepositoryProvider.overrideWithValue(chatRepository),
+          ],
+          child: MaterialApp(
+            home: ChatScreen(conversation: conversation, jobTitle: 'Fix leaking sink'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'On my way');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+
+      // Visible while the (still-gated) send hasn't resolved yet — this is
+      // the optimistic bubble, not the confirmed one — and the input is
+      // already cleared for the next message.
+      expect(find.text('On my way'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, isEmpty);
+
+      chatRepository.sendGate!.complete();
+      await tester.pumpAndSettle();
+
+      // Still exactly one bubble — resolving replaced it in place rather
+      // than adding a second copy.
+      expect(find.text('On my way'), findsOneWidget);
+    });
+
+    testWidgets('a failed send is shown as failed and can be retried, not silently dropped', (tester) async {
+      final conversation = _conversationSeenBy(fakeProviderParticipant);
+      final chatRepository = FakeChatRepository(conversation: conversation)
+        ..failure = const AppFailure(FailureKind.rejected, 'This conversation is no longer open.');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeClientUser)),
+            notificationRepositoryProvider.overrideWithValue(FakeNotificationRepository()),
+            jobRepositoryProvider.overrideWithValue(FakeJobRepository(myJobs: const [_job])),
+            chatRepositoryProvider.overrideWithValue(chatRepository),
+          ],
+          child: MaterialApp(
+            home: ChatScreen(conversation: conversation, jobTitle: 'Fix leaking sink'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'hello');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+
+      // Still on screen (not silently removed) and marked as failed.
+      expect(find.text('hello'), findsOneWidget);
+      expect(find.text('Tap to retry'), findsOneWidget);
+
+      // Retrying it, this time against a repository that succeeds.
+      chatRepository.failure = null;
+      await tester.tap(find.text('hello'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('hello'), findsOneWidget);
+      expect(find.text('Tap to retry'), findsNothing);
+    });
+
+    testWidgets("the WebSocket echo of a message just sent doesn't duplicate it", (tester) async {
+      final conversation = _conversationSeenBy(fakeProviderParticipant);
+      final chatRepository = FakeChatRepository(conversation: conversation)..sendGate = Completer<void>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeClientUser)),
+            notificationRepositoryProvider.overrideWithValue(FakeNotificationRepository()),
+            jobRepositoryProvider.overrideWithValue(FakeJobRepository(myJobs: const [_job])),
+            chatRepositoryProvider.overrideWithValue(chatRepository),
+          ],
+          child: MaterialApp(
+            home: ChatScreen(conversation: conversation, jobTitle: 'Fix leaking sink'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'On my way');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+
+      // The WebSocket delivers the real, server-assigned message for this
+      // same send *before* the REST call the app made is allowed to
+      // resolve — the real race this guards against, since the socket is
+      // the app's own connection and receives its own broadcast too.
+      chatRepository.emitFromSocket(
+        const ChatMessage(id: 'ws-1', conversationId: 'c1', senderId: '1', body: 'On my way'),
+      );
+      await tester.pump();
+      chatRepository.sendGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('On my way'), findsOneWidget);
+    });
   });
 }

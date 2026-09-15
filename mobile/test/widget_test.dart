@@ -112,7 +112,9 @@ void main() {
   testWidgets('the job feed is fetched without any category filter', (WidgetTester tester) async {
     // Proves the fix at the request level, not just the pixel level: the app
     // no longer sends the provider's categories as a filter at all — the
-    // server ranks by them and returns every open job regardless.
+    // server ranks by them and returns every open job regardless. (The feed
+    // does carry pagination params now — see the pagination tests — so this
+    // only asserts `category_id` is absent, not that the query is empty.)
     final requestedUris = <Uri>[];
     final mockClient = MockClient((request) async {
       requestedUris.add(request.url);
@@ -128,7 +130,7 @@ void main() {
 
     final feedRequests = requestedUris.where((u) => u.path.endsWith('/jobs')).toList();
     expect(feedRequests, isNotEmpty);
-    expect(feedRequests.every((u) => u.queryParameters.isEmpty), isTrue);
+    expect(feedRequests.every((u) => !u.queryParameters.containsKey('category_id')), isTrue);
   });
 
   testWidgets('client bottom navigation switches to the Categories tab', (WidgetTester tester) async {

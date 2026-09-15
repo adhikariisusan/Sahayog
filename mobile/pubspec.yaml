@@ -56,6 +56,12 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
 
+  # Only used by chat_websocket_reconnect_test.dart, to implement a fake
+  # WebSocketChannel — already an indirect dependency via web_socket_channel
+  # (which publicly exposes its StreamChannelMixin), declared directly here
+  # rather than relied on transitively.
+  stream_channel: ^2.1.4
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
