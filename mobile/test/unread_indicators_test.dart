@@ -130,7 +130,7 @@ void main() {
 
     // The "next account" has nothing unread.
     notifications.summary = NotificationSummary.empty;
-    resetSessionScopedProviders(capturedRef);
+    resetSessionScopedProviders(capturedRef.container);
     await tester.pumpAndSettle();
 
     expect(find.text('unread 0'), findsOneWidget);

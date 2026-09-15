@@ -5,7 +5,10 @@ abstract class JobRepository {
   /// The discovery feed: open jobs the signed-in user could take, ranked by
   /// their registered services. Never gated on having chosen a service —
   /// `categoryIds` is only an explicit, user-chosen filter.
-  Future<List<Job>> getJobs({List<String>? categoryIds});
+  ///
+  /// `limit`/`offset` page the ranked feed; omitting them gets the backend's
+  /// default page.
+  Future<List<Job>> getJobs({List<String>? categoryIds, int? limit, int? offset});
 
   /// One job's current server-side state.
   Future<Job> getJob(String jobId);

@@ -238,17 +238,102 @@ class _MyServicesStrip extends ConsumerWidget {
 /// provider's registered services first. Filtering a list on the client that
 /// the server shouldn't have sent is how an unset category turned into an
 /// empty marketplace.
-class _JobsFeed extends ConsumerWidget {
+///
+/// Pages beyond the first are fetched and held here as local, ephemeral UI
+/// state — [providerFeedJobsProvider] itself always stays "page 1", so every
+/// existing call site that invalidates it (pull-to-refresh, after suggesting
+/// a price, after adding a service, etc.) keeps meaning exactly what it
+/// always has: reload from the top. A new base page is detected by identity
+/// (a fresh fetch always hands back a new list instance) and resets the
+/// locally-held extra pages.
+class _JobsFeed extends ConsumerStatefulWidget {
   const _JobsFeed({required this.query});
 
   final String query;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_JobsFeed> createState() => _JobsFeedState();
+}
+
+class _JobsFeedState extends ConsumerState<_JobsFeed> {
+  final _scrollController = ScrollController();
+
+  List<Job>? _lastBasePage;
+  List<Job> _extraJobs = [];
+  int _offset = 0;
+  bool _hasMore = true;
+  bool _isLoadingMore = false;
+  Object? _loadMoreError;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoadingMore || !_hasMore) return;
+    setState(() {
+      _isLoadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final page = await ref
+          .read(jobRepositoryProvider)
+          .getJobs(limit: feedPageSize, offset: _offset);
+      if (!mounted) return;
+      final seenIds = {
+        for (final job in _lastBasePage ?? const <Job>[]) job.id,
+        for (final job in _extraJobs) job.id,
+      };
+      final newOnes = page.where((job) => !seenIds.contains(job.id));
+      setState(() {
+        _extraJobs = [..._extraJobs, ...newOnes];
+        _offset += page.length;
+        _hasMore = page.length >= feedPageSize;
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingMore = false;
+        _loadMoreError = e;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final jobsAsync = ref.watch(providerFeedJobsProvider);
 
     return jobsAsync.when(
-      data: (jobs) {
+      data: (basePage) {
+        if (!identical(basePage, _lastBasePage)) {
+          _lastBasePage = basePage;
+          _extraJobs = [];
+          _offset = basePage.length;
+          _hasMore = basePage.length >= feedPageSize;
+          _isLoadingMore = false;
+          _loadMoreError = null;
+        }
+
+        final jobs = [...basePage, ..._extraJobs];
+        final query = widget.query;
         final filtered = query.isEmpty
             ? jobs
             : jobs
@@ -286,6 +371,7 @@ class _JobsFeed extends ConsumerWidget {
             ref.invalidate(notificationSummaryProvider);
           },
           child: ListView(
+            controller: _scrollController,
             padding: AppSpacing.page.copyWith(
               top: AppSpacing.md,
               bottom: AppSpacing.navBarClearance(context),
@@ -310,6 +396,11 @@ class _JobsFeed extends ConsumerWidget {
                   RepaintBoundary(child: _AvailableJobCard(job: job)),
                   const SizedBox(height: AppSpacing.md),
                 ],
+              _FeedFooter(
+                isLoadingMore: _isLoadingMore,
+                error: _loadMoreError,
+                onRetry: _loadMore,
+              ),
             ],
           ),
         );
@@ -321,6 +412,41 @@ class _JobsFeed extends ConsumerWidget {
         onRetry: () => ref.invalidate(providerFeedJobsProvider),
       ),
     );
+  }
+}
+
+/// The bottom-of-list affordance for loading further pages: a spinner while
+/// a page is in flight, an inline retry if the last attempt failed, and
+/// nothing at all once the feed is exhausted or there's simply nothing more
+/// to fetch yet.
+class _FeedFooter extends StatelessWidget {
+  const _FeedFooter({required this.isLoadingMore, required this.error, required this.onRetry});
+
+  final bool isLoadingMore;
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
+      );
+    }
+    if (error != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Couldn\'t load more — tap to retry'),
+          ),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
 

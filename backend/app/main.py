@@ -459,6 +459,8 @@ def update_my_categories(
 @app.get("/jobs", response_model=list[JobRead])
 def list_jobs(
     category_id: list[int] | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[JobRead]:
@@ -475,8 +477,13 @@ def list_jobs(
     database in every status to everybody, which is why the app had to
     filter it on the client and why an unset category produced an empty
     screen.
+
+    `limit`/`offset` page the ranked feed (see `open_jobs_for`). No total
+    count is returned — the client's own signal for "there might be more"
+    is simply getting back exactly `limit` results; fewer than that means
+    this was the last page.
     """
-    paired = open_jobs_for(db, current_user, category_ids=category_id)
+    paired = open_jobs_for(db, current_user, category_ids=category_id, limit=limit, offset=offset)
     matches = {job.id: matched for job, matched in paired}
     return job_reads(db, [job for job, _ in paired], current_user, matches=matches)
 
@@ -1531,7 +1538,13 @@ async def create_conversation_message(
     # already connected via the WebSocket for the same conversation.
     await conversation_connections.broadcast(
         conversation_id,
-        {"id": message.id, "conversation_id": conversation_id, "sender_id": current_user.id, "body": message.body},
+        {
+            "id": message.id,
+            "conversation_id": conversation_id,
+            "sender_id": current_user.id,
+            "body": message.body,
+            "created_at": message.created_at.isoformat(),
+        },
     )
     return message
 
@@ -1590,7 +1603,13 @@ async def websocket_conversation(
 
             await conversation_connections.broadcast(
                 conversation_id,
-                {"id": message.id, "conversation_id": conversation_id, "sender_id": user.id, "body": body},
+                {
+                    "id": message.id,
+                    "conversation_id": conversation_id,
+                    "sender_id": user.id,
+                    "body": body,
+                    "created_at": message.created_at.isoformat(),
+                },
             )
     except WebSocketDisconnect:
         pass

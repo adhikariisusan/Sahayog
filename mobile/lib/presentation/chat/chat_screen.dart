@@ -51,6 +51,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _isSending = false;
   Object? _loadError;
 
+  /// The single outstanding optimistic send, if any — at most one exists at
+  /// a time, since [_isSending] already blocks a second [_send] while one
+  /// is in flight. Tracked separately from [_messages] so both the REST
+  /// response and a same-body WS echo can recognise "this is the one I'm
+  /// still waiting on" and resolve it exactly once, in whichever order
+  /// they actually arrive.
+  String? _pendingId;
+  final Set<String> _sendingIds = {};
+  final Set<String> _failedIds = {};
+
   /// Captured once, while the widget is definitely mounted.
   ///
   /// `dispose` has to close the WebSocket, but touching `ref` there throws
@@ -86,6 +96,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ref.invalidate(myConversationsProvider);
       _subscription = _chatRepository.connect(widget.conversation.id).listen((message) {
         if (!mounted) return;
+        // If this is the WS echo of our own still-pending optimistic send
+        // (a real race: the socket is our own connection too, so it can
+        // arrive before the REST response does), resolve that bubble in
+        // place instead of appending a second one.
+        final myId = ref.read(currentUserProvider).value?.id;
+        if (_pendingId != null &&
+            message.senderId == myId &&
+            message.body == _messages.firstWhere((m) => m.id == _pendingId).body) {
+          setState(() {
+            _replacePending(message);
+          });
+          _scrollToBottom();
+          return;
+        }
         // The REST send already adds our own message locally — avoid
         // showing it twice when the WS broadcast for it arrives back.
         if (_messages.any((m) => m.id == message.id)) return;
@@ -103,6 +127,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Swaps the pending optimistic bubble for the server's real message, in
+  /// the same list position — ordering never jumps, and because the
+  /// replacement carries the *real* id, the dedup check above transparently
+  /// ignores whichever of (REST response, WS echo) arrives second.
+  void _replacePending(ChatMessage confirmed) {
+    final index = _messages.indexWhere((m) => m.id == _pendingId);
+    if (index == -1) return; // already resolved by the other race winner
+    _messages[index] = confirmed;
+    _sendingIds.remove(_pendingId);
+    _pendingId = null;
+  }
+
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients) return;
@@ -114,19 +150,51 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  Future<void> _send() async {
-    final body = _messageController.text.trim();
+  Future<void> _send([String? retryBody]) async {
+    final body = retryBody ?? _messageController.text.trim();
     if (body.isEmpty || _isSending) return;
 
-    setState(() => _isSending = true);
-    _messageController.clear();
+    // Shown immediately, before the request even starts — this is the
+    // optimistic bubble. Replaced with the server's message on success,
+    // marked failed (tappable to retry) on failure; never silently removed.
+    final tempId = 'pending-${DateTime.now().microsecondsSinceEpoch}';
+    final myId = ref.read(currentUserProvider).value?.id ?? '';
+    final optimistic = ChatMessage(
+      id: tempId,
+      conversationId: widget.conversation.id,
+      senderId: myId,
+      body: body,
+      createdAt: DateTime.now(),
+    );
+
+    setState(() {
+      _isSending = true;
+      _messages.add(optimistic);
+      _sendingIds.add(tempId);
+      _pendingId = tempId;
+    });
+    if (retryBody == null) _messageController.clear();
+    _scrollToBottom();
+
     try {
-      final message =
-          await _chatRepository.sendMessage(conversationId: widget.conversation.id, body: body);
+      final sent = await _chatRepository.sendMessage(conversationId: widget.conversation.id, body: body);
       if (!mounted) return;
-      setState(() => _messages.add(message));
+      // The WS echo may have already resolved this bubble first (a real
+      // race — the socket is our own connection too); _replacePending is a
+      // no-op in that case, so the REST response is just discarded.
+      setState(() {
+        if (_pendingId == tempId) _replacePending(sent);
+      });
       _scrollToBottom();
     } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (_pendingId == tempId) {
+          _sendingIds.remove(tempId);
+          _failedIds.add(tempId);
+          _pendingId = null;
+        }
+      });
       if (mounted) {
         final message =
             error is AppFailure ? error.message : 'Unable to send message. Please try again.';
@@ -135,6 +203,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
+  }
+
+  /// Tapping a failed bubble tries the exact same message again — the
+  /// failed entry is dropped and a fresh optimistic send takes its place,
+  /// same as if it were being sent for the first time.
+  Future<void> _retry(ChatMessage failed) async {
+    if (_isSending) return;
+    setState(() {
+      _messages.removeWhere((m) => m.id == failed.id);
+      _failedIds.remove(failed.id);
+    });
+    await _send(failed.body);
   }
 
   @override
@@ -197,7 +277,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       itemBuilder: (context, index) {
                         final message = _messages[index];
                         if (message.isSystem) return _SystemNotice(message: message);
-                        return _MessageBubble(message: message, isMine: message.senderId == myId);
+                        return _MessageBubble(
+                          message: message,
+                          isMine: message.senderId == myId,
+                          isSending: _sendingIds.contains(message.id),
+                          isFailed: _failedIds.contains(message.id),
+                          onRetryTap: _failedIds.contains(message.id) ? () => _retry(message) : null,
+                        );
                       },
                     ),
             ),
@@ -351,36 +437,113 @@ class _SystemNotice extends StatelessWidget {
   }
 }
 
+/// `10:42 AM` — no `intl` dependency for one field; this app has no other
+/// timestamp display yet to share a formatter with.
+String _formatMessageTime(DateTime time) {
+  final local = time.toLocal();
+  final hour24 = local.hour;
+  final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  final period = hour24 < 12 ? 'AM' : 'PM';
+  return '$hour12:$minute $period';
+}
+
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.isMine});
+  const _MessageBubble({
+    required this.message,
+    required this.isMine,
+    this.isSending = false,
+    this.isFailed = false,
+    this.onRetryTap,
+  });
 
   final ChatMessage message;
   final bool isMine;
+  final bool isSending;
+  final bool isFailed;
+  final VoidCallback? onRetryTap;
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-        decoration: BoxDecoration(
-          color: isMine ? context.colors.primary : context.colors.surface,
-          border: isMine ? null : Border.all(color: context.colors.borderSoft),
-          boxShadow: isMine ? null : AppShadows.card(context),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(AppRadius.lg),
-            topRight: const Radius.circular(AppRadius.lg),
-            bottomLeft: Radius.circular(isMine ? AppRadius.lg : AppRadius.sm),
-            bottomRight: Radius.circular(isMine ? AppRadius.sm : AppRadius.lg),
-          ),
-        ),
-        child: Text(
-          message.body,
-          style: TextStyle(color: isMine ? Colors.white : context.colors.textPrimary, fontSize: 14, height: 1.4),
+    final c = context.colors;
+    final bubble = Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+      decoration: BoxDecoration(
+        color: isFailed
+            ? c.error.withValues(alpha: 0.08)
+            : isMine
+            ? c.primary.withValues(alpha: isSending ? 0.6 : 1)
+            : c.surface,
+        border: isFailed
+            ? Border.all(color: c.error.withValues(alpha: 0.4))
+            : isMine
+            ? null
+            : Border.all(color: c.borderSoft),
+        boxShadow: isMine || isFailed ? null : AppShadows.card(context),
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(AppRadius.lg),
+          topRight: const Radius.circular(AppRadius.lg),
+          bottomLeft: Radius.circular(isMine ? AppRadius.lg : AppRadius.sm),
+          bottomRight: Radius.circular(isMine ? AppRadius.sm : AppRadius.lg),
         ),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message.body,
+            style: TextStyle(
+              color: isFailed ? c.error : isMine ? Colors.white : c.textPrimary,
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isFailed) ...[
+                Icon(Icons.error_outline_rounded, size: 12, color: c.error),
+                const SizedBox(width: 3),
+                Text(
+                  'Tap to retry',
+                  style: TextStyle(fontSize: 10.5, color: c.error, fontWeight: FontWeight.w600),
+                ),
+              ] else ...[
+                if (message.createdAt != null)
+                  Text(
+                    _formatMessageTime(message.createdAt!),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isMine ? Colors.white.withValues(alpha: 0.75) : c.textMuted,
+                    ),
+                  ),
+                if (isSending) ...[
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: 9,
+                    height: 9,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.5,
+                      color: isMine ? Colors.white.withValues(alpha: 0.75) : c.textMuted,
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Align(
+      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+      child: isFailed
+          ? InkWell(borderRadius: AppRadius.mdAll, onTap: onRetryTap, child: bubble)
+          : bubble,
     );
   }
 }

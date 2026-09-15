@@ -94,7 +94,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       // cached profile and role, and their notifications and red dots.
       // One shared list, called here and on logout, because a provider
       // missing from a second copy of it is exactly how account data leaks.
-      resetSessionScopedProviders(ref);
+      resetSessionScopedProviders(ref.container);
       // AuthScreen is pushed on top of RoleSelectionScreen — a standalone
       // route, not nested inside AuthGate's reactive tree — so success
       // needs an explicit hand-off to AuthGate rather than relying on an

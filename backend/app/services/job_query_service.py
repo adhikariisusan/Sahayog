@@ -45,6 +45,8 @@ def open_jobs_for(
     db: Session,
     viewer: User,
     category_ids: list[int] | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[tuple[Job, bool]]:
     """The discovery feed: jobs a viewer could actually take, newest first,
     with the ones matching their registered services floated to the top.
@@ -63,6 +65,14 @@ def open_jobs_for(
       their matching jobs first without having to pick a category again on
       the browse screen. `category_ids` is an explicit, user-chosen filter
       and is the only thing that ever removes jobs from the feed.
+
+    `limit`/`offset` page the *already-ranked* result rather than the raw
+    SQL query — the matches-first ranking below only makes sense computed
+    over the whole open set first, so a page is a slice taken after
+    ranking, not a `LIMIT`/`OFFSET` on the query itself (which would
+    silently scramble that ranking across page boundaries: a matching job
+    that happens to sort past the SQL cutoff would drop out of the "matches
+    first" group entirely instead of moving to the next page in order).
     """
     query: Select = (
         select(Job)
@@ -79,7 +89,9 @@ def open_jobs_for(
     paired = [(job, job.category_id in mine) for job in jobs]
     # Stable sort: matching jobs first, each group still newest-first.
     paired.sort(key=lambda pair: not pair[1])
-    return paired
+    if limit is None:
+        return paired[offset:]
+    return paired[offset : offset + limit]
 
 
 def _stage_for(job: Job, bid: Bid) -> EngagementStage:

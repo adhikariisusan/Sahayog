@@ -1,5 +1,7 @@
 // The counter-offer flow: a price with a reason, no accidental acceptance,
 // and no duplicate offers from a jammed button.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_home_screen.dart';
+import 'package:sahayog_mobile/presentation/provider/provider_job_detail_screen.dart';
 import 'package:sahayog_mobile/presentation/requests/request_details_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 
@@ -263,6 +266,206 @@ void main() {
 
       expect(find.text('Replaced'), findsOneWidget);
       expect(find.textContaining('Accept Rs.'), findsNothing);
+    });
+
+    const offer = Bid(
+      id: 'b1',
+      jobId: '1',
+      providerId: '2',
+      amount: '2000.00',
+      note: 'Extra plumbing work is required.',
+      status: 'PENDING',
+      provider: fakeProviderParticipant,
+    );
+
+    testWidgets('accepting an offer hires the provider and refreshes the screen', (tester) async {
+      final bids = FakeBidRepository();
+      await pumpDetails(tester, bids, offers: const [offer]);
+      final requestsBeforeTap = bids.getJobBidsCallCount;
+
+      await tester.ensureVisible(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+
+      expect(bids.acceptedBids, ['b1']);
+      expect(
+        find.text('Hired at Rs. 2000.00. You can message each other now.'),
+        findsOneWidget,
+      );
+      // The screen re-read its state rather than trusting the tap succeeded.
+      expect(bids.getJobBidsCallCount, greaterThan(requestsBeforeTap));
+    });
+
+    testWidgets('declining an offer keeps the request open and refreshes the screen', (tester) async {
+      final bids = FakeBidRepository();
+      await pumpDetails(tester, bids, offers: const [offer]);
+      final requestsBeforeTap = bids.getJobBidsCallCount;
+
+      await tester.ensureVisible(find.text('Decline'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Decline'));
+      await tester.pumpAndSettle();
+
+      expect(bids.rejectedBids, ['b1']);
+      expect(find.text('Offer declined. Your request stays open.'), findsOneWidget);
+      expect(bids.getJobBidsCallCount, greaterThan(requestsBeforeTap));
+    });
+
+    testWidgets('a failed accept refreshes and says the offer moved on, not a guessed cause', (
+      tester,
+    ) async {
+      final bids = FakeBidRepository()
+        ..failure = const AppFailure(FailureKind.rejected, 'That offer was just withdrawn.');
+      await pumpDetails(tester, bids, offers: const [offer]);
+      final requestsBeforeTap = bids.getJobBidsCallCount;
+
+      await tester.ensureVisible(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+
+      // Deliberately not the raw AppFailure message: any failure here almost
+      // always means the offer moved on, so the screen shows that and
+      // refreshes rather than repeating the backend's specific wording.
+      expect(
+        find.text('This offer has changed. We have refreshed it — please look again.'),
+        findsOneWidget,
+      );
+      expect(find.text('That offer was just withdrawn.'), findsNothing);
+      expect(bids.getJobBidsCallCount, greaterThan(requestsBeforeTap));
+    });
+
+    testWidgets('a failed decline also shows the offer-changed fallback and refreshes', (tester) async {
+      final bids = FakeBidRepository()..failure = const AppFailure(FailureKind.rejected, 'Gone.');
+      await pumpDetails(tester, bids, offers: const [offer]);
+      final requestsBeforeTap = bids.getJobBidsCallCount;
+
+      await tester.ensureVisible(find.text('Decline'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Decline'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('This offer has changed. We have refreshed it — please look again.'),
+        findsOneWidget,
+      );
+      expect(bids.getJobBidsCallCount, greaterThan(requestsBeforeTap));
+    });
+
+    testWidgets('a non-AppFailure error gets the same honest fallback, not a crash', (tester) async {
+      // The fallback message isn't gated on the error type — any failure
+      // (network blip, decode error, whatever) reads as "the offer moved on"
+      // rather than surfacing something raw or unhandled.
+      final bids = FakeBidRepository()..failure = Exception('boom');
+      await pumpDetails(tester, bids, offers: const [offer]);
+
+      await tester.ensureVisible(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('This offer has changed. We have refreshed it — please look again.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the accept button disables itself mid-request so a jammed tap cannot double-fire', (
+      tester,
+    ) async {
+      // Gated so the first request is still in flight when the second tap
+      // lands — an unblocked fake would resolve too fast for this to prove
+      // anything, since flutter_test drains pending microtasks on its own.
+      final bids = FakeBidRepository()..respondGate = Completer<void>();
+      await pumpDetails(tester, bids, offers: const [offer]);
+      await tester.ensureVisible(find.text('Accept Rs. 2000.00'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Accept Rs. 2000.00'));
+      await tester.pump();
+      // The button disables itself the moment a request starts — its label
+      // is replaced by a spinner, so there is nothing left to tap a second
+      // time even before the request resolves.
+      expect(find.text('Accept Rs. 2000.00'), findsNothing);
+      expect(bids.acceptedBids, ['b1']);
+
+      bids.respondGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(bids.acceptedBids, ['b1']);
+    });
+  });
+
+  group('the provider countering from the job-detail screen', () {
+    Future<void> pumpJobDetail(WidgetTester tester, FakeBidRepository bids) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
+            jobRepositoryProvider.overrideWithValue(FakeJobRepository(feed: const [_openJob])),
+            jobAttachmentRepositoryProvider.overrideWithValue(FakeJobAttachmentRepository()),
+            bidRepositoryProvider.overrideWithValue(bids),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ProviderJobDetailScreen(job: _openJob)),
+                  ),
+                  child: const Text('Open job'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open job'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('sending a price from the job-detail screen submits it and returns to the feed', (
+      tester,
+    ) async {
+      final bids = FakeBidRepository();
+      await pumpJobDetail(tester, bids);
+
+      await tester.tap(find.text('Suggest price'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('Your price (Rs.)'), '1800');
+      await tester.enterText(_field('Why this price?'), 'Needs extra parts.');
+      await tester.tap(find.text('Send to client'));
+      await tester.pumpAndSettle();
+
+      expect(bids.submitted, [(jobId: '1', amount: '1800', note: 'Needs extra parts.')]);
+      expect(
+        find.text('Price sent. The client will reply — see My Jobs.'),
+        findsOneWidget,
+      );
+      // Popped back to the screen underneath — not stuck on the job detail.
+      expect(find.text('Open job'), findsOneWidget);
+      expect(find.byType(ProviderJobDetailScreen), findsNothing);
+    });
+
+    testWidgets('a failed price submission from the job-detail screen stays put and says so', (
+      tester,
+    ) async {
+      final bids = FakeBidRepository()
+        ..failure = const AppFailure(FailureKind.rejected, 'This job was just taken.');
+      await pumpJobDetail(tester, bids);
+
+      await tester.tap(find.text('Suggest price'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('Your price (Rs.)'), '1800');
+      await tester.tap(find.text('Send to client'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unable to send your price. Please try again.'), findsOneWidget);
+      // Stays on the job-detail screen — nothing to navigate back from since
+      // nothing succeeded.
+      expect(find.byType(ProviderJobDetailScreen), findsOneWidget);
     });
   });
 }

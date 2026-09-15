@@ -23,11 +23,18 @@ class JobRemoteDataSource {
   /// No category argument is needed for the common case: the backend already
   /// knows which services this provider registered and ranks the feed with
   /// them. `categoryIds` is only for an explicit, user-chosen filter.
-  Future<List<JobModel>> fetchJobs({List<String>? categoryIds}) async {
+  ///
+  /// `limit`/`offset` page the (already-ranked) feed — see the backend's
+  /// `GET /jobs`. Omitting them gets the backend's own default page.
+  Future<List<JobModel>> fetchJobs({List<String>? categoryIds, int? limit, int? offset}) async {
     final token = await _tokenStorage.read();
-    final uri = Uri.parse(
-      '$_baseUrl/jobs',
-    ).replace(queryParameters: categoryIds == null || categoryIds.isEmpty ? null : {'category_id': categoryIds});
+    final uri = Uri.parse('$_baseUrl/jobs').replace(
+      queryParameters: {
+        if (categoryIds != null && categoryIds.isNotEmpty) 'category_id': categoryIds,
+        if (limit != null) 'limit': limit.toString(),
+        if (offset != null) 'offset': offset.toString(),
+      },
+    );
     final response = await _client.get(
       uri,
       headers: {if (token != null) 'Authorization': 'Bearer $token'},

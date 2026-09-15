@@ -164,6 +164,9 @@ class TestWebSocketChat:
                 client_ws.send_json({"body": "Hi, I can come tomorrow at 11."})
                 received_by_provider = provider_ws.receive_json()
                 assert received_by_provider["body"] == "Hi, I can come tomorrow at 11."
+                # The mobile chat UI renders a timestamp on each bubble —
+                # the broadcast has to carry it, not just the REST response.
+                assert received_by_provider["created_at"] is not None
 
         messages = client.get(f"/conversations/{conversation_id}/messages", headers=client_headers).json()
         assert messages[-1]["body"] == "Hi, I can come tomorrow at 11."

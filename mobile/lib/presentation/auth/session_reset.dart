@@ -20,38 +20,47 @@ import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 /// starts or ends, because a provider missing from a copy of the list in
 /// one call site is exactly how account data leaks across a logout.
 ///
-/// Kept here rather than duplicated in login, register and logout, all
-/// three of which now call it.
-void resetSessionScopedProviders(WidgetRef ref) {
-  ref.invalidate(isLoggedInProvider);
-  ref.invalidate(currentUserProvider);
+/// Kept here rather than duplicated in login, register, logout, and the
+/// automatic 401 logout, all of which now call it.
+///
+/// Takes a [ProviderContainer] rather than a `WidgetRef` because the 401
+/// path fires from inside `sessionHttpClientProvider`'s own `Provider`
+/// builder, where the ambient `ref` is a plain `Ref` — a different,
+/// unrelated type from `WidgetRef` in this Riverpod version, so a
+/// `WidgetRef`-typed parameter can't be satisfied from there. Both `Ref`
+/// and `WidgetRef` expose the same `.container`, so passing that through
+/// (`ref.container`) works identically from either context without
+/// duplicating this list.
+void resetSessionScopedProviders(ProviderContainer container) {
+  container.invalidate(isLoggedInProvider);
+  container.invalidate(currentUserProvider);
 
   // Jobs and offers
-  ref.invalidate(myJobsProvider);
-  ref.invalidate(providerFeedJobsProvider);
-  ref.invalidate(myEngagementsProvider);
-  ref.invalidate(jobDetailProvider);
-  ref.invalidate(jobBidsProvider);
-  ref.invalidate(jobAttachmentsProvider);
-  ref.invalidate(jobContactProvider);
-  ref.invalidate(jobRouteProvider);
+  container.invalidate(myJobsProvider);
+  container.invalidate(providerFeedJobsProvider);
+  container.invalidate(myEngagementsProvider);
+  container.invalidate(jobDetailProvider);
+  container.invalidate(jobBidsProvider);
+  container.invalidate(jobAttachmentsProvider);
+  container.invalidate(jobContactProvider);
+  container.invalidate(jobRouteProvider);
 
   // Services
-  ref.invalidate(myCategoriesProvider);
+  container.invalidate(myCategoriesProvider);
 
   // Chat
-  ref.invalidate(myConversationsProvider);
-  ref.invalidate(jobConversationProvider);
-  ref.invalidate(conversationProvider);
+  container.invalidate(myConversationsProvider);
+  container.invalidate(jobConversationProvider);
+  container.invalidate(conversationProvider);
 
   // Anything that could draw a red dot for the wrong person
-  ref.invalidate(notificationsProvider);
-  ref.invalidate(notificationSummaryProvider);
+  container.invalidate(notificationsProvider);
+  container.invalidate(notificationSummaryProvider);
 
   // Wallet and rewards
-  ref.invalidate(coinWalletProvider);
-  ref.invalidate(coinTransactionsProvider);
+  container.invalidate(coinWalletProvider);
+  container.invalidate(coinTransactionsProvider);
 
   // Location
-  ref.invalidate(savedAddressesProvider);
+  container.invalidate(savedAddressesProvider);
 }

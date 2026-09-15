@@ -24,15 +24,22 @@ final myJobsProvider = FutureProvider<List<Job>>((ref) {
   return ref.watch(jobRepositoryProvider).getMyJobs();
 });
 
+/// Page size for the provider feed, both its first page ([providerFeedJobsProvider])
+/// and every subsequent page `_JobsFeed` loads as the provider scrolls.
+const feedPageSize = 20;
+
 /// The PROVIDER's discovery feed: open jobs they could take, ranked by the
-/// services they registered.
+/// services they registered. Always the *first* page — later pages are
+/// loaded and held locally by `_JobsFeed` (`provider_home_screen.dart`) so
+/// that every existing "refresh the feed" call site (invalidating this
+/// provider) keeps meaning exactly what it always has: back to page 1.
 ///
 /// Takes no category argument. The server already knows which services this
 /// provider offers and orders the feed accordingly — and, crucially, still
 /// returns every open job when they have chosen none, so a blank profile
 /// can no longer look like an empty marketplace.
 final providerFeedJobsProvider = FutureProvider<List<Job>>((ref) {
-  return ref.watch(jobRepositoryProvider).getJobs();
+  return ref.watch(jobRepositoryProvider).getJobs(limit: feedPageSize, offset: 0);
 });
 
 /// Every job this provider has acted on, with the stage it is at — the
