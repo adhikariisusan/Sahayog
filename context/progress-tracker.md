@@ -44,7 +44,75 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- None recorded — update as active work continues. (Phase 0's backend + mobile are both complete as of 2026-09-13; only the real-bucket provisioning step remains, deliberately deferred to pre-production. See Roadmap → Phase 0 below.)
+- Google Sign-In (new, not yet in the Phase 0-5 roadmap — a new auth option
+  alongside email/password, not a replacement). Started 2026-09-17, Android
+  first (per user's deployment order), iOS after.
+  **Architecture decided**: verify the Google ID token directly with the
+  lightweight `google-auth` Python library against the Web OAuth client ID
+  Firebase auto-created — deliberately *not* Firebase Admin SDK / Firebase
+  Auth, to avoid a service-account credential on the backend and
+  `firebase_core`/`firebase_auth` on mobile (user's explicit choice between
+  the two, "minimal" over "full Firebase"). Firebase project ("Sahayog",
+  `sahayog-e3c37`) is only used as a config container: registered Android
+  app (`com.sahayog.sahayog_mobile`) and iOS app (bundle ID is
+  `com.sahayog.sahayogMobile`, camelCase — **not** the Android package name,
+  which has an underscore Apple's bundle-ID rules reject), Google enabled
+  under Authentication → Sign-in method (this is what makes Firebase
+  auto-create the Web OAuth client ID the backend verifies against).
+  `google-services.json` in `mobile/android/app/`, `GoogleService-Info.plist`
+  in `mobile/ios/Runner/` (both gitignored, per-developer). Android Gradle
+  wiring done (`mobile/android/settings.gradle.kts` +
+  `mobile/android/app/build.gradle.kts`, `com.google.gms.google-services`
+  plugin). iOS `.plist` downloaded but not yet added to the Xcode target —
+  deferred, Android ships first.
+
+  **Backend: done 2026-09-17.** New `app/services/google_auth_service.py`
+  (mirrors `geocoding_service.py`'s external-wrapper shape:
+  `GoogleSignInNotConfiguredError`/`InvalidGoogleTokenError`,
+  `verify_google_id_token()` via `google.oauth2.id_token.verify_oauth2_token`,
+  rejects an unverified email). Two new routes: `POST /auth/google`
+  (`{id_token}` → existing account found by email → normal `TokenResponse`;
+  not found → `{needs_registration: true, signup_token, full_name,
+  avatar_url}`, no DB row created yet) and
+  `POST /auth/google/complete-registration` (`{signup_token, phone_number,
+  role, category_ids}` → creates the account, mirrors `register()` minus
+  the password). The two-step shape exists because **role is permanent**
+  (confirmed: no field for it in `UserProfileUpdate`) — a brand-new Google
+  user still has to pick CLIENT/PROVIDER (+ categories) before an account
+  exists, same as email signup already requires; auto-defaulting to CLIENT
+  was considered and rejected as a scope-losing shortcut, not a
+  simplification. `signup_token` is a short-lived (10 min) signed JWT
+  carrying the Google-verified email/name/avatar — deliberately not a DB
+  row, so an abandoned signup leaves nothing to clean up.
+  Existing email/password account with the same address auto-links (Google
+  already verified the email, so no separate "link account" step is
+  needed) — this falls straight out of "look the account up by email,"
+  no special-casing required.
+  `User.hashed_password` changed from `Mapped[str]` to `Mapped[str | None]`
+  (migration `a1b2c3d4e5f7`, chained after `be9cca545f2e`) — a Google-only
+  account genuinely has no password; represented as `None`, not a fake
+  placeholder hash. `security.verify_password()` and `login()` treat a
+  `None` hash as "wrong password" rather than crashing. New
+  `Settings.google_web_client_id` / `.google_signin_configured`
+  (`GOOGLE_WEB_CLIENT_ID` env var, same pattern as `GEOAPIFY_API_KEY`) —
+  unset in dev returns a clean 503 from `/auth/google`, same convention as
+  every other optional external integration in this backend. New pinned
+  dependency `google-auth==2.58.0` (`requests` it needs was already a
+  transitive dependency). `tests/test_google_auth.py` (9 tests: new user
+  gets a signup token not an account, completes registration as CLIENT,
+  completes as PROVIDER with categories, an existing account logs in
+  directly via Google, unconfigured → 503, an invalid/rejected token → 401,
+  an expired signup token → 400, a mid-flow registration race → 400, and a
+  Google-only account can't be password-logged-in). Full suite: 427 passed
+  (up from 418), `alembic check` clean, `alembic upgrade head` applied
+  clean against a real Postgres (started local `postgresql@16` via
+  `brew services start` — it wasn't running at the start of this unit).
+  **Not started**: the mobile/Dart side (`google_sign_in` package, the
+  sign-in flow, `CompleteGoogleRegistrationScreen`) — next unit, Android
+  first.
+- Phase 0's backend + mobile are both complete as of 2026-09-13; only the
+  real-bucket provisioning step remains, deliberately deferred to
+  pre-production. See Roadmap → Phase 0 below.
 
 ## Next Up
 

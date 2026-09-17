@@ -49,3 +49,7 @@ app.*.map.json
 
 # Local dev config: this machine's LAN IP, not shared.
 dev.json
+
+# Firebase config (per-developer, not shared)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist

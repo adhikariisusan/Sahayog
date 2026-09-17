@@ -48,6 +48,9 @@ from app.schemas import (
     ConversationRead,
     DisputeResolveRequest,
     GeocodeSuggestion,
+    GoogleCompleteRegistrationRequest,
+    GoogleSignInRequest,
+    GoogleSignInResponse,
     JobAttachmentRead,
     JobCancelRequest,
     JobCreate,
@@ -75,7 +78,15 @@ from app.schemas import (
     UserProfileUpdate,
     UserRead,
 )
-from app.security import create_access_token, decode_access_token, get_current_user, hash_password, verify_password
+from app.security import (
+    create_access_token,
+    create_google_signup_token,
+    decode_access_token,
+    decode_google_signup_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
 from app.schema_check import verify_schema_is_current
 from app.serializers import bid_read, conversation_read, job_read, job_reads
 from app.services.bid_service import (
@@ -99,6 +110,11 @@ from app.services.chat_service import (
 from app.services.contact_service import ContactNotAvailableError, get_client_contact_for_provider
 from app.services.geocoding_service import GeocodingNotConfiguredError, GeocodingUpstreamError
 from app.services import geocoding_service
+from app.services.google_auth_service import (
+    GoogleSignInNotConfiguredError,
+    InvalidGoogleTokenError,
+    verify_google_id_token,
+)
 from app.services.job_attachment_service import InvalidAttachmentError, build_storage_key, validate_attachment
 from app.services.job_query_service import open_jobs_for, provider_engagements
 from app.services.job_service import (
@@ -253,6 +269,78 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
     user = db.scalar(select(User).where(User.email == payload.email))
     if user is None or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
+
+    return TokenResponse(access_token=create_access_token(user.email, user.role))
+
+
+@app.post("/auth/google", response_model=GoogleSignInResponse)
+def google_sign_in(payload: GoogleSignInRequest, db: Session = Depends(get_db)) -> GoogleSignInResponse:
+    """Verifies the Google ID token and either logs an existing account in
+    directly, or hands back a short-lived signup_token for
+    /auth/google/complete-registration — role is picked at signup and never
+    editable afterward (see UserProfileUpdate), so a brand-new user still
+    needs that one extra step, same as email/password registration."""
+    try:
+        claims = verify_google_id_token(payload.id_token)
+    except GoogleSignInNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except InvalidGoogleTokenError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    user = db.scalar(select(User).where(User.email == claims["email"]))
+    if user is not None:
+        # Google has already verified they own this email, so an existing
+        # password account with the same address is safe to log straight
+        # into — no separate "link your account" step needed.
+        return GoogleSignInResponse(
+            needs_registration=False, access_token=create_access_token(user.email, user.role)
+        )
+
+    return GoogleSignInResponse(
+        needs_registration=True,
+        signup_token=create_google_signup_token(claims["email"], claims["full_name"], claims["avatar_url"]),
+        full_name=claims["full_name"],
+        avatar_url=claims["avatar_url"],
+    )
+
+
+@app.post(
+    "/auth/google/complete-registration", response_model=TokenResponse, status_code=status.HTTP_201_CREATED
+)
+def google_complete_registration(
+    payload: GoogleCompleteRegistrationRequest, db: Session = Depends(get_db)
+) -> TokenResponse:
+    signup_claims = decode_google_signup_token(payload.signup_token)
+    if signup_claims is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Google sign-up session expired. Please try again."
+        )
+
+    email = signup_claims["email"]
+    existing = db.scalar(select(User).where(User.email == email))
+    if existing is not None:
+        # Someone else finished registering with this email in the window
+        # between /auth/google and this call — treat exactly like the
+        # password-registration race in register() above.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+
+    user = User(
+        email=email,
+        full_name=signup_claims["full_name"],
+        phone_number=payload.phone_number,
+        role=payload.role,
+        avatar_url=signup_claims["avatar_url"],
+        hashed_password=None,
+    )
+    db.add(user)
+    db.flush()
+    db.add(CoinWallet(user_id=user.id, balance=0))
+
+    if payload.category_ids:
+        _validate_category_ids(db, set(payload.category_ids))
+        _replace_provider_categories(db, user.id, set(payload.category_ids))
+
+    db.commit()
 
     return TokenResponse(access_token=create_access_token(user.email, user.role))
 

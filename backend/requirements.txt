@@ -22,6 +22,7 @@ boto3==1.43.90                   # S3-compatible client for storage_service.py (
 pytest==9.1.1
 httpx==0.28.1                    # required by fastapi.testclient.TestClient
 moto[s3]==5.2.3                  # mocks S3-compatible storage in tests — see tests/conftest.py's s3_bucket fixture
+google-auth==2.58.0              # verifies Google Sign-In ID tokens in google_auth_service.py
 
 # --- Transitive dependencies (pinned for reproducibility) -----------------
 annotated-doc==0.0.5
@@ -45,6 +46,8 @@ packaging==26.3
 pluggy==1.6.0
 psycopg-binary==3.3.5
 py-partiql-parser==0.6.3
+pyasn1==0.6.4
+pyasn1_modules==0.4.2
 pycparser==3.0
 pydantic==2.13.5
 pydantic_core==2.46.5
