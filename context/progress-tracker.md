@@ -107,9 +107,61 @@ Update this file after every meaningful implementation change.
   (up from 418), `alembic check` clean, `alembic upgrade head` applied
   clean against a real Postgres (started local `postgresql@16` via
   `brew services start` — it wasn't running at the start of this unit).
-  **Not started**: the mobile/Dart side (`google_sign_in` package, the
-  sign-in flow, `CompleteGoogleRegistrationScreen`) — next unit, Android
-  first.
+  **Mobile (Android): done 2026-09-17.** New `google_sign_in: ^7.2.0`
+  dependency (v7's rewritten `GoogleSignIn.instance.initialize()` /
+  `.authenticate()` API, not the old `.signIn()` one). `core/
+  google_sign_in_client.dart` wraps it — a device capability like
+  `core/location_access.dart`'s GPS wrapper, so it's called from the
+  repository impl, not the data source. `domain/repositories/
+  auth_repository.dart` gained a small sealed result type
+  (`GoogleSignInSuccess`/`GoogleSignInCancelled`/
+  `GoogleSignInNeedsRegistration`) and two new methods; `AuthRemoteDataSource`
+  gained the two HTTP calls; `AuthRepositoryImpl` now takes a
+  `GoogleSignInClient` alongside its existing two dependencies.
+  `AuthScreen`'s existing "G" button in `SocialLoginButtons` (previously a
+  hardcoded "isn't set up yet" snackbar for all three providers) is now real
+  for Google only — Facebook/Apple deliberately left as-is, still honest
+  placeholders. New `google_phone_number_sheet.dart` (bottom sheet, same
+  drag-handle pattern as `location_source_sheet.dart`) collects the one
+  field Google can't supply; **no role picker was added** because role is
+  already fixed by the time the Google button is reachable — `AuthScreen`
+  is always pushed from `RoleSelectionScreen` with `widget.role` already
+  known, same as password registration. **No category picker either** —
+  checked first: email/password registration already never sends
+  `category_ids` through `/register` at signup time, deferring that to the
+  post-registration `ProviderServicesScreen` onboarding screen instead, so
+  Google's new-provider path reuses that exact same post-registration
+  screen rather than inventing a second category-collection point.
+  `AppConfig.googleWebClientId` (`GOOGLE_WEB_CLIENT_ID` dart-define, same
+  pattern as `GEOAPIFY_API_KEY`). `test/fakes.dart` gained
+  `FakeGoogleSignInClient` (subclasses the real client, overrides
+  `signIn()` — safe because `GoogleSignIn.instance` touches no platform
+  channel until `.initialize()` is called, which the fake never reaches).
+  3 new widget tests in `test/auth_screen_test.dart`: existing account logs
+  in directly, a brand-new account is prompted for a phone number and then
+  registers, cancelling the account picker does nothing. Hit one real
+  Flutter test gotcha along the way: the phone-number sheet's lone
+  `TextField` auto-focuses (a `ModalRoute` with one focusable descendant
+  does this), and the blinking cursor reschedules frames forever, hanging
+  `pumpAndSettle()` — fixed with the same bounded-`pump()` pattern
+  `device_metrics_test.dart` already established for an analogous
+  unsettleable-animation case, not a production-code change. Full mobile
+  suite: 146 passed (up from 143), `flutter analyze` clean.
+  **Verification is honestly incomplete on the Android build itself**: this
+  sandbox has neither an Android SDK nor a full Xcode install (confirmed via
+  `flutter build apk`/`flutter build macos`, both fail on missing
+  toolchains) and no Android emulator/device is attached, so the real
+  Gradle/AGP compile of the Android app with the new `google_sign_in`
+  native plugin was never exercised here — only `flutter build web`
+  (compiles clean) and the widget-test suite (which runs on the host VM,
+  not a real Android target) verify the Dart code. **Before relying on
+  this**, build and run on a real Android device/emulator and confirm the
+  account picker actually opens and a real sign-in round-trips against the
+  live backend — that step needs the user's machine, which has the
+  Android SDK this sandbox doesn't.
+  **Still open, deferred to the iOS unit**: adding `GoogleService-Info.plist`
+  to the actual Xcode target (not just the folder) and the URL-scheme
+  redirect registration iOS's `google_sign_in` needs.
 - Phase 0's backend + mobile are both complete as of 2026-09-13; only the
   real-bucket provisioning step remains, deliberately deferred to
   pre-production. See Roadmap → Phase 0 below.

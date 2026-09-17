@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:sahayog_mobile/core/google_sign_in_client.dart';
 import 'package:sahayog_mobile/data/datasources/auth_remote_data_source.dart';
 import 'package:sahayog_mobile/data/datasources/session_aware_http_client.dart';
 import 'package:sahayog_mobile/data/repositories/auth_repository_impl.dart';
@@ -15,8 +16,14 @@ final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>(
   (ref) => AuthRemoteDataSource(client: ref.watch(baseHttpClientProvider)),
 );
 
+final googleSignInClientProvider = Provider<GoogleSignInClient>((ref) => GoogleSignInClient());
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepositoryImpl(ref.watch(authRemoteDataSourceProvider), ref.watch(tokenStorageProvider));
+  return AuthRepositoryImpl(
+    ref.watch(authRemoteDataSourceProvider),
+    ref.watch(tokenStorageProvider),
+    ref.watch(googleSignInClientProvider),
+  );
 });
 
 /// Whether a token is currently stored. Invalidate this after login,

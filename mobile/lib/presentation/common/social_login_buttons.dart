@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 
-/// Visual-only Google/Facebook/Apple row for the reference design. The
-/// project has no OAuth integration configured (no client IDs, no backend
-/// social-auth endpoints), so these are deliberately not wired to any auth
-/// flow — per the "don't fake features" constraint, tapping one is honest
-/// about that rather than pretending to sign the user in.
+/// Google/Facebook/Apple row for the reference design. Facebook and Apple
+/// have no OAuth integration configured (no client IDs, no backend
+/// social-auth endpoints), so those two are deliberately not wired to any
+/// auth flow — per the "don't fake features" constraint, tapping one is
+/// honest about that rather than pretending to sign the user in. Google is
+/// real when [onGoogleTap] is supplied.
 class SocialLoginButtons extends StatelessWidget {
-  const SocialLoginButtons({super.key});
+  const SocialLoginButtons({super.key, this.onGoogleTap});
+
+  final VoidCallback? onGoogleTap;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _SocialButton(label: 'G', onTap: () => _notAvailable(context, 'Google')),
+        _SocialButton(label: 'G', onTap: onGoogleTap ?? () => _notAvailable(context, 'Google')),
         const SizedBox(width: 16),
         _SocialButton(icon: Icons.facebook, onTap: () => _notAvailable(context, 'Facebook')),
         const SizedBox(width: 16),

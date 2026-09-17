@@ -40,6 +40,37 @@ class AuthRemoteDataSource {
     return _postForToken('/login', {'email': email, 'password': password});
   }
 
+  /// Either an existing account's token, or a signup_token + the Google
+  /// account's name for a brand-new one — see GoogleAuthResult.
+  Future<GoogleAuthResult> googleSignIn(String idToken) async {
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/auth/google'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'id_token': idToken}),
+    );
+    if (response.statusCode >= 400) throwFailure(response);
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return GoogleAuthResult(
+      needsRegistration: decoded['needs_registration'] as bool,
+      accessToken: decoded['access_token'] as String?,
+      signupToken: decoded['signup_token'] as String?,
+      fullName: decoded['full_name'] as String?,
+    );
+  }
+
+  Future<String> completeGoogleRegistration({
+    required String signupToken,
+    required String phoneNumber,
+    required String role,
+  }) {
+    return _postForToken('/auth/google/complete-registration', {
+      'signup_token': signupToken,
+      'phone_number': phoneNumber,
+      'role': role,
+    });
+  }
+
   Future<String> _postForToken(String path, Map<String, dynamic> body) async {
     final response = await _client.post(
       Uri.parse('$_baseUrl$path'),
@@ -54,4 +85,15 @@ class AuthRemoteDataSource {
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     return decoded['access_token'] as String;
   }
+}
+
+/// Raw shape of POST /auth/google's response — see
+/// backend/app/schemas.py's GoogleSignInResponse.
+class GoogleAuthResult {
+  GoogleAuthResult({required this.needsRegistration, this.accessToken, this.signupToken, this.fullName});
+
+  final bool needsRegistration;
+  final String? accessToken;
+  final String? signupToken;
+  final String? fullName;
 }

@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
+import 'package:sahayog_mobile/domain/repositories/auth_repository.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/widgets/auth_tabs.dart';
+import 'package:sahayog_mobile/presentation/auth/widgets/google_phone_number_sheet.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_logo.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
@@ -94,42 +96,77 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       // cached profile and role, and their notifications and red dots.
       // One shared list, called here and on logout, because a provider
       // missing from a second copy of it is exactly how account data leaks.
-      resetSessionScopedProviders(ref.container);
-      // AuthScreen is pushed on top of RoleSelectionScreen — a standalone
-      // route, not nested inside AuthGate's reactive tree — so success
-      // needs an explicit hand-off to AuthGate rather than relying on an
-      // ancestor rebuilding in place.
-      if (!mounted) return;
-      if (_isRegistering && _isProvider) {
-        // A new provider chooses their services as part of signing up, so
-        // their first feed already leads with their trade. Skippable, and
-        // skipping hides nothing — see ProviderServicesScreen.
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => ProviderServicesScreen(
-              isOnboarding: true,
-              onDone: () => Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (_) => const AuthGate(),
-                  settings: const RouteSettings(name: AuthGate.routeName),
-                ),
-              ),
-            ),
-          ),
-        );
-        return;
-      }
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const AuthGate(),
-          settings: const RouteSettings(name: AuthGate.routeName),
-        ),
-      );
+      _completeAuthSuccess(isNewProviderAccount: _isRegistering && _isProvider);
     } catch (error) {
       setState(() => _errorMessage = _humanize(error));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final authRepository = ref.read(authRepositoryProvider);
+    try {
+      final outcome = await authRepository.signInWithGoogle();
+      switch (outcome) {
+        case GoogleSignInCancelled():
+          return;
+        case GoogleSignInSuccess():
+          _completeAuthSuccess(isNewProviderAccount: false);
+        case GoogleSignInNeedsRegistration(:final signupToken, :final fullName):
+          if (!mounted) return;
+          final phoneNumber = await showGooglePhoneNumberSheet(context, fullName: fullName);
+          if (phoneNumber == null) return;
+          await authRepository.completeGoogleRegistration(
+            signupToken: signupToken,
+            phoneNumber: phoneNumber,
+            role: widget.role,
+          );
+          _completeAuthSuccess(isNewProviderAccount: _isProvider);
+      }
+    } catch (error) {
+      setState(() => _errorMessage = _humanize(error));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  /// Shared by password login/register and Google sign-in: reset every
+  /// account-scoped provider (same reasoning as the comment this replaced —
+  /// otherwise a new sign-in keeps serving whichever account last populated
+  /// them), then hand off to AuthGate, since AuthScreen is a standalone
+  /// route pushed on top of RoleSelectionScreen rather than nested inside
+  /// AuthGate's reactive tree.
+  void _completeAuthSuccess({required bool isNewProviderAccount}) {
+    resetSessionScopedProviders(ref.container);
+    if (!mounted) return;
+    if (isNewProviderAccount) {
+      // A new provider chooses their services as part of signing up, so
+      // their first feed already leads with their trade. Skippable, and
+      // skipping hides nothing — see ProviderServicesScreen.
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ProviderServicesScreen(
+            isOnboarding: true,
+            onDone: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => const AuthGate(),
+                settings: const RouteSettings(name: AuthGate.routeName),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const AuthGate(), settings: const RouteSettings(name: AuthGate.routeName)),
+    );
   }
 
   /// Turns whatever was thrown into something worth showing a person.
@@ -349,7 +386,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ],
                 ),
                 const SizedBox(height: 20),
-                const SocialLoginButtons(),
+                SocialLoginButtons(onGoogleTap: _isSubmitting ? null : _signInWithGoogle),
                 const SizedBox(height: 20),
                 Center(
                   child: TextButton(
