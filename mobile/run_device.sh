@@ -33,11 +33,30 @@ except Exception:
 fi
 GEOAPIFY_API_KEY="${GEOAPIFY_API_KEY:-$PREV_KEY}"
 
-python3 - "$IP" "$PORT" "$GEOAPIFY_API_KEY" <<'PY' > dev.json
+# GOOGLE_WEB_CLIENT_ID: same carry-forward pattern — the Web OAuth client ID
+# from Firebase console (Authentication -> Sign-in method -> Google -> Web
+# SDK configuration), passed to google_sign_in as serverClientId. Not a
+# secret (it's a public OAuth client identifier, not a key), but kept out of
+# this tracked file the same way for consistency.
+PREV_GOOGLE_CLIENT_ID=""
+if [ -f dev.json ]; then
+  PREV_GOOGLE_CLIENT_ID="$(python3 -c "import json,sys
+try:
+    print(json.load(open('dev.json')).get('GOOGLE_WEB_CLIENT_ID', ''))
+except Exception:
+    pass" 2>/dev/null || true)"
+fi
+GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-$PREV_GOOGLE_CLIENT_ID}"
+
+python3 - "$IP" "$PORT" "$GEOAPIFY_API_KEY" "$GOOGLE_WEB_CLIENT_ID" <<'PY' > dev.json
 import json, sys
-ip, port, key = sys.argv[1], sys.argv[2], sys.argv[3]
+ip, port, key, google_client_id = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 json.dump(
-    {"API_BASE_URL": f"http://{ip}:{port}", "GEOAPIFY_API_KEY": key},
+    {
+        "API_BASE_URL": f"http://{ip}:{port}",
+        "GEOAPIFY_API_KEY": key,
+        "GOOGLE_WEB_CLIENT_ID": google_client_id,
+    },
     sys.stdout,
     indent=2,
 )
@@ -48,6 +67,10 @@ echo "API_BASE_URL = http://$IP:$PORT"
 if [ -z "$GEOAPIFY_API_KEY" ]; then
   echo "GEOAPIFY_API_KEY is not set — maps fall back to plain OpenStreetMap tiles." >&2
   echo "  Set it once: export GEOAPIFY_API_KEY=your-tile-key" >&2
+fi
+if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
+  echo "GOOGLE_WEB_CLIENT_ID is not set — Google sign-in will show an error." >&2
+  echo "  Set it once: export GOOGLE_WEB_CLIENT_ID=your-id.apps.googleusercontent.com" >&2
 fi
 
 if ! curl -s -m 5 -o /dev/null "http://$IP:$PORT/docs"; then
