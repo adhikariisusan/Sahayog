@@ -204,6 +204,55 @@ Still genuinely open:
 
 - `alembic check` as its own CI step (not just `alembic upgrade head`) — would catch model/migration drift automatically. Checked `.github/workflows/` on 2026-09-22: not present. Still just a suggestion, not committed to.
 - iOS side of Google Sign-In (see In Progress above): `GoogleService-Info.plist` isn't wired into the actual Xcode target yet, no URL-scheme redirect registration, and no on-device iOS verification has happened — the Android half of this same feature was verified end-to-end on a real device on 2026-09-22 (see below), but iOS hasn't been started as its own unit yet.
+- **Scope decision, 2026-09-22: Facebook and Apple OAuth are out of scope entirely** (not "not yet built" — not planned at all). `SocialLoginButtons` (`mobile/lib/presentation/common/social_login_buttons.dart`) currently shows both as honest "isn't set up yet" placeholders alongside the now-real Google button — those two buttons need to be **removed from the UI**, leaving only Google. Not implemented this session (assigned to the UI developer to handle).
+
+## Deployment Target (decided 2026-09-22)
+
+**Play Store only, for now** — no App Store/iOS release planned in the
+near term. Exact track (internal/closed testing vs. production) not yet
+decided. This reprioritizes the pre-deployment list:
+
+- **iOS Google Sign-In work (Xcode wiring, on-device verification) is
+  deprioritized** — not needed until an iOS release is actually planned.
+  Still tracked above, just not on the critical path.
+- ~~Android release signing~~ **Done 2026-09-22.** Real upload keystore
+  generated (`mobile/android/upload-keystore.jks`, RSA 2048, 10000-day
+  validity, PKCS12 — modern `keytool`'s default, which only supports one
+  password for both store and key, not two as older guides assume) +
+  `mobile/android/key.properties` (both gitignored — losing either means
+  the Play Store app can never be updated again under this package;
+  **back the `.jks` + its password up somewhere durable, not just this
+  Mac**). `build.gradle.kts` now loads `key.properties` at build time and
+  signs `release` with it when present, falling back to the debug key
+  otherwise (so a teammate/CI without the real keystore can still build)
+  — replaces the old `TODO`/debug-signing stub. Verified for real: built
+  both `flutter build apk --release` and `flutter build appbundle
+  --release` (the `.aab` is what Play Store actually wants for a new app
+  today), then confirmed the signer with `apksigner verify --print-certs`
+  — `CN=Sahayog, OU=Mobile, O=Sahayog, C=NP`, not the debug cert. Release
+  key's SHA-1 (`5A:6E:C2:22:39:2D:12:EA:63:F5:3E:CB:E5:07:1B:92:29:20:CA:9A`)
+  registered in Firebase (now 3 fingerprints total: the teammate's
+  original, the local debug key, and this release key) and
+  `google-services.json` re-downloaded so it carries all three OAuth
+  clients — Google Sign-In will keep working in a real release build, not
+  just debug.
+  2. A real backend hosting target — nothing is decided yet (VPS?
+     Railway/Render/Fly? AWS/GCP?). Currently only runs locally/Docker-
+     locally. This decision also determines whether the chat
+     WebSocket's single-process/in-memory limitation
+     (`architecture.md` → Realtime) is actually a problem worth fixing
+     before launch.
+  3. Real object storage bucket (Cloudflare R2 or S3) + its 30-day
+     lifecycle rule — `OBJECT_STORAGE_*` still blank, deliberately
+     deferred since 2026-09-09 (see Phase 0 below).
+  4. Play Store submission requirements once a track is chosen: privacy
+     policy, data-safety form (this app handles location, phone numbers,
+     photos — all disclosure-triggering), app icon/screenshots, content
+     rating. Lighter for internal/closed testing tracks than production.
+- **Worth doing but not launch-blocking**: crash/error tracking (no
+  Sentry or equivalent configured anywhere), push notifications (in-app
+  only today), token refresh (24h JWT expiry force-logs-out, no refresh
+  flow), offline support/retry on mobile.
 
 ## Roadmap to Vision Alignment (project-overview.md)
 

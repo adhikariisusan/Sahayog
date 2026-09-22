@@ -53,3 +53,11 @@ dev.json
 # Firebase config (per-developer, not shared)
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+
+# Release signing — the keystore and its passwords. Losing this file means
+# the Play Store app can never be updated again under the same package;
+# back it up somewhere durable (password manager / secure cloud storage),
+# not just this machine. Never commit either of these.
+android/key.properties
+android/*.jks
+android/*.keystore
