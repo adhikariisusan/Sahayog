@@ -74,7 +74,11 @@ def redeem_reward(db: Session, *, user_id: int, reward_id: int) -> CoinTransacti
         .where(CoinWallet.id == wallet.id, CoinWallet.balance >= reward.cost)
         .values(balance=CoinWallet.balance - reward.cost)
     )
-    if result.rowcount == 0:
+    # `.rowcount` is real at runtime (`Session.execute(update(...))` returns
+    # a `CursorResult`) — mypy only sees `execute()`'s declared `Result[Any]`
+    # return type, which doesn't expose it. Same false positive as every
+    # `.rowcount` check in bid_service.py.
+    if result.rowcount == 0:  # type: ignore[attr-defined]
         raise InsufficientCoinsError(f"Insufficient balance: have {wallet.balance}, need {reward.cost}")
 
     transaction = CoinTransaction(

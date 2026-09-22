@@ -1,6 +1,9 @@
+import logging
 from collections import defaultdict
 
 from fastapi import WebSocket
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationConnectionManager:
@@ -28,6 +31,20 @@ class ConversationConnectionManager:
             try:
                 await ws.send_json(payload)
             except Exception:
+                # Deliberately broad: a send can fail for any number of
+                # reasons (client disconnected, network blip, socket
+                # already closed) and every one of them means the same
+                # thing here — treat this socket as dead and move on to
+                # the rest of the fan-out, don't let one bad connection
+                # abort the whole broadcast. Logged rather than fully
+                # silenced so an unexpected failure (e.g. a real bug in
+                # payload serialization, not just a dead socket) still
+                # leaves a trace instead of vanishing.
+                logger.warning(
+                    "Failed to send to a websocket in conversation %s; treating it as dead",
+                    conversation_id,
+                    exc_info=True,
+                )
                 dead.append(ws)
         for ws in dead:
             self._connections[conversation_id].discard(ws)

@@ -61,6 +61,19 @@ jobs:
         # that actually exercises the migration chain end to end.
         run: alembic upgrade head
 
+      - name: Check for model/migration drift
+        # Catches the exact class of bug fixed once already this project
+        # (see progress-tracker.md's Conversation.job_id/JobPayment.job_id
+        # drift) automatically on every future migration, instead of only
+        # on manual verification.
+        run: alembic check
+
+      - name: Lint (ruff)
+        run: ruff check app/
+
+      - name: Type-check (mypy)
+        run: mypy app/
+
       - name: Run pytest
         run: pytest -v
 

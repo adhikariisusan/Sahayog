@@ -119,7 +119,12 @@ def submit_offer(
             .where(Bid.id == existing.id, Bid.status == BidStatus.PENDING)
             .values(status=BidStatus.SUPERSEDED)
         )
-        if superseded.rowcount == 0:
+        # `.rowcount` is real at runtime — `Session.execute(update(...))`
+        # returns a `CursorResult` — but mypy only sees `execute()`'s
+        # declared `Result[Any]` return type, which doesn't expose it.
+        # Every `.rowcount` check in this file is this same false
+        # positive; only commented once, here.
+        if superseded.rowcount == 0:  # type: ignore[attr-defined]
             # Something else settled that bid between the read and here.
             raise BidConflictError("Your previous offer changed — reload and try again")
 
@@ -188,7 +193,7 @@ def accept_bid(db: Session, job: Job, bid: Bid, accepted_by_id: int) -> Bid:
         .where(Job.id == job.id, Job.accepted_bid_id.is_(None))
         .values(accepted_bid_id=bid.id, status=JobStatus.ACCEPTED)
     )
-    if job_result.rowcount == 0:
+    if job_result.rowcount == 0:  # type: ignore[attr-defined]
         raise JobAlreadyDecidedError("This job has already been taken")
 
     bid_result = db.execute(
@@ -196,7 +201,7 @@ def accept_bid(db: Session, job: Job, bid: Bid, accepted_by_id: int) -> Bid:
         .where(Bid.id == bid.id, Bid.status == BidStatus.PENDING)
         .values(status=BidStatus.ACCEPTED)
     )
-    if bid_result.rowcount == 0:
+    if bid_result.rowcount == 0:  # type: ignore[attr-defined]
         raise InvalidBidTransitionError("This offer was no longer pending when it was accepted")
 
     # Every other live offer on this job is now dead. Leaving them PENDING
@@ -291,7 +296,7 @@ def reject_bid(db: Session, job: Job, bid: Bid) -> Bid:
         .where(Bid.id == bid.id, Bid.status == BidStatus.PENDING)
         .values(status=BidStatus.REJECTED)
     )
-    if result.rowcount == 0:
+    if result.rowcount == 0:  # type: ignore[attr-defined]
         raise InvalidBidTransitionError("This offer was no longer pending")
 
     notify(
@@ -330,7 +335,7 @@ def withdraw_bid(db: Session, job: Job, bid: Bid) -> Bid:
         .where(Bid.id == bid.id, Bid.status == BidStatus.PENDING)
         .values(status=BidStatus.WITHDRAWN)
     )
-    if result.rowcount == 0:
+    if result.rowcount == 0:  # type: ignore[attr-defined]
         raise InvalidBidTransitionError("This offer was no longer pending")
 
     notify(
@@ -393,7 +398,7 @@ def accept_client_offer(db: Session, job: Job, provider_id: int) -> tuple[Bid, b
             .where(Bid.id == existing.id, Bid.status == BidStatus.PENDING)
             .values(status=BidStatus.SUPERSEDED)
         )
-        if superseded.rowcount == 0:
+        if superseded.rowcount == 0:  # type: ignore[attr-defined]
             raise BidConflictError("Your offer changed — reload and try again")
         db.flush()
 

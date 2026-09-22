@@ -1,2 +1,14 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.ruff.lint]
+# B008 (function-call-in-default-argument) is a false positive for every
+# route in this codebase: `Depends(...)` in a parameter default is
+# FastAPI's own idiom for dependency injection, not the mutable-default
+# bug the rule exists to catch. Ignored globally rather than per-call-site
+# since it fires ~100+ times, once per route/dependency parameter.
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true

@@ -21,7 +21,15 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import DisputeResolution, Job, JobPayment, JobStatus, NotificationType, PaymentMethod
+from app.models import (
+    Bid,
+    DisputeResolution,
+    Job,
+    JobPayment,
+    JobStatus,
+    NotificationType,
+    PaymentMethod,
+)
 from app.services.chat_service import post_system_message
 from app.services.job_service import transition_job_status
 from app.services.notification_service import notify
@@ -37,6 +45,23 @@ class DisputeNotAllowedError(Exception):
 
 def _money(amount: decimal.Decimal) -> str:
     return f"Rs. {decimal.Decimal(amount).quantize(decimal.Decimal('0.01')):,}"
+
+
+def _accepted_bid(job: Job) -> Bid:
+    """`Job.accepted_bid` is nullable at the schema level (a job with no
+    accepted bid yet) — but every function in this file that reads it only
+    runs once the job is COMPLETED or DISPUTED, and both are unreachable
+    without first passing through ACCEPTED, which is exactly what sets
+    this FK (see job_service.ALLOWED_TRANSITIONS). Asserts rather than
+    silently handling None so a future change that ever violates this
+    invariant fails loudly and specifically here, not as a bare
+    AttributeError somewhere downstream — surfaced by mypy flagging
+    `job.accepted_bid.x` as `Bid | None` at every call site this replaces."""
+    assert job.accepted_bid is not None, (
+        f"job {job.id} has no accepted_bid despite being {job.status.value} — "
+        "invariant violated (COMPLETED/DISPUTED should be unreachable without one)"
+    )
+    return job.accepted_bid
 
 
 def get_payment(db: Session, job_id: int) -> JobPayment | None:
@@ -58,7 +83,7 @@ def _get_or_create_payment(db: Session, job: Job) -> JobPayment:
     if existing is not None:
         return existing
 
-    payment = JobPayment(job_id=job.id, amount=job.accepted_bid.amount)
+    payment = JobPayment(job_id=job.id, amount=_accepted_bid(job).amount)
     db.add(payment)
     try:
         db.flush()
@@ -101,7 +126,7 @@ def _maybe_close(db: Session, job: Job, payment: JobPayment, *, closed_by_id: in
     # Both parties contributed a confirmation, so both are told it closed —
     # unlike the old single-sided flow, this is no longer news to only one
     # of them.
-    for user_id in (job.client_id, job.accepted_bid.provider_id):
+    for user_id in (job.client_id, _accepted_bid(job).provider_id):
         notify(
             db,
             user_id=user_id,
@@ -138,7 +163,7 @@ def confirm_job_done(db: Session, job: Job, client_id: int) -> tuple[JobPayment,
     if payment.provider_confirmed_at is None:
         notify(
             db,
-            user_id=job.accepted_bid.provider_id,
+            user_id=_accepted_bid(job).provider_id,
             type=NotificationType.AWAITING_YOUR_CONFIRMATION,
             title="Client confirmed the job is done",
             body=f"The client confirmed \"{job.title}\" is done. Confirm you received payment to close it.",
@@ -222,7 +247,7 @@ def raise_dispute(db: Session, job: Job, user_id: int) -> Job:
 
     transition_job_status(job, JobStatus.DISPUTED)
 
-    other_user_id = job.accepted_bid.provider_id if is_client else job.client_id
+    other_user_id = _accepted_bid(job).provider_id if is_client else job.client_id
     if job.conversation is not None:
         post_system_message(
             db,
@@ -297,7 +322,7 @@ def resolve_dispute(
             sender_id=admin_id,
             body=f"{outcome_line} Note from the reviewer: “{note}”",
         )
-    for user_id in (job.client_id, job.accepted_bid.provider_id):
+    for user_id in (job.client_id, _accepted_bid(job).provider_id):
         notify(
             db,
             user_id=user_id,

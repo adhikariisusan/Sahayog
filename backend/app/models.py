@@ -175,11 +175,11 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    jobs: Mapped[list["Job"]] = relationship(
+    jobs: Mapped[list[Job]] = relationship(
         back_populates="client", foreign_keys="Job.client_id"
     )
-    bids: Mapped[list["Bid"]] = relationship(back_populates="provider")
-    provider_categories: Mapped[list["ProviderCategory"]] = relationship(back_populates="provider")
+    bids: Mapped[list[Bid]] = relationship(back_populates="provider")
+    provider_categories: Mapped[list[ProviderCategory]] = relationship(back_populates="provider")
 
 
 class Category(Base):
@@ -205,9 +205,9 @@ class Category(Base):
         server_default=func.now(), onupdate=func.now()
     )
 
-    parent: Mapped["Category | None"] = relationship(remote_side=[id], back_populates="children")
-    children: Mapped[list["Category"]] = relationship(back_populates="parent")
-    provider_categories: Mapped[list["ProviderCategory"]] = relationship(back_populates="category")
+    parent: Mapped[Category | None] = relationship(remote_side=[id], back_populates="children")
+    children: Mapped[list[Category]] = relationship(back_populates="parent")
+    provider_categories: Mapped[list[ProviderCategory]] = relationship(back_populates="category")
 
 
 class ProviderCategory(Base):
@@ -225,8 +225,8 @@ class ProviderCategory(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    provider: Mapped["User"] = relationship(back_populates="provider_categories")
-    category: Mapped["Category"] = relationship(back_populates="provider_categories")
+    provider: Mapped[User] = relationship(back_populates="provider_categories")
+    category: Mapped[Category] = relationship(back_populates="provider_categories")
 
 
 class SavedAddress(Base):
@@ -245,7 +245,7 @@ class SavedAddress(Base):
     longitude: Mapped[float]
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    user: Mapped["User"] = relationship()
+    user: Mapped[User] = relationship()
 
 
 class Job(Base):
@@ -296,18 +296,18 @@ class Job(Base):
         server_default=func.now(), onupdate=func.now()
     )
 
-    client: Mapped["User"] = relationship(back_populates="jobs", foreign_keys=[client_id])
-    category: Mapped["Category"] = relationship()
+    client: Mapped[User] = relationship(back_populates="jobs", foreign_keys=[client_id])
+    category: Mapped[Category] = relationship()
     # Two FK paths now link Job and Bid (bids.job_id, jobs.accepted_bid_id),
     # so every relationship between them needs an explicit foreign_keys to
     # disambiguate which column it follows.
-    bids: Mapped[list["Bid"]] = relationship(back_populates="job", foreign_keys="Bid.job_id")
-    accepted_bid: Mapped["Bid | None"] = relationship(foreign_keys=[accepted_bid_id])
-    attachments: Mapped[list["JobAttachment"]] = relationship(
+    bids: Mapped[list[Bid]] = relationship(back_populates="job", foreign_keys="Bid.job_id")
+    accepted_bid: Mapped[Bid | None] = relationship(foreign_keys=[accepted_bid_id])
+    attachments: Mapped[list[JobAttachment]] = relationship(
         back_populates="job", order_by="JobAttachment.sort_order"
     )
-    conversation: Mapped["Conversation | None"] = relationship(back_populates="job")
-    payment: Mapped["JobPayment | None"] = relationship(back_populates="job")
+    conversation: Mapped[Conversation | None] = relationship(back_populates="job")
+    payment: Mapped[JobPayment | None] = relationship(back_populates="job")
 
 
 class Bid(Base):
@@ -360,8 +360,8 @@ class Bid(Base):
         server_default=func.now(), onupdate=func.now()
     )
 
-    job: Mapped["Job"] = relationship(back_populates="bids", foreign_keys=[job_id])
-    provider: Mapped["User"] = relationship(back_populates="bids")
+    job: Mapped[Job] = relationship(back_populates="bids", foreign_keys=[job_id])
+    provider: Mapped[User] = relationship(back_populates="bids")
 
 
 class JobAttachment(Base):
@@ -385,8 +385,8 @@ class JobAttachment(Base):
     sort_order: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    job: Mapped["Job"] = relationship(back_populates="attachments")
-    uploaded_by: Mapped["User"] = relationship()
+    job: Mapped[Job] = relationship(back_populates="attachments")
+    uploaded_by: Mapped[User] = relationship()
 
 
 class JobPayment(Base):
@@ -428,7 +428,7 @@ class JobPayment(Base):
     external_reference: Mapped[str | None] = mapped_column(default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    job: Mapped["Job"] = relationship(back_populates="payment")
+    job: Mapped[Job] = relationship(back_populates="payment")
 
 
 class Conversation(Base):
@@ -445,8 +445,8 @@ class Conversation(Base):
     provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
-    job: Mapped["Job"] = relationship(back_populates="conversation")
-    messages: Mapped[list["Message"]] = relationship(
+    job: Mapped[Job] = relationship(back_populates="conversation")
+    messages: Mapped[list[Message]] = relationship(
         back_populates="conversation", order_by="Message.created_at"
     )
 
@@ -465,8 +465,8 @@ class Message(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
     read_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
 
-    conversation: Mapped["Conversation"] = relationship(back_populates="messages")
-    sender: Mapped["User"] = relationship()
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")
+    sender: Mapped[User] = relationship()
 
 
 class CoinWallet(Base):
@@ -485,7 +485,7 @@ class CoinWallet(Base):
         server_default=func.now(), onupdate=func.now()
     )
 
-    user: Mapped["User"] = relationship()
+    user: Mapped[User] = relationship()
 
 
 class CoinTransaction(Base):
@@ -518,7 +518,7 @@ class CoinTransaction(Base):
     description: Mapped[str]
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
 
-    user: Mapped["User"] = relationship()
+    user: Mapped[User] = relationship()
 
 
 class Reward(Base):
@@ -547,4 +547,4 @@ class Notification(Base):
     is_read: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
 
-    user: Mapped["User"] = relationship()
+    user: Mapped[User] = relationship()

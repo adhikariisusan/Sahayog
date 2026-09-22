@@ -23,9 +23,9 @@ from app.models import (
     Bid,
     BidStatus,
     Category,
-    Conversation,
     CoinTransaction,
     CoinWallet,
+    Conversation,
     Job,
     JobAttachment,
     JobStatus,
@@ -38,6 +38,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.schema_check import verify_schema_is_current
 from app.schemas import (
     BidCreate,
     BidRead,
@@ -63,8 +64,8 @@ from app.schemas import (
     LoginRequest,
     MessageCreate,
     MessageRead,
-    NotificationReadRequest,
     NotificationRead,
+    NotificationReadRequest,
     NotificationSummaryRead,
     PaymentConfirmRequest,
     PaymentRead,
@@ -87,8 +88,8 @@ from app.security import (
     hash_password,
     verify_password,
 )
-from app.schema_check import verify_schema_is_current
 from app.serializers import bid_read, conversation_read, job_read, job_reads
+from app.services import geocoding_service
 from app.services.bid_service import (
     BidConflictError,
     InvalidBidTransitionError,
@@ -107,15 +108,24 @@ from app.services.chat_service import (
     post_system_message,
     unread_message_predicates,
 )
-from app.services.contact_service import ContactNotAvailableError, get_client_contact_for_provider
-from app.services.geocoding_service import GeocodingNotConfiguredError, GeocodingUpstreamError
-from app.services import geocoding_service
+from app.services.contact_service import (
+    ContactNotAvailableError,
+    get_client_contact_for_provider,
+)
+from app.services.geocoding_service import (
+    GeocodingNotConfiguredError,
+    GeocodingUpstreamError,
+)
 from app.services.google_auth_service import (
     GoogleSignInNotConfiguredError,
     InvalidGoogleTokenError,
     verify_google_id_token,
 )
-from app.services.job_attachment_service import InvalidAttachmentError, build_storage_key, validate_attachment
+from app.services.job_attachment_service import (
+    InvalidAttachmentError,
+    build_storage_key,
+    validate_attachment,
+)
 from app.services.job_query_service import open_jobs_for, provider_engagements
 from app.services.job_service import (
     CancelNotAllowedError,
@@ -126,7 +136,10 @@ from app.services.job_service import (
     lock_job,
     transition_job_status,
 )
-from app.services.location_service import estimate_travel_time_minutes, haversine_distance_km
+from app.services.location_service import (
+    estimate_travel_time_minutes,
+    haversine_distance_km,
+)
 from app.services.notification_service import (
     mark_read,
     notify,
@@ -149,8 +162,13 @@ from app.services.reward_service import (
     get_or_create_wallet,
     redeem_reward,
 )
-from app.services.storage_service import StorageNotConfiguredError, StorageUploadError, upload_object
+from app.services.storage_service import (
+    StorageNotConfiguredError,
+    StorageUploadError,
+    upload_object,
+)
 from app.ws_manager import conversation_connections
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -360,7 +378,7 @@ def update_me(
     the other party sees in a chat header; `full_name` is what they are
     called there."""
     fields = payload.model_dump(exclude_unset=True)
-    if "full_name" in fields and fields["full_name"]:
+    if fields.get("full_name"):
         current_user.full_name = fields["full_name"].strip()
     if "avatar_url" in fields:
         avatar = fields["avatar_url"]
@@ -887,6 +905,13 @@ def cancel_job_route(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     if had_accepted_bid:
+        # cancel_job() only changes job.status/cancellation fields, never
+        # accepted_bid_id, so accepted_bid is still set here — asserted
+        # rather than left as a bare access so mypy's `Bid | None` flag on
+        # `job.accepted_bid` (it can't trace the invariant through the
+        # `had_accepted_bid` snapshot taken above `cancel_job()`) is a
+        # documented, checked fact instead of a silenced warning.
+        assert job.accepted_bid is not None, f"job {job.id}: had_accepted_bid was True but accepted_bid is now None"
         provider_id = job.accepted_bid.provider_id
         if job.conversation is not None:
             post_system_message(
