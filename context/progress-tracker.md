@@ -1167,3 +1167,49 @@ phase, not before starting any of the others:
      assertion first), and confirms the job feed issues a second HTTP
      request afterward.
   Full mobile suite: 154 passed (up from 150), `flutter analyze` clean.
+
+- 2026-09-23 (later, same day): A full UI/UX pass — the user asked for an
+  audit of "what needs to be added, removed, or redesigned" across the
+  whole app first (screen-by-screen review: theme system, navigation,
+  home/discovery, chat, wallet, notifications, profile, auth, request
+  flow — most of it already solid: consistent tokens, real empty/error/
+  loading states, accessible nav labels, honest error messages instead of
+  guessed ones). Full punch list given to the user; they picked three
+  items to fix immediately:
+  1. **`AuthGate`'s loading/error states used a bare `Scaffold`**, not
+     `SahayogScaffold` — skipping the themed background and status-bar
+     treatment on the one screen every single app launch passes through
+     (splash → here, while the stored session is checked). Invisible in
+     light mode, a visible flash of the wrong background in dark mode.
+     Fixed all four branches (loading + error, both `AuthGate` and its
+     inner `_RoleGate`).
+  2. **The splash screen's three loading dots never moved** for the full
+     ~2 second minimum display — read as frozen, not loading. `_SplashDots`
+     converted from `StatelessWidget` to a `SingleTickerProviderStateMixin`
+     with one repeating `AnimationController` driving a staggered
+     opacity pulse per dot (phases 0.0/0.15/0.3), a wave passing
+     left-to-right rather than three dots blinking in unison.
+  3. **Three dead settings entries removed**: "Help / Report a Problem",
+     "Privacy Policy", "Terms & Conditions" on `ProfileScreen` every tap
+     just showed "isn't available yet" — a settings row that does
+     nothing reads as broken, not upcoming, so the whole "Support"
+     section was removed until there's real content to link to (same
+     "don't fake features" call already made for the Facebook/Apple
+     buttons). On `AuthScreen`'s registration form, the "Terms &
+     Conditions"/"Privacy Policy" mentions inside the required consent
+     checkbox are a different case — that checkbox genuinely gates
+     registration and had to stay — so only the fake tap targets came
+     out (`GestureDetector` → plain styled `Text.rich`, `_showComingSoon`
+     deleted as now-unused) while the consent requirement itself is
+     untouched.
+  No new tests: all three are either pure visual fixes (AuthGate,
+  splash) or dead-code removal with nothing left to cover. Full mobile
+  suite: 154 passed (unchanged — same count, still green), `flutter
+  analyze` clean.
+  **Still open from the same audit, not done this pass**: a real photo
+  picker for the profile avatar (currently a raw URL field — deliberate,
+  no object-storage pipeline for avatars yet), a logout confirmation
+  dialog (every other consequential action in the app has one, this
+  doesn't), a reward-redemption confirmation, and — flagged as a real
+  functional gap, not polish — **no password-reset/forgot-password flow
+  exists anywhere, frontend or backend**.

@@ -4,6 +4,7 @@ import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_screen.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/client/client_shell.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_shell.dart';
 
@@ -33,14 +34,22 @@ class AuthGate extends ConsumerWidget {
     // harmless, since login itself doesn't use the role at all.
     return isLoggedInAsync.when(
       data: (isLoggedIn) => isLoggedIn ? const _RoleGate() : const AuthScreen(role: 'CLIENT'),
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      // A bare Scaffold here (as this used to be) skips SahayogScaffold's
+      // themed background and status-bar treatment — invisible in light
+      // mode, but a visible flash of the wrong color in dark mode, on the
+      // one screen every single app launch passes through.
+      loading: () => const SahayogScaffold(
+        gradient: true,
+        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+      ),
       // Failing to *read* the stored token is not the same as having no
       // token. Secure storage can throw transiently (locked keychain, a
       // cold start race), and treating that as a logout drops a signed-in
       // user on the login screen with their session still perfectly valid.
       // A genuine logout arrives as `isLoggedIn == false`, or as a real 401
       // handled by SessionAwareHttpClient — not as an error here.
-      error: (error, stackTrace) => Scaffold(
+      error: (error, stackTrace) => SahayogScaffold(
+        gradient: true,
         body: SafeArea(
           child: SahayogErrorState.forError(
             error,
@@ -62,7 +71,10 @@ class _RoleGate extends ConsumerWidget {
 
     return userAsync.when(
       data: (user) => user.isProvider ? const ProviderShell() : const ClientShell(),
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => const SahayogScaffold(
+        gradient: true,
+        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+      ),
       // A failed `GET /users/me` (a network hiccup, a slow/timed-out
       // request, a transient backend error — anything that isn't actually
       // an invalid/expired token) is NOT the same thing as being logged
@@ -74,7 +86,8 @@ class _RoleGate extends ConsumerWidget {
       // as this used to do — made a merely transient failure look exactly
       // like being logged out, even though the token was still valid and
       // the user was never actually signed out. Offer a retry instead.
-      error: (error, stackTrace) => Scaffold(
+      error: (error, stackTrace) => SahayogScaffold(
+        gradient: true,
         body: SafeArea(
           child: SahayogErrorState.forError(
             error,

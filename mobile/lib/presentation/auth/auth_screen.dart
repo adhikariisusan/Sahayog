@@ -194,17 +194,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
-  void _showComingSoon(String title) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: const Text('This page isn\'t available yet.'),
-        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return SahayogScaffold(
@@ -306,38 +295,30 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         value: _acceptedTerms,
                         onChanged: (value) => setState(() => _acceptedTerms = value ?? false),
                       ),
+                      // Plain text, not a tappable link: neither document
+                      // exists yet (see Play Store submission prep in the
+                      // progress tracker), and a tap that only opens a
+                      // "not available yet" dialog is worse than naming the
+                      // terms without pretending they're reachable. The
+                      // consent checkbox itself still gates registration —
+                      // only the fake navigation was removed.
                       Expanded(
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              'I agree to the ',
-                              style: TextStyle(fontSize: 13, color: context.colors.textMuted),
-                            ),
-                            GestureDetector(
-                              onTap: () => _showComingSoon('Terms & Conditions'),
-                              child: Text(
-                                'Terms & Conditions',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: context.colors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        child: Text.rich(
+                          TextSpan(
+                            style: TextStyle(fontSize: 13, color: context.colors.textMuted),
+                            children: [
+                              const TextSpan(text: 'I agree to the '),
+                              TextSpan(
+                                text: 'Terms & Conditions',
+                                style: TextStyle(color: context.colors.primary, fontWeight: FontWeight.w600),
                               ),
-                            ),
-                            Text(' and ', style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
-                            GestureDetector(
-                              onTap: () => _showComingSoon('Privacy Policy'),
-                              child: Text(
-                                'Privacy Policy',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: context.colors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              const TextSpan(text: ' and '),
+                              TextSpan(
+                                text: 'Privacy Policy',
+                                style: TextStyle(color: context.colors.primary, fontWeight: FontWeight.w600),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],

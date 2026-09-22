@@ -285,29 +285,12 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                     const SettingsGroupLabel('Appearance'),
                     const SettingsGroup(children: [AppearanceTile()]),
-                    const SettingsGroupLabel('Support'),
-                    SettingsGroup(
-                      children: [
-                        SettingsTile(
-                          icon: Icons.help_outline_rounded,
-                          title: 'Help / Report a Problem',
-                          onTap: () => ScaffoldMessenger.of(context)
-                              .showSnackBar(const SnackBar(content: Text('Help isn\'t available yet.'))),
-                        ),
-                        SettingsTile(
-                          icon: Icons.privacy_tip_outlined,
-                          title: 'Privacy Policy',
-                          onTap: () => ScaffoldMessenger.of(context)
-                              .showSnackBar(const SnackBar(content: Text('Privacy Policy isn\'t available yet.'))),
-                        ),
-                        SettingsTile(
-                          icon: Icons.description_outlined,
-                          title: 'Terms & Conditions',
-                          onTap: () => ScaffoldMessenger.of(context)
-                              .showSnackBar(const SnackBar(content: Text('Terms aren\'t available yet.'))),
-                        ),
-                      ],
-                    ),
+                    // Help/Privacy/Terms deliberately removed (2026-09-23):
+                    // none had real content behind them — every tap just
+                    // showed "isn't available yet." A settings row that
+                    // does nothing reads as broken, not as upcoming; add
+                    // this section back once there's something real to
+                    // link to.
                     const SizedBox(height: AppSpacing.xxl),
                     SahayogDestructiveButton(
                       label: 'Log out',
