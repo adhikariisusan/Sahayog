@@ -6,6 +6,7 @@ import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
 import 'package:sahayog_mobile/domain/entities/job_attachment.dart';
+import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
@@ -744,6 +745,32 @@ class _OffersSection extends StatelessWidget {
   }
 }
 
+/// What a client sees about the provider the moment they're deciding
+/// whether to accept an offer: their rating — explicitly "No ratings yet"
+/// rather than showing nothing, so its absence reads as a fact rather than
+/// a missing feature — how many jobs they've completed, and how long
+/// they've been on Sahayog.
+class _ProviderStatsLine extends StatelessWidget {
+  const _ProviderStatsLine({required this.provider});
+
+  final Participant provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = [provider.ratingLabel, provider.jobsDoneLabel, provider.tenureLabel]
+        .whereType<String>()
+        .join(' · ');
+    return Text(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: context.colors.textMuted),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
 class _OfferTile extends ConsumerStatefulWidget {
   const _OfferTile({required this.job, required this.bid});
 
@@ -811,29 +838,20 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            bid.provider?.fullName ?? 'A provider',
-                            style: theme.textTheme.titleSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if ((bid.provider?.ratingCount ?? 0) > 0) ...[
-                          const SizedBox(width: 6),
-                          SahayogRatingBadge(
-                            avg: bid.provider!.ratingAvg!,
-                            count: bid.provider!.ratingCount,
-                          ),
-                        ],
-                      ],
+                    Text(
+                      bid.provider?.fullName ?? 'A provider',
+                      style: theme.textTheme.titleSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     Text(
                       isCounter ? 'Wants a different price' : 'Happy with your price',
                       style: theme.textTheme.bodySmall,
                     ),
+                    if (bid.provider != null) ...[
+                      const SizedBox(height: 2),
+                      _ProviderStatsLine(provider: bid.provider!),
+                    ],
                   ],
                 ),
               ),

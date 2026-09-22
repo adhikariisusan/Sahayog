@@ -182,6 +182,14 @@ class User(Base):
     # 0 for a CLIENT — nothing ever rates a client today.
     rating_sum: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     rating_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # How many jobs this user has done as the accepted PROVIDER — always 0
+    # for a CLIENT. Incremented exactly once per job, in
+    # job_service.transition_job_status the moment a job reaches CLOSED
+    # (the one choke point every CLOSED transition passes through, whether
+    # via normal dual-handshake settlement or an admin's dispute
+    # resolution) — never recomputed by counting jobs, for the same
+    # read-cost reason as rating_sum/rating_count above.
+    jobs_completed_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     @property

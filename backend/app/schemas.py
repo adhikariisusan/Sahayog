@@ -50,6 +50,12 @@ class ParticipantRead(BaseModel):
     # Only ever non-null/non-zero for a PROVIDER — see User.rating_avg.
     rating_avg: float | None = None
     rating_count: int = 0
+    # Only ever non-zero for a PROVIDER — see User.jobs_completed_count.
+    jobs_completed_count: int = 0
+    # When this account was created — lets the UI show "on Sahayog since
+    # ...". Harmless to expose to the other party (unlike phone_number or
+    # email), same reasoning as avatar_url already being here.
+    created_at: datetime.datetime
 
 
 class UserProfileUpdate(BaseModel):

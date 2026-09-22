@@ -106,3 +106,57 @@ class TestRateProvider:
 
         assert bids[0]["provider"]["rating_avg"] == 3.0
         assert bids[0]["provider"]["rating_count"] == 2
+
+
+class TestJobsCompletedCount:
+    def test_incremented_once_the_job_closes(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = client.post(
+            "/jobs",
+            json={"title": "Fix tap", "description": "d", "category_id": 1, "offered_amount": "1000.00"},
+            headers=client_headers,
+        ).json()
+        client.post(f"/jobs/{job['id']}/bids/accept-offer", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/start", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
+
+        bids = client.get(f"/jobs/{job['id']}/bids", headers=client_headers).json()
+        assert bids[0]["provider"]["jobs_completed_count"] == 0
+
+        client.post(f"/jobs/{job['id']}/payments/confirm-job-done", headers=client_headers)
+        client.post(f"/jobs/{job['id']}/payments/confirm", headers=provider_headers)
+
+        bids = client.get(f"/jobs/{job['id']}/bids", headers=client_headers).json()
+        assert bids[0]["provider"]["jobs_completed_count"] == 1
+
+    def test_incremented_by_an_admin_forcing_a_dispute_closed(self, client, register, db_session) -> None:
+        from sqlalchemy import text
+
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        admin_headers = register("admin@example.com", role="CLIENT")
+        db_session.execute(
+            text("UPDATE users SET is_admin = true WHERE email = :email"),
+            {"email": "admin@example.com"},
+        )
+        db_session.commit()
+
+        job = client.post(
+            "/jobs",
+            json={"title": "Fix tap", "description": "d", "category_id": 1, "offered_amount": "1000.00"},
+            headers=client_headers,
+        ).json()
+        client.post(f"/jobs/{job['id']}/bids/accept-offer", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/start", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/complete", headers=provider_headers)
+        client.post(f"/jobs/{job['id']}/disputes", headers=client_headers)
+
+        client.post(
+            f"/jobs/{job['id']}/disputes/resolve",
+            json={"outcome": "CLOSE", "note": "Verified with both parties."},
+            headers=admin_headers,
+        )
+
+        bids = client.get(f"/jobs/{job['id']}/bids", headers=client_headers).json()
+        assert bids[0]["provider"]["jobs_completed_count"] == 1

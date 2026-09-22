@@ -74,11 +74,21 @@ def transition_job_status(job: Job, target_status: JobStatus) -> Job:
 
     Raises InvalidJobTransitionError if the transition is not permitted from
     the job's current status. The job is left unmodified on failure.
+
+    The single choke point every CLOSED transition passes through — normal
+    dual-handshake settlement (payment_service._maybe_close) and an admin's
+    CLOSE dispute resolution both call this, and CLOSED has no outgoing
+    edges (see ALLOWED_TRANSITIONS), so this fires exactly once per job's
+    lifetime. That makes it the right place to credit the provider's
+    User.jobs_completed_count, rather than duplicating the increment at
+    every caller.
     """
     allowed = ALLOWED_TRANSITIONS.get(job.status, frozenset())
     if target_status not in allowed:
         raise InvalidJobTransitionError(job.status, target_status)
     job.status = target_status
+    if target_status == JobStatus.CLOSED and job.accepted_bid is not None:
+        job.accepted_bid.provider.jobs_completed_count += 1
     return job
 
 

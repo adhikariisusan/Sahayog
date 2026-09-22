@@ -504,6 +504,49 @@ that phase itself hasn't started.
    "You rated this provider" once `job.ratingStars` is set. 2 new widget
    tests in `test/settlement_test.dart`. Full suite: 148 passed (up from
    146), `flutter analyze` clean.
+3. **Bug-fix pass, same day, after live user testing.** Two real issues
+   reported against a running build:
+   - **"Not Found" tapping a star.** Not a code bug — `backend-backend-1`
+     (the Docker container the mobile dev build points at,
+     `mobile/dev.json`'s `API_BASE_URL`) was still running the image built
+     before this session's work, so `/jobs/{id}/ratings` genuinely didn't
+     exist on the running server yet. This is the exact same recurring gap
+     documented in the 2026-09-14 session note above — rebuilt
+     (`docker compose up --build -d backend`) and confirmed the route (and
+     `ParticipantRead`'s new fields) are live via `/openapi.json`. No
+     production risk: a real deploy pipeline wouldn't have this staleness
+     window, but local dev always needs a rebuild after a backend change.
+   - **No rating shown at all when a provider has zero ratings, and no
+     tenure/jobs-done signal anywhere** — reported against the "Offers to
+     review" bid tile (`_OfferTile`), the exact moment a client is deciding
+     whether to accept or counter-offer. `SahayogRatingBadge`'s
+     hide-when-zero behavior (fine for the accepted-provider row, chat
+     header) was wrong here: at the hiring decision, "we don't know yet"
+     has to be said explicitly, not omitted. Added `User.jobs_completed_count`
+     (migration `c4a2e8f1b6d3`) — a third cached counter alongside
+     `rating_sum`/`rating_count`, incremented in
+     `job_service.transition_job_status` the moment a job reaches `CLOSED`
+     (the one choke point every CLOSED transition passes through, whether
+     normal dual-handshake settlement or an admin's dispute `CLOSE` —
+     verified both paths increment it exactly once, never double-counts
+     since `CLOSED` has no outgoing transitions). `ParticipantRead` gained
+     `jobs_completed_count` and `created_at` (harmless to expose, same as
+     `avatar_url`). New `Participant.ratingLabel`/`jobsDoneLabel`/
+     `tenureLabel` getters (domain layer, computed from the raw fields —
+     `tenureLabel` buckets `createdAt` into "New on Sahayog" / "N months on
+     Sahayog" / "N years on Sahayog", null-safe for the handful of
+     locally-built `Participant`s that don't carry a `createdAt`). New
+     `_ProviderStatsLine` on `_OfferTile` — replaces the old
+     hide-when-zero badge with one always-visible line: "No ratings yet ·
+     No jobs completed yet" through "4.8 (12) · 9 jobs done · 1 year on
+     Sahayog". 2 new backend tests (`TestJobsCompletedCount`, covering both
+     the normal-settlement and admin-dispute-CLOSE paths), 1 new backend
+     field-set test update, 2 new mobile tests in `counter_offer_test.dart`
+     (the exact reported scenario — an unrated provider's offer, and a
+     rated/experienced one's). Full backend suite: 436 passed (up from
+     434), `alembic check` clean. Full mobile suite: 149 passed (up from
+     148), `flutter analyze` clean. Docker backend rebuilt again afterward
+     so the running dev server actually serves all of this.
 
 ## Open Questions
 

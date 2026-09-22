@@ -92,6 +92,8 @@ class TestConversationParticipants:
             "role",
             "rating_avg",
             "rating_count",
+            "jobs_completed_count",
+            "created_at",
         }
 
     def test_the_inbox_carries_the_same_person_job_and_agreed_price(self, client, register) -> None:
