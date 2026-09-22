@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sahayog_mobile/core/google_sign_in_client.dart';
 import 'package:sahayog_mobile/data/datasources/auth_remote_data_source.dart';
 import 'package:sahayog_mobile/main.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/common/social_login_buttons.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/client/client_home_screen.dart';
@@ -21,7 +23,11 @@ import 'fakes.dart';
 /// of the field, not a descendant.
 Finder fieldNamed(String label) => find.byKey(ValueKey(fieldKeyFor(label)));
 
-Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
+Future<void> _pumpApp(
+  WidgetTester tester,
+  http.Client authClient, {
+  GoogleSignInClient? googleSignInClient,
+}) async {
   await pumpAppPastSplash(
     tester,
     ProviderScope(
@@ -30,6 +36,7 @@ Future<void> _pumpApp(WidgetTester tester, http.Client authClient) async {
         authRemoteDataSourceProvider.overrideWithValue(AuthRemoteDataSource(client: authClient)),
         userRepositoryProvider.overrideWithValue(FakeUserRepository(fakeClientUser)),
         categoryRepositoryProvider.overrideWithValue(FakeCategoryRepository()),
+        if (googleSignInClient != null) googleSignInClientProvider.overrideWithValue(googleSignInClient),
       ],
       child: const SahayogApp(),
     ),
@@ -138,5 +145,71 @@ void main() {
 
     expect(wasCalled, isFalse);
     expect(find.text('Password must be at least 8 characters'), findsOneWidget);
+  });
+
+  testWidgets('Google sign-in logs an existing account straight in', (WidgetTester tester) async {
+    final mockClient = MockClient((request) async {
+      expect(request.url.path, '/auth/google');
+      return http.Response(jsonEncode({'needs_registration': false, 'access_token': 'fake-token'}), 200);
+    });
+
+    await _pumpApp(tester, mockClient, googleSignInClient: FakeGoogleSignInClient());
+    await tester.ensureVisible(find.byType(SocialLoginButtons));
+    await tester.tap(find.text('G'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ClientHomeScreen), findsOneWidget);
+  });
+
+  testWidgets('Google sign-in for a brand-new user asks for a phone number then registers',
+      (WidgetTester tester) async {
+    final mockClient = MockClient((request) async {
+      if (request.url.path == '/auth/google') {
+        return http.Response(
+          jsonEncode({
+            'needs_registration': true,
+            'signup_token': 'fake-signup-token',
+            'full_name': 'New Googler',
+          }),
+          200,
+        );
+      }
+      expect(request.url.path, '/auth/google/complete-registration');
+      expect(jsonDecode(request.body)['signup_token'], 'fake-signup-token');
+      expect(jsonDecode(request.body)['phone_number'], '+9779800000009');
+      return http.Response(jsonEncode({'access_token': 'fake-token'}), 201);
+    });
+
+    await _pumpApp(tester, mockClient, googleSignInClient: FakeGoogleSignInClient());
+    await tester.ensureVisible(find.byType(SocialLoginButtons));
+    await tester.tap(find.text('G'));
+    // Not pumpAndSettle: the sheet's lone field auto-focuses, and its
+    // blinking cursor reschedules frames forever — same reasoning as
+    // device_metrics_test.dart's bounded pumps around a real tile fetch.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('One last thing, New Googler'), findsOneWidget);
+    await tester.enterText(fieldNamed('Phone number'), '+9779800000009');
+    await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ClientHomeScreen), findsOneWidget);
+  });
+
+  testWidgets('cancelling the Google account picker does nothing', (WidgetTester tester) async {
+    var wasCalled = false;
+    final mockClient = MockClient((request) async {
+      wasCalled = true;
+      return http.Response('{}', 200);
+    });
+
+    await _pumpApp(tester, mockClient, googleSignInClient: FakeGoogleSignInClient(idToken: null));
+    await tester.ensureVisible(find.byType(SocialLoginButtons));
+    await tester.tap(find.text('G'));
+    await tester.pumpAndSettle();
+
+    expect(wasCalled, isFalse);
+    expect(find.text('Log in'), findsWidgets);
   });
 }

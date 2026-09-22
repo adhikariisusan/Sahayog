@@ -54,6 +54,18 @@ class Settings(BaseSettings):
     geoapify_api_key: str = ""
     geoapify_request_timeout_seconds: int = 8
 
+    # Google Sign-In. This is the *Web* OAuth client ID Firebase created
+    # automatically when Google sign-in was enabled in the Firebase console
+    # (Authentication → Sign-in method → Google → Web SDK configuration) —
+    # not the Android/iOS client IDs. Mobile passes this as `serverClientId`
+    # to the google_sign_in package so the ID token it gets back carries
+    # this ID as its `aud` claim, which is what verify_id_token below checks.
+    google_web_client_id: str = ""
+
+    @property
+    def google_signin_configured(self) -> bool:
+        return bool(self.google_web_client_id)
+
     @property
     def allowed_attachment_mime_types_list(self) -> list[str]:
         return [t.strip() for t in self.allowed_attachment_mime_types.split(",") if t.strip()]

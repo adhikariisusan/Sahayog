@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sahayog_mobile/core/google_sign_in_client.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
 import 'package:sahayog_mobile/domain/entities/app_notification.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
@@ -57,6 +58,17 @@ class InMemoryTokenStorage implements TokenStorage {
 
   @override
   Future<void> clear() async => _token = null;
+}
+
+/// Stands in for the native account picker, which can't run in a widget
+/// test. [idToken] is null to simulate the user cancelling.
+class FakeGoogleSignInClient extends GoogleSignInClient {
+  FakeGoogleSignInClient({this.idToken = 'fake-google-id-token'});
+
+  final String? idToken;
+
+  @override
+  Future<String?> signIn() async => idToken;
 }
 
 const fakeCategory = Category(id: '1', name: 'Cooking', slug: 'cooking', isActive: true, sortOrder: 0);

@@ -21,4 +21,14 @@ class AppConfig {
   static const String geoapifyApiKey = String.fromEnvironment('GEOAPIFY_API_KEY', defaultValue: '');
 
   static bool get hasGeoapifyKey => geoapifyApiKey.isNotEmpty;
+
+  /// The *Web* OAuth client ID Firebase created when Google sign-in was
+  /// enabled (Firebase console → Authentication → Sign-in method → Google →
+  /// Web SDK configuration) — passed to google_sign_in as `serverClientId`
+  /// so the ID token it returns carries this as its `aud` claim, which is
+  /// what the backend checks. Supplied at build time, e.g.:
+  ///   flutter run --dart-define=GOOGLE_WEB_CLIENT_ID=your-client-id.apps.googleusercontent.com
+  static const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID', defaultValue: '');
+
+  static bool get hasGoogleSignIn => googleWebClientId.isNotEmpty;
 }

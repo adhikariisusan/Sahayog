@@ -280,6 +280,30 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class GoogleSignInRequest(BaseModel):
+    id_token: str
+
+
+class GoogleSignInResponse(BaseModel):
+    """Either a normal login (an account with this email already exists) or
+    a "finish signing up" prompt (it doesn't) — never both. `access_token`
+    is set for the former, `signup_token` for the latter."""
+
+    needs_registration: bool
+    access_token: str | None = None
+    token_type: str = "bearer"
+    signup_token: str | None = None
+    full_name: str | None = None
+    avatar_url: str | None = None
+
+
+class GoogleCompleteRegistrationRequest(BaseModel):
+    signup_token: str
+    phone_number: str
+    role: UserRole = UserRole.CLIENT
+    category_ids: list[int] = Field(default_factory=list)
+
+
 class ContactRead(BaseModel):
     phone_number: str
 

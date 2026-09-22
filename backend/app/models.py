@@ -145,7 +145,10 @@ class User(Base):
     # payload. Only GET /jobs/{id}/contact exposes it, and only once that
     # job is COMPLETED (see app/services/contact_service.py).
     phone_number: Mapped[str]
-    hashed_password: Mapped[str]
+    # Nullable: a Google sign-in-only account has no password at all —
+    # represented honestly here rather than filling this with an unusable
+    # placeholder hash. login() rejects password auth when this is None.
+    hashed_password: Mapped[str | None] = mapped_column(default=None)
     role: Mapped[UserRole]
     # Public-facing profile image. Nullable, and deliberately so: the chat
     # header renders initials when it is null rather than inventing a

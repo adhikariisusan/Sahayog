@@ -23,7 +23,11 @@ def hash_password(password: str) -> str:
     return f"{salt}${digest.hex()}"
 
 
-def verify_password(password: str, hashed_password: str) -> bool:
+def verify_password(password: str, hashed_password: str | None) -> bool:
+    # None means a Google sign-in-only account — it has no password to check
+    # against, so any password attempt against it is simply wrong.
+    if hashed_password is None:
+        return False
     salt, _, expected_hex = hashed_password.partition("$")
     if not salt or not expected_hex:
         return False
@@ -39,6 +43,37 @@ def create_access_token(subject: str, role: UserRole) -> str:
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {"sub": subject, "role": role.value, "exp": expires_at}
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+_GOOGLE_SIGNUP_TOKEN_PURPOSE = "google_signup"
+_GOOGLE_SIGNUP_TOKEN_EXPIRE_MINUTES = 10
+
+
+def create_google_signup_token(email: str, full_name: str, avatar_url: str | None) -> str:
+    """A short-lived token proving "Google already verified this email
+    belongs to this person" for the brief window between /auth/google
+    (identity check) and /auth/google/complete-registration (role + phone
+    number picked, account actually created). Deliberately not a DB row —
+    an abandoned signup leaves nothing behind to clean up."""
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=_GOOGLE_SIGNUP_TOKEN_EXPIRE_MINUTES)
+    payload = {
+        "purpose": _GOOGLE_SIGNUP_TOKEN_PURPOSE,
+        "email": email,
+        "full_name": full_name,
+        "avatar_url": avatar_url,
+        "exp": expires_at,
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_google_signup_token(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get("purpose") != _GOOGLE_SIGNUP_TOKEN_PURPOSE or not payload.get("email"):
+        return None
+    return payload
 
 
 def decode_access_token(token: str, db: Session) -> User | None:
