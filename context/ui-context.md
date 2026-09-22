@@ -344,15 +344,24 @@ over HTTPS.
 
 ## Known UI Gaps
 
-Not bugs — missing capability, roughly in priority order:
+Not bugs — missing capability. Items 1-3 were closed 2026-09-15 (commit
+`78b1e45`) but this list wasn't updated at the time — corrected 2026-09-22
+after verifying directly against the live code, not just trusting the
+commit message. Remaining items still genuinely open, roughly in priority
+order:
 
-1. **No message timestamps** — needs `createdAt` on `ChatMessage`.
-2. **No optimistic send** — a message only appears after the REST call returns.
-3. **No pagination** — the job feed fetches everything, every load.
+1. ~~No message timestamps~~ **Done** — `ChatMessage.createdAt`.
+2. ~~No optimistic send~~ **Done** — `chat_screen.dart`'s pending-bubble/WS-echo-swap logic.
+3. ~~No pagination~~ **Done** — `job_providers.dart`'s `feedPageSize`/`limit`/`offset`.
 4. **No request-flow draft persistence** — leaving mid-flow loses everything.
 5. **No refresh on app resume** — nothing listens to `AppLifecycleState`.
 6. **No push notifications** — REST polling only.
-7. **No ratings** — the core marketplace trust primitive.
+7. **No ratings** — not in `project-overview.md`'s spec at all (Trust
+   Badge + Dual-Handshake are the two trust mechanisms actually
+   specified); this line calling it "the core marketplace trust primitive"
+   is this doc's own editorial judgment, not a confirmed requirement. No
+   `Rating`/`Review` table exists anywhere in the backend. Flag for a
+   product decision, not an assumed gap — see `progress-tracker.md`.
 
 ~~Location typed as raw lat/lng~~ — done 2026-09-14: GPS + interactive map
 picker + address search/autocomplete + reverse geocoding + saved addresses,

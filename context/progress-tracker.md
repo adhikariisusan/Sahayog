@@ -11,13 +11,67 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
-- Not recorded as of this write-up — set this to whatever feature unit is
-  actively being built next, and keep it current. As of 2026-09-14, every
-  previously backend-only capability with mobile UI still outstanding (bid
-  withdrawal, job delete/edit/cancel, Dual-Handshake settlement) is done
-  end to end, and the location/maps feature (GPS, map picker, address
-  search, saved addresses) is built and live — see Next Up for what's
-  unblocked and unstarted.
+**Ship an MVP to Play Store** (Android only for now — see Deployment
+Target below). Decided 2026-09-22. This section is the single
+next-steps view, segregated by track; each item links to its full detail
+elsewhere in this file rather than duplicating it. Update the checkmarks
+here as items close, same as everywhere else in this file.
+
+### Backend track
+
+1. **Code simplification pass — top priority, not yet started.**
+   `main.py` (1857 lines, 60 routes) works correctly but is large enough
+   now that splitting into per-feature router files (`jobs_router.py`,
+   `bids_router.py`, etc.) would meaningfully help navigability. Explicit
+   decision 2026-09-22: discuss/plan only, **no code changes yet** — see
+   Session Notes for the file-size analysis that led to this.
+2. Backend hosting — nothing decided or deployed anywhere yet (VPS?
+   Railway/Render/Fly? AWS/GCP?). Gates the rest of this list in practice
+   (can't do a real Play Store release pointing at a laptop). See
+   Deployment Target below.
+3. Real object storage bucket (Cloudflare R2 or S3) + 30-day lifecycle
+   rule — see Phase 0.
+4. Ratings & reviews backend (Phase 6) — new table, routes, service —
+   **on hold**, scoping discussion deliberately deferred twice
+   (2026-09-22) pending a dedicated session.
+5. Analytics backend — `analytics_service.py` wrapping PostHog Cloud SDK,
+   called post-commit from `job_service`/`bid_service`/`payment_service`
+   — see Phase 5. Event list proposed and accepted 2026-09-22, PII review
+   still needed before writing code.
+6. `EXPIRED` job state — blocked on deciding the actual expiry rule, see
+   Phase 2 / Open Questions.
+7. Crash/error tracking (no Sentry or equivalent configured).
+8. Deeper correctness/security review pass — Phase 3/4 of the
+   2026-09-22 production-readiness plan (Phase 1's automated hygiene
+   pass is done — see Session Notes for what it found and fixed).
+
+### Mobile/UI track
+
+1. **Code simplification pass — same priority as backend, not yet
+   started.** `request_details_screen.dart`'s main `build()` method is
+   164 lines despite the file otherwise being well-decomposed (11
+   separate widget classes) — a concrete, scoped extraction target.
+   No code changes yet, discussion only.
+2. Remove the Facebook/Apple placeholder buttons from the sign-in screen
+   (permanent scope exclusion, not "not yet built" — see Next Up).
+   Assigned to the UI developer, not done.
+3. Request-flow draft persistence — leaving `CreateRequestScreen`
+   mid-fill loses everything (see `ui-context.md` → Known UI Gaps).
+4. Refresh-on-app-resume — nothing listens to `AppLifecycleState`.
+5. Push notifications (currently in-app/REST-polling only).
+6. Ratings & reviews UI (Phase 6) — on hold, same as the backend side.
+7. Analytics mobile — PostHog Flutter SDK, broadened feature-usage event
+   list (see Phase 5) — accepted 2026-09-22, not yet implemented.
+8. iOS Google Sign-In — deprioritized (Play Store only for now), not on
+   the critical path.
+
+### Cross-cutting / release prep
+
+- Android release signing — **done** 2026-09-22 (see In Progress above).
+- Play Store submission basics once a backend host + track (internal/
+  closed testing vs. production) are decided: privacy policy,
+  data-safety form (location, phone numbers, photos all trigger
+  disclosure requirements), app icon/screenshots, content rating.
 
 ## Completed
 
@@ -365,10 +419,50 @@ guess this — pick it explicitly, since it drives the integration shape.
 
 Fully independent, lowest risk, can run in parallel with anything above.
 
-1. Mobile: add the PostHog Flutter SDK, fire non-transactional UI events only (`form_abandoned`, `search_zero_results` — per `project-overview.md` §6), relying on the SDK's built-in offline cache.
-2. Backend: small `analytics_service.py` wrapping the PostHog server SDK; call it from `job_service`/`bid_service`/`payment_service` **after** the triggering DB transaction commits (`bid_accepted`, `gig_completed`) — never before, to keep the pipeline as truthful as the data it reports on.
-3. Config: PostHog project key via `Settings`, same env-var pattern as everything else in `config.py`.
-4. Decide before shipping: self-hosted vs. PostHog Cloud, and whether any event payload risks carrying PII (phone numbers, exact addresses) given `contact_service`'s existing privacy gating — don't let an analytics event leak what an API response deliberately withholds.
+**Scope decision, 2026-09-22: broadened beyond the original spec.**
+`project-overview.md` §6 only specified narrow funnel-friction signals
+(`form_abandoned`, `search_zero_results`) plus two transactional events
+(`bid_accepted`, `gig_completed`). The user confirmed 2026-09-22 this
+should be **broadened to general feature-usage tracking** (which
+screens/actions get used) so usage data can inform what to build next —
+not just friction/conversion measurement. **Hosting decision, 2026-09-22:
+PostHog Cloud** (not self-hosted) — no extra infra to run, revisit only if
+a self-hosting need emerges later.
+
+1. Mobile: add the PostHog Flutter SDK, fire UI events — both the
+   original friction signals (`form_abandoned`, `search_zero_results`)
+   and broader feature-usage events (see proposed event list below),
+   relying on the SDK's built-in offline cache.
+2. Backend: small `analytics_service.py` wrapping the PostHog server SDK;
+   call it from `job_service`/`bid_service`/`payment_service` **after**
+   the triggering DB transaction commits (`bid_accepted`, `gig_completed`,
+   and the rest of the broadened list) — never before, to keep the
+   pipeline as truthful as the data it reports on.
+3. Config: PostHog Cloud project key via `Settings`, same env-var pattern
+   as everything else in `config.py`.
+4. **Still open**: the exact broadened event list (proposed, not yet
+   agreed — see session discussion 2026-09-22) and a PII review of every
+   payload — job addresses/phone numbers must never appear in an event,
+   respecting `contact_service`'s existing privacy gating; only IDs
+   (job/user) should travel, never the private fields those IDs point at.
+   Not started — discussion only so far, no code written.
+
+### Phase 6 — Ratings & reviews (new, confirmed in scope 2026-09-22)
+
+**Not in `project-overview.md`'s original spec at all** — surfaced during
+a 2026-09-22 feature-completeness review (`ui-context.md`'s "Known UI
+Gaps" had flagged it as "the core marketplace trust primitive" as an
+editorial note, not a confirmed requirement; the user confirmed
+2026-09-22 it **is** needed for v1). Zero groundwork exists today: no
+`Rating`/`Review` table, no backend route, no mobile UI, nothing. This is
+a real, undesigned feature unit — not a small gap like the others in this
+file — and needs its own scoping pass before implementation starts:
+who rates whom (client → provider only, or bidirectional?), when
+(only after `CLOSED`, i.e. both sides already confirmed settlement?),
+shape (stars only, or stars + written review?), whether it's visible
+per-user as an aggregate (and where — provider cards? profile?), and
+whether/how it interacts with the still-unbuilt Trust Badge (Phase 3) as
+a second trust signal. Not started.
 
 ## Open Questions
 
