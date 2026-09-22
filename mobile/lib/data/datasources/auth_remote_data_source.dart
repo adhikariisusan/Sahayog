@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:sahayog_mobile/core/app_config.dart';
 import 'package:sahayog_mobile/data/datasources/api_error.dart';
+import 'package:sahayog_mobile/data/models/security_question_model.dart';
 
 /// Talks to the backend `/register` and `/login` endpoints. Only place in
 /// the app allowed to make auth network calls, per the Clean Architecture
@@ -68,6 +69,53 @@ class AuthRemoteDataSource {
       'signup_token': signupToken,
       'phone_number': phoneNumber,
       'role': role,
+    });
+  }
+
+  Future<void> requestPasswordReset(String email) async {
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/auth/password-reset/request'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+    if (response.statusCode >= 400) throwFailure(response);
+  }
+
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) {
+    return _postForToken('/auth/password-reset/confirm', {
+      'email': email,
+      'code': code,
+      'new_password': newPassword,
+    });
+  }
+
+  Future<List<SecurityQuestionModel>> startSecurityQuestionReset(String email) async {
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/auth/password-reset/security-questions/start'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+    if (response.statusCode != 200) throwFailure(response);
+    return (jsonDecode(response.body) as List)
+        .map((json) => SecurityQuestionModel.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<String> confirmSecurityQuestionReset({
+    required String email,
+    required List<({String questionId, String answer})> answers,
+    required String newPassword,
+  }) {
+    return _postForToken('/auth/password-reset/security-questions/confirm', {
+      'email': email,
+      'answers': [
+        for (final a in answers) {'question_id': int.parse(a.questionId), 'answer': a.answer},
+      ],
+      'new_password': newPassword,
     });
   }
 

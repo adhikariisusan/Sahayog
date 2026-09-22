@@ -6,6 +6,7 @@ import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/auth_repository.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/forgot_password_screen.dart';
 import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/widgets/auth_tabs.dart';
 import 'package:sahayog_mobile/presentation/auth/widgets/google_phone_number_sheet.dart';
@@ -278,6 +279,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   validator: (value) =>
                       (value == null || value.length < 8) ? 'Password must be at least 8 characters' : null,
                 ),
+                if (!_isRegistering)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ForgotPasswordScreen(
+                                    initialEmail: _emailController.text.trim(),
+                                  ),
+                                ),
+                              ),
+                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                      child: const Text('Forgot password?', style: TextStyle(fontSize: 12.5)),
+                    ),
+                  ),
                 if (_isRegistering) ...[
                   const SizedBox(height: 14),
                   SahayogTextField(

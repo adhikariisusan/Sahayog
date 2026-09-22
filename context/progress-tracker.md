@@ -1208,8 +1208,174 @@ phase, not before starting any of the others:
   analyze` clean.
   **Still open from the same audit, not done this pass**: a real photo
   picker for the profile avatar (currently a raw URL field — deliberate,
-  no object-storage pipeline for avatars yet), a logout confirmation
-  dialog (every other consequential action in the app has one, this
-  doesn't), a reward-redemption confirmation, and — flagged as a real
-  functional gap, not polish — **no password-reset/forgot-password flow
-  exists anywhere, frontend or backend**.
+  no object-storage pipeline for avatars yet), a reward-redemption
+  confirmation. (Logout confirmation — see below — was picked up later
+  the same day.)
+
+- 2026-09-23 (later, same day): **Forgot-password, backend + mobile done.**
+  The one item from the UI audit flagged as a real functional gap rather
+  than polish — no password-reset flow existed anywhere.
+  1. **Backend.** New outbound-email capability: `app/services/
+     email_service.py`, plain stdlib `smtplib` rather than a provider SDK
+     — any SMTP-capable provider (Gmail for dev, SendGrid/SES/Mailgun's
+     SMTP relay for production) works through the same `SMTP_HOST`/
+     `SMTP_PORT`/`SMTP_USERNAME`/`SMTP_PASSWORD`/`SMTP_FROM_ADDRESS`
+     settings, no new dependency, following the exact `_configured`
+     property + clean-503-when-unset convention every other optional
+     integration in this backend already uses (`geoapify_configured`,
+     `object_storage_configured`, `google_signin_configured`). A code is
+     emailed, not a link — this app has no deep-link/universal-link
+     wiring anywhere (unlike Google Sign-In, which needed real URL-scheme
+     setup), so a typed 6-digit code is the simplest thing that works
+     identically on iOS and Android with zero platform config. New
+     `PasswordResetCode` table (migration `d5b6f3a9c1e7`) — deliberately
+     its own table, not a JWT like `create_google_signup_token`: redeeming
+     a code means the server has to look up "is this code, typed back by
+     a person, still valid" with no token for the client to present, which
+     a stateless JWT can't answer on its own. At most one live code per
+     account (a new request deletes any prior unconsumed one), 15-minute
+     expiry, capped at 5 wrong guesses before the whole code is spent
+     (six digits is only 1,000,000 possibilities). New
+     `app/services/password_reset_service.py`: `request_reset()` checks
+     `email_configured` *before* looking the account up at all, so an
+     unconfigured deployment 503s identically regardless of whether the
+     address is registered — checking only inside the "account exists"
+     branch would have leaked existence through the status code alone.
+     Silently no-ops (still 200) for an unregistered email or a
+     Google-only account (`hashed_password is None`) — same
+     anti-enumeration shape. `confirm_reset()` raises the identical
+     "That code is invalid or has expired" message regardless of which of
+     no-account / no-code / expired / exhausted / wrong-guess it actually
+     was. Two new routes: `POST /auth/password-reset/request` (always
+     200 once past the configured-check), `POST /auth/password-reset/
+     confirm` (returns a `TokenResponse` — same shape as `/login`/
+     `/register`, so resetting a password logs the account straight in
+     rather than requiring a second round trip). `new_password` is
+     `Field(min_length=8)` at the Pydantic boundary — the mobile app
+     already enforced this client-side but the backend never had, for any
+     account-creation path, until this one. `tests/test_password_reset.py`
+     (13 tests: real account gets a code, unregistered/Google-only email
+     is silently skipped, unconfigured 503 identical for both, a new
+     request invalidates the old code, successful reset both changes the
+     password and returns a working token, wrong code / reused code /
+     5-wrong-guesses-exhausts-it / no-outstanding-code / unknown-email all
+     rejected the same way, short new password 422). Full suite: 449
+     passed (up from 436), `alembic check` clean.
+  2. **Mobile.** `AuthRepository` gained `requestPasswordReset(email)` and
+     `confirmPasswordReset({email, code, newPassword})` (the latter saves
+     the returned token, mirroring `login`/`register` exactly).
+     New `ForgotPasswordScreen` — one screen, two steps toggled by local
+     state rather than two routes: email → code sent → code + new
+     password → resets and signs in via the same `resetSessionScopedProviders`
+     + `pushReplacement(AuthGate)` pattern `AuthScreen._completeAuthSuccess`
+     already uses. A new "Forgot password?" link on `AuthScreen`'s login
+     tab only (hidden while registering, where it makes no sense) opens
+     it pre-filled with whatever email was already typed. Hit a real
+     pre-existing test-fragility issue along the way: three
+     `auth_screen_test.dart` tests tapped the "Log in" button directly
+     without scrolling to it first, which happened to work only because
+     nothing on that screen was ever tall enough to push the button
+     off a 600pt test viewport — adding the new link finally did. Fixed
+     by adding `tester.ensureVisible(...)` before each tap, the same
+     pattern this file's own other tests already used for
+     `SocialLoginButtons`; not a regression these tests were protecting
+     against, a latent gap in how they scrolled. New
+     `test/forgot_password_test.dart` (7 tests: the link only shows on
+     the login tab, the email step pre-fills, a successful request
+     advances to the code step, a failed request shows the app's generic
+     5xx message rather than silently doing nothing, a full reset signs
+     the account in, mismatched passwords are caught client-side before
+     any request, an invalid code is shown honestly without losing the
+     step the person is on). Full suite: 161 passed (up from 154),
+     `flutter analyze` clean.
+  `.env.example` documents the new `SMTP_*` vars, unset by default (dev
+  works fine without them — the feature just 503s until configured, same
+  as attachment upload and address search already do). Docker backend
+  rebuilt afterward so the routes are actually live. Real gap found and
+  fixed while setting up a Gmail app password for local testing:
+  `docker-compose.yml` only ever forwarded `DATABASE_URL` and
+  `GEOAPIFY_API_KEY` into the container — `backend/.env` itself is
+  `.dockerignore`d, never copied into the image — so the 5 new `SMTP_*`
+  vars (and, pre-existing and still unfixed, `GOOGLE_WEB_CLIENT_ID` and
+  every `OBJECT_STORAGE_*` var) would have silently kept 503ing under
+  Docker even with real values in `.env`. Fixed for `SMTP_*` by adding the
+  same `${VAR:-}` passthrough `GEOAPIFY_API_KEY` already had; the same gap
+  for Google Sign-In/object storage is still open, noted but not touched.
+
+- 2026-09-23 (later, same day): **Second password-reset path: security
+  questions, backend + mobile done.** The user asked for this specifically
+  as a no-external-dependency alternative to the emailed code — deferring
+  phone/WhatsApp OTP to "when the app is performing a little better" — and
+  chose **optional, set up from Profile** over mandatory-at-signup when
+  asked, after being warned up front that security questions are a
+  weaker mechanism than the emailed code (industry-standard concern:
+  guessable/publicly-findable answers, no NIST backing) and agreeing
+  anyway.
+  1. **Backend.** New `SecurityQuestion` catalog table (mirrors
+     `Category`'s flat/seeded shape) and `UserSecurityAnswer` (a user's two
+     chosen answers, hashed with the same `hash_password`/`verify_password`
+     PBKDF2 utility real passwords use — never plaintext — after
+     lowercasing/trimming the input, since capitalization/whitespace drift
+     is the most common real-world failure of security-question systems).
+     Migration `e8c1a4f7b2d9` seeds 6 starter questions. New
+     `app/services/security_question_service.py`: `questions_for_reset()`
+     is explicit that this path *can't* be made anti-enumeration-safe the
+     way the emailed code is — the client has to be told which questions
+     to prompt for, which itself reveals whether the path is available for
+     a given email; an accepted, inherent limitation, not a shortcut.
+     Failed reset attempts use a **time-windowed lockout**
+     (`User.security_reset_failed_attempts`/`security_reset_locked_until`,
+     5 attempts → 30-minute cooldown), deliberately not
+     `PasswordResetCode`'s hard permanent cap — a wrong answer doesn't come
+     with a fresh code to retry the way an emailed one does, so a
+     permanent lock would brick a legitimate account with no way back in.
+     Four new routes: `GET /security-questions` (the public catalog, for
+     the Profile setup screen), `PUT /users/me/security-questions`
+     (authenticated, replaces the whole pair — mirrors the existing `PUT
+     /users/me/categories` replace-the-set shape exactly),
+     `POST /auth/password-reset/security-questions/start` (email → the
+     account's 2 questions or 404), `POST .../confirm` (answers + new
+     password → `TokenResponse`, same immediate-login shape as every other
+     auth endpoint). `tests/test_security_questions.py` (18 tests: catalog
+     filters inactive questions, setting answers validates count/
+     distinctness/active-status and replaces cleanly, start returns 404 for
+     both no-account and no-questions-set, confirm resets+logs-in, answers
+     are case/whitespace-insensitive, wrong answers rejected, 5 wrong
+     attempts lock the account out and a *correct* attempt resets the
+     counter). Full suite: 467 passed (up from 449), `alembic check` clean.
+  2. **Mobile.** New `SecurityQuestion` entity/model. `UserRepository`
+     gained `fetchSecurityQuestionCatalog()`/`setSecurityAnswers()`
+     (living there, not on `AuthRepository`, since both are only ever
+     called from the authenticated Profile screen — unlike the reset
+     endpoints, which stay on `AuthRepository` since they're pre-login).
+     New `SecurityQuestionsScreen`, reachable from a new "Security" group
+     on `ProfileScreen` ("Account recovery") — two question dropdowns
+     (native `DropdownButtonFormField`, no new dependency) that must be
+     distinct, two answer fields, save. `ForgotPasswordScreen` rebuilt
+     around a `_Method` choice step ("Answer my security questions" /
+     "Email me a code") shown first, with the security-question sub-flow
+     re-using the existing shared new-password fields. New
+     `test/security_questions_screen_test.dart` (4 tests) and
+     `test/forgot_password_security_questions_test.dart` (5 tests) —
+     the latter needed `forgot_password_test.dart`'s existing helper
+     updated to pick the email method explicitly, since the method-choice
+     step now sits in front of what used to be the first screen. Full
+     suite: 170 passed (up from 161), `flutter analyze` clean.
+  Docker backend rebuilt afterward — confirmed the seeded catalog is live
+  via `GET /security-questions`.
+
+- 2026-09-23 (later, same day): **Logout confirmation.** The last item
+  from the original UI audit — every other consequential action in the
+  app (cancel a request, raise a dispute, withdraw an offer) already sat
+  behind a confirm dialog; "Log out" on `ProfileScreen` was the one bare
+  one-tap exception, and the easiest of all of them to hit by accident.
+  Same `AlertDialog` shape those other confirmations already use
+  (`SahayogDestructiveButton` as the confirm action, a plain
+  `TextButton` "Cancel"). No backend change. New
+  `test/logout_confirmation_test.dart` (3 tests: the dialog appears and
+  nothing logs out yet, cancelling leaves the session intact, confirming
+  clears the stored token) — had to disambiguate the confirm tap from
+  the page's own "Log out" button, since both render as an
+  `OutlinedButton` with the same label and are simultaneously in the
+  tree once the dialog is open. Full mobile suite: 173 passed (up from
+  170), `flutter analyze` clean.

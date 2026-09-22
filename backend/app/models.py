@@ -190,6 +190,15 @@ class User(Base):
     # resolution) — never recomputed by counting jobs, for the same
     # read-cost reason as rating_sum/rating_count above.
     jobs_completed_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # Failed-attempt cooldown for the security-question password-reset path
+    # (see app/services/security_question_service.py). Deliberately a
+    # time-windowed lockout, not a hard permanent cap like
+    # PasswordResetCode's — a wrong answer here (a capitalization slip, a
+    # half-remembered childhood nickname) doesn't come with a fresh code to
+    # retry the way an emailed one does, so a permanent lock would brick a
+    # legitimate account with no way back in.
+    security_reset_failed_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    security_reset_locked_until: Mapped[datetime.datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     @property
@@ -594,3 +603,82 @@ class Notification(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
 
     user: Mapped[User] = relationship()
+
+
+class PasswordResetCode(Base):
+    """A short-lived, single-use code emailed to reset a password —
+    deliberately its own small table rather than a JWT (contrast
+    security.create_google_signup_token, which IS a JWT): confirming a
+    reset means the server has to look up "is this code, typed back by a
+    person, still valid," with no token for the client to present — a
+    stateless JWT can't answer that on its own.
+
+    Requesting a new code invalidates every prior unconsumed one for that
+    account (see app/services/password_reset_service.py) — at most one
+    code is ever live per account, so there's no ambiguity about which one
+    is current.
+    """
+
+    __tablename__ = "password_reset_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str]
+    expires_at: Mapped[datetime.datetime]
+    consumed_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
+    # Failed confirm attempts against this code — capped in
+    # password_reset_service so a leaked or guessed-at code can't be
+    # brute forced (six digits is only 1,000,000 possibilities).
+    attempts: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
+
+    user: Mapped[User] = relationship()
+
+
+class SecurityQuestion(Base):
+    """A catalog entry a user can choose to answer for account recovery —
+    see UserSecurityAnswer. Flat and seeded once (mirrors Category), not
+    user-authored: a fixed, vetted list avoids someone inventing an easily
+    guessable question of their own."""
+
+    __tablename__ = "security_questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str]
+    is_active: Mapped[bool] = mapped_column(default=True)
+    sort_order: Mapped[int] = mapped_column(default=0)
+
+
+class UserSecurityAnswer(Base):
+    """One of a user's two chosen security-question answers, for
+    password reset without email (see
+    app/services/security_question_service.py). Entirely optional — a
+    user who never sets these up simply has no self-serve recovery path
+    via this route; the emailed-code path (PasswordResetCode) is the
+    alternative once SMTP is configured.
+
+    `answer_hash` reuses security.hash_password/verify_password — the
+    same PBKDF2 utility real passwords use — never stored in plain text.
+    The answer is lowercased and trimmed before hashing (see
+    security_question_service.normalize_answer) so "Kathmandu" and
+    "kathmandu " both match: capitalization/whitespace drift is the most
+    common real-world failure of security-question systems, not a
+    meaningful security signal worth being strict about.
+    """
+
+    __tablename__ = "user_security_answers"
+    __table_args__ = (
+        # A user answers a given question once — setting up new answers
+        # replaces the whole pair (see set_answers) rather than
+        # accumulating rows.
+        UniqueConstraint("user_id", "question_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("security_questions.id"))
+    answer_hash: Mapped[str]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    user: Mapped[User] = relationship()
+    question: Mapped[SecurityQuestion] = relationship()

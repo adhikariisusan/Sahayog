@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:sahayog_mobile/core/app_config.dart';
 import 'package:sahayog_mobile/data/datasources/api_error.dart';
 import 'package:sahayog_mobile/data/datasources/token_storage.dart';
+import 'package:sahayog_mobile/data/models/security_question_model.dart';
 import 'package:sahayog_mobile/data/models/user_model.dart';
 
 /// Talks to the backend `/users/me` API. Only place in the app allowed to
@@ -50,5 +51,34 @@ class UserRemoteDataSource {
       throwFailure(response);
     }
     return UserModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Future<List<SecurityQuestionModel>> fetchSecurityQuestionCatalog() async {
+    final response = await _client.get(Uri.parse('$_baseUrl/security-questions'));
+    if (response.statusCode != 200) {
+      throwFailure(response);
+    }
+    return (jsonDecode(response.body) as List)
+        .map((json) => SecurityQuestionModel.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> setSecurityAnswers(List<({String questionId, String answer})> answers) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.put(
+      Uri.parse('$_baseUrl/users/me/security-questions'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'answers': [
+          for (final a in answers) {'question_id': int.parse(a.questionId), 'answer': a.answer},
+        ],
+      }),
+    );
+    if (response.statusCode != 204) {
+      throwFailure(response);
+    }
   }
 }

@@ -307,6 +307,42 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class PasswordResetRequest(BaseModel):
+    email: str
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    email: str
+    code: str
+    new_password: str = Field(min_length=8)
+
+
+class SecurityQuestionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    text: str
+
+
+class SecurityAnswerInput(BaseModel):
+    question_id: int
+    answer: str = Field(min_length=1)
+
+
+class SetSecurityAnswersRequest(BaseModel):
+    answers: list[SecurityAnswerInput]
+
+
+class SecurityQuestionResetRequest(BaseModel):
+    email: str
+
+
+class SecurityQuestionResetConfirmRequest(BaseModel):
+    email: str
+    answers: list[SecurityAnswerInput]
+    new_password: str = Field(min_length=8)
+
+
 class GoogleSignInRequest(BaseModel):
     id_token: str
 

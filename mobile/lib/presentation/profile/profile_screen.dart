@@ -16,6 +16,7 @@ import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/location/location_picker_screen.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
 import 'package:sahayog_mobile/presentation/location/saved_addresses_screen.dart';
+import 'package:sahayog_mobile/presentation/profile/security_questions_screen.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
 import 'package:sahayog_mobile/presentation/settings/appearance_tile.dart';
@@ -116,7 +117,27 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _logout(WidgetRef ref) async {
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    // Every other consequential action in this app (cancel a request,
+    // raise a dispute, withdraw an offer) is behind a confirm dialog — a
+    // bare one-tap logout was the one exception, and the easiest of all of
+    // them to hit by accident.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text("You'll need to log in again to use Sahayog."),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          SahayogDestructiveButton(
+            label: 'Log out',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
     await ref.read(authRepositoryProvider).logout();
     // The token is gone, but most of these providers are plain
     // (non-autoDispose) and would happily keep serving this account's
@@ -268,6 +289,18 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                    const SettingsGroupLabel('Security'),
+                    SettingsGroup(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.shield_outlined,
+                          title: 'Account recovery',
+                          subtitle: 'Set up security questions in case you forget your password',
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const SecurityQuestionsScreen())),
+                        ),
+                      ],
+                    ),
                     if (user.isAdmin) ...[
                       const SettingsGroupLabel('Admin'),
                       SettingsGroup(
@@ -295,7 +328,7 @@ class ProfileScreen extends ConsumerWidget {
                     SahayogDestructiveButton(
                       label: 'Log out',
                       icon: Icons.logout_rounded,
-                      onPressed: () => _logout(ref),
+                      onPressed: () => _logout(context, ref),
                     ),
                   ],
                 ),

@@ -66,6 +66,20 @@ class Settings(BaseSettings):
     def google_signin_configured(self) -> bool:
         return bool(self.google_web_client_id)
 
+    # Outbound email (password reset codes) — plain SMTP rather than a
+    # provider SDK, so any SMTP-capable provider (Gmail for local dev,
+    # SendGrid/SES/Mailgun's SMTP relay for production) works through the
+    # same few settings, no new dependency. See app/services/email_service.py.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_address: str = ""
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from_address)
+
     @property
     def allowed_attachment_mime_types_list(self) -> list[str]:
         return [t.strip() for t in self.allowed_attachment_mime_types.split(",") if t.strip()]

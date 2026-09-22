@@ -41,6 +41,14 @@ services:
       # literal value here. Blank means address search returns 503; nothing
       # else in the app depends on it.
       GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
+      # Outbound email (password reset codes) — see app/services/email_service.py.
+      # Blank means POST /auth/password-reset/* returns 503; nothing else
+      # in the app depends on it.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-}
     ports:
       - "8000:8000"
     depends_on:

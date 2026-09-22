@@ -1,4 +1,5 @@
 import 'package:sahayog_mobile/data/datasources/user_remote_data_source.dart';
+import 'package:sahayog_mobile/domain/entities/security_question.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/repositories/user_repository.dart';
 
@@ -17,4 +18,12 @@ class UserRepositoryImpl implements UserRepository {
         avatarUrl: avatarUrl,
         clearAvatar: clearAvatar,
       );
+
+  @override
+  Future<List<SecurityQuestion>> fetchSecurityQuestionCatalog() =>
+      _remoteDataSource.fetchSecurityQuestionCatalog();
+
+  @override
+  Future<void> setSecurityAnswers(List<({String questionId, String answer})> answers) =>
+      _remoteDataSource.setSecurityAnswers(answers);
 }
