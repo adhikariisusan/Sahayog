@@ -50,9 +50,8 @@ here as items close, same as everywhere else in this file.
    164 lines despite the file otherwise being well-decomposed (11
    separate widget classes) — a concrete, scoped extraction target.
    No code changes yet, discussion only.
-2. Remove the Facebook/Apple placeholder buttons from the sign-in screen
-   (permanent scope exclusion, not "not yet built" — see Next Up).
-   Assigned to the UI developer, not done.
+2. ~~Remove the Facebook/Apple placeholder buttons from the sign-in screen~~
+   **Done 2026-09-23** — see Session Notes.
 3. Request-flow draft persistence — leaving `CreateRequestScreen`
    mid-fill loses everything (see `ui-context.md` → Known UI Gaps).
 4. Refresh-on-app-resume — nothing listens to `AppLifecycleState`.
@@ -257,7 +256,7 @@ Still genuinely open:
 
 - `alembic check` as its own CI step (not just `alembic upgrade head`) — would catch model/migration drift automatically. Checked `.github/workflows/` on 2026-09-22: not present. Still just a suggestion, not committed to.
 - iOS side of Google Sign-In (see In Progress above): `GoogleService-Info.plist` isn't wired into the actual Xcode target yet, no URL-scheme redirect registration, and no on-device iOS verification has happened — the Android half of this same feature was verified end-to-end on a real device on 2026-09-22 (see below), but iOS hasn't been started as its own unit yet.
-- **Scope decision, 2026-09-22: Facebook and Apple OAuth are out of scope entirely** (not "not yet built" — not planned at all). `SocialLoginButtons` (`mobile/lib/presentation/common/social_login_buttons.dart`) currently shows both as honest "isn't set up yet" placeholders alongside the now-real Google button — those two buttons need to be **removed from the UI**, leaving only Google. Not implemented this session (assigned to the UI developer to handle).
+- ~~**Scope decision, 2026-09-22: Facebook and Apple OAuth are out of scope entirely**~~ **Done 2026-09-23** — `SocialLoginButtons` (`mobile/lib/presentation/common/social_login_buttons.dart`) now shows only a single full-width "Continue with Google" button. See Session Notes.
 
 ## Deployment Target (decided 2026-09-22)
 
@@ -1063,3 +1062,39 @@ phase, not before starting any of the others:
   `architecture.md` (mobile feature-slice table, Known Limitations, Auth
   and Access Model, Vision vs. current build) and this file's Phase 1b
   section to reflect mobile now being done, not just backend.
+
+- 2026-09-23: Three UI/UX gaps the user identified by hand, all mobile-only
+  (backend untouched, no rebuild needed):
+  1. **A hired provider could never see the client's pinned job location.**
+     `SahayogMapCard` only ever rendered on `ProviderJobDetailScreen` — the
+     pre-hire browsing screen — never on `ProviderJobsScreen`'s
+     `_EngagementCard` (the "My Jobs" view for a job the provider actually
+     has). Added the same map-with-distance-caption block there, gated on
+     `isMine` (hired onward) and the job carrying coordinates, reusing
+     `jobRouteProvider` exactly as the browsing screen already does. New
+     test: `provider_job_lifecycle_test.dart` — "a hired job shows the
+     client's pinned location on a map".
+  2. **Removed the Facebook/Apple placeholder buttons** (`SocialLoginButtons`)
+     per the scope decision already recorded above — Google is now the
+     only option, one full-width outlined button ("Continue with Google")
+     rather than a small centered circle, so it reads as deliberate rather
+     than a row missing two entries. `auth_screen_test.dart`'s existing
+     `find.text('G')` tap still resolves — the letter is still there, now
+     alongside the full label.
+  3. **Redesigned `RoleSelectionScreen`** from two small list-style cards
+     to two big tiles that split the remaining screen height, each with
+     its own accent color so the two paths read as genuinely different at
+     a glance: brand sage for "I Need a Service", the existing coin/amber
+     token for "I'm a Service Provider" (money-adjacent, not a new color).
+     Hit a real overflow bug while building it — the tile's original
+     content (60px icon, `headlineSmall` title) didn't fit inside a
+     `flutter test` run's default 600pt-tall surface, and the same
+     overflow was silently breaking several *unrelated* widget tests
+     (`auth_screen_test.dart`'s Google sign-in tests, `lifecycle_test.dart`,
+     `counter_offer_test.dart`) that happen to pump through this screen —
+     fixed by tightening the tile's sizing (44px icon, `titleMedium`,
+     `bodySmall` description capped at 2 lines), which cleared all of
+     them at once.
+  Full mobile suite: 150 passed (up from 149 — one new test above, the
+  rating-feature suite from the previous session note was already
+  included in that count), `flutter analyze` clean.

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 
-/// Google/Facebook/Apple row for the reference design. Facebook and Apple
-/// have no OAuth integration configured (no client IDs, no backend
-/// social-auth endpoints), so those two are deliberately not wired to any
-/// auth flow — per the "don't fake features" constraint, tapping one is
-/// honest about that rather than pretending to sign the user in. Google is
-/// real when [onGoogleTap] is supplied.
+/// The only social sign-in option — Google. Facebook and Apple were
+/// removed (2026-09-23, scope decision): neither ever had a real OAuth
+/// integration (no client IDs, no backend social-auth endpoints), and
+/// `project-overview.md` never asked for them, so rather than keep two
+/// honest-but-permanent "isn't set up yet" placeholders, they're gone.
+/// One full-width outlined button, same width as the primary button above
+/// it (both stretch from the parent Column's `CrossAxisAlignment.stretch`),
+/// rather than a small centered circle — a single option reads as
+/// deliberate, not as a row with two entries missing.
 class SocialLoginButtons extends StatelessWidget {
   const SocialLoginButtons({super.key, this.onGoogleTap});
 
@@ -14,47 +17,18 @@ class SocialLoginButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _SocialButton(label: 'G', onTap: onGoogleTap ?? () => _notAvailable(context, 'Google')),
-        const SizedBox(width: 16),
-        _SocialButton(icon: Icons.facebook, onTap: () => _notAvailable(context, 'Facebook')),
-        const SizedBox(width: 16),
-        _SocialButton(icon: Icons.apple, onTap: () => _notAvailable(context, 'Apple')),
-      ],
-    );
-  }
-
-  static void _notAvailable(BuildContext context, String provider) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$provider sign-in isn\'t set up yet.')));
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  const _SocialButton({this.icon, this.label, required this.onTap});
-
-  final IconData? icon;
-  final String? label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: context.colors.border),
-        ),
-        alignment: Alignment.center,
-        child: icon != null
-            ? Icon(icon, color: context.colors.textPrimary)
-            : Text(label!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+    return OutlinedButton(
+      onPressed: onGoogleTap,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            'G',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.colors.primary),
+          ),
+          const SizedBox(width: 10),
+          const Text('Continue with Google'),
+        ],
       ),
     );
   }

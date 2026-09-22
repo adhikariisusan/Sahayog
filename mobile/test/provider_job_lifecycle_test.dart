@@ -20,6 +20,7 @@ import 'package:sahayog_mobile/presentation/jobs/contact_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_jobs_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 
@@ -36,6 +37,19 @@ const _hiredJob = Job(
 );
 
 const _myOffer = Bid(id: '1', jobId: '1', providerId: '2', amount: '1000.00', status: 'ACCEPTED');
+
+const _hiredJobWithLocation = Job(
+  id: '1',
+  title: 'Fix leaking sink',
+  description: 'Kitchen tap',
+  categoryId: '1',
+  offeredAmount: '1000.00',
+  agreedAmount: '1000.00',
+  status: 'ACCEPTED',
+  latitude: 27.7172,
+  longitude: 85.3240,
+  address: 'Baneshwor, Kathmandu',
+);
 
 /// Rebuilds the engagement list from the lifecycle fake's current job, the
 /// way the server would after each action.
@@ -140,6 +154,19 @@ void main() {
     await tester.tap(find.text('Finished'));
     await tester.pumpAndSettle();
     expect(find.text('Paid and closed.'), findsOneWidget);
+  });
+
+  testWidgets("a hired job shows the client's pinned location on a map", (tester) async {
+    // Previously the map only ever rendered on the pre-hire browsing
+    // screen (ProviderJobDetailScreen) — once a provider was actually
+    // hired, "My Jobs" never showed where the job was at all.
+    final lifecycle = FakeJobLifecycleRepository(job: _hiredJobWithLocation);
+    await _pumpMyJobs(tester, lifecycle);
+
+    await tester.tap(find.text('My work'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SahayogMapCard), findsOneWidget);
   });
 
   testWidgets('the client contact only appears once the work is finished', (tester) async {
