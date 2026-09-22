@@ -239,83 +239,12 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
                 child: ListView(
                   padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.xxl),
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration:
-                              BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdAll),
-                          child: Icon(
-                            iconForCategorySlug(category?.slug ?? ''),
-                            color: context.colors.primary,
-                            size: 23,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (category != null)
-                                Text(
-                                  category.name,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: context.colors.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              Text(job.title, style: theme.textTheme.headlineSmall),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        SahayogStatusChip(status: job.status),
-                      ],
-                    ),
+                    _JobHeaderRow(job: job, category: category),
                     const SizedBox(height: AppSpacing.xl),
-                    // Once an offer is accepted, the price that matters is the
-                    // one that was agreed. Showing what they originally asked
-                    // for here is what made an accepted counter-offer look as
-                    // though nothing had been renegotiated.
-                    SahayogPriceBlock(
-                      label: job.isSettled ? 'Agreed price' : 'You are offering',
-                      amount: job.effectiveAmount,
-                    ),
-                    if (job.isSettled && job.agreedAmount != job.offeredAmount) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'You originally offered Rs. ${job.offeredAmount}.',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
+                    _PriceSection(job: job),
                     if (_liveStatuses.contains(job.status)) ...[
                       const SizedBox(height: AppSpacing.xl),
-                      AppSurface(
-                        child: Column(
-                          children: [
-                            // DISPUTED isn't on the rail's four steps — showing
-                            // it would misleadingly highlight "Hired".
-                            if (job.status != 'DISPUTED') ...[
-                              JobProgressIndicator(status: job.status),
-                              const SizedBox(height: AppSpacing.lg),
-                            ],
-                            _WhatHappensNext(job: job),
-                            if (job.acceptedProvider != null) ...[
-                              const SizedBox(height: AppSpacing.lg),
-                              SahayogPersonLine(
-                                participant: job.acceptedProvider,
-                                subtitle: 'Doing this job',
-                                avatarSize: 38,
-                              ),
-                            ],
-                            if (job.status == 'COMPLETED') _SettlementActions(job: job),
-                            if (job.status == 'CLOSED') _RateProviderAction(job: job),
-                            _ChatRow(job: job),
-                          ],
-                        ),
-                      ),
+                      _StatusCard(job: job),
                     ],
                     if (job.description.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xl),
@@ -358,6 +287,118 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The category icon, category label, title, and status chip — the first
+/// thing on the screen, and what identifies the job at a glance.
+class _JobHeaderRow extends StatelessWidget {
+  const _JobHeaderRow({required this.job, required this.category});
+
+  final Job job;
+  final Category? category;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdAll),
+          child: Icon(iconForCategorySlug(category?.slug ?? ''), color: context.colors.primary, size: 23),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (category != null)
+                Text(
+                  category!.name,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: context.colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              Text(job.title, style: theme.textTheme.headlineSmall),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        SahayogStatusChip(status: job.status),
+      ],
+    );
+  }
+}
+
+/// What this job costs — the agreed price once there is one, and what was
+/// originally asked for otherwise. Once an offer is accepted, the price
+/// that matters is the one that was agreed; showing the original asking
+/// price there is what made an accepted counter-offer look as though
+/// nothing had been renegotiated.
+class _PriceSection extends StatelessWidget {
+  const _PriceSection({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SahayogPriceBlock(
+          label: job.isSettled ? 'Agreed price' : 'You are offering',
+          amount: job.effectiveAmount,
+        ),
+        if (job.isSettled && job.agreedAmount != job.offeredAmount) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'You originally offered Rs. ${job.offeredAmount}.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The progress rail, a one-line status explanation, who's doing the job,
+/// and whatever action the client can take at this stage — everything that
+/// changes as the job moves through its lifecycle, in one card.
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSurface(
+      child: Column(
+        children: [
+          // DISPUTED isn't on the rail's four steps — showing it would
+          // misleadingly highlight "Hired".
+          if (job.status != 'DISPUTED') ...[
+            JobProgressIndicator(status: job.status),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          _WhatHappensNext(job: job),
+          if (job.acceptedProvider != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            SahayogPersonLine(
+              participant: job.acceptedProvider,
+              subtitle: 'Doing this job',
+              avatarSize: 38,
+            ),
+          ],
+          if (job.status == 'COMPLETED') _SettlementActions(job: job),
+          if (job.status == 'CLOSED') _RateProviderAction(job: job),
+          _ChatRow(job: job),
+        ],
       ),
     );
   }

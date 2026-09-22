@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
+import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/onboarding/splash_screen.dart';
 import 'package:sahayog_mobile/presentation/settings/theme_providers.dart';
 
@@ -17,11 +18,37 @@ void main() {
   runApp(const ProviderScope(child: SahayogApp()));
 }
 
-class SahayogApp extends ConsumerWidget {
+class SahayogApp extends ConsumerStatefulWidget {
   const SahayogApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SahayogApp> createState() => _SahayogAppState();
+}
+
+class _SahayogAppState extends ConsumerState<SahayogApp> {
+  // Nothing was polling while the app sat in the background, so whatever a
+  // screen last fetched could already be stale — a new bid, a message, a
+  // notification, all silently missed. Refreshing every data provider the
+  // moment the app is visible again is the same fix already used for
+  // login/logout (see refreshDataProviders), just fired on a different
+  // trigger. `AppLifecycleListener` over `WidgetsBindingObserver`: no manual
+  // add/removeObserver bookkeeping, just a callback and a dispose() call.
+  late final AppLifecycleListener _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(onResume: () => refreshDataProviders(ref.container));
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Sahayog',
       theme: AppTheme.light,

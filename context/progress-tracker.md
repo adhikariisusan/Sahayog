@@ -45,16 +45,14 @@ here as items close, same as everywhere else in this file.
 
 ### Mobile/UI track
 
-1. **Code simplification pass — same priority as backend, not yet
-   started.** `request_details_screen.dart`'s main `build()` method is
-   164 lines despite the file otherwise being well-decomposed (11
-   separate widget classes) — a concrete, scoped extraction target.
-   No code changes yet, discussion only.
+1. ~~Code simplification pass — `request_details_screen.dart`'s `build()`~~
+   **Done 2026-09-23** — see Session Notes.
 2. ~~Remove the Facebook/Apple placeholder buttons from the sign-in screen~~
    **Done 2026-09-23** — see Session Notes.
-3. Request-flow draft persistence — leaving `CreateRequestScreen`
-   mid-fill loses everything (see `ui-context.md` → Known UI Gaps).
-4. Refresh-on-app-resume — nothing listens to `AppLifecycleState`.
+3. ~~Request-flow draft persistence — leaving `CreateRequestScreen`
+   mid-fill loses everything~~ **Done 2026-09-23** — see Session Notes.
+4. ~~Refresh-on-app-resume — nothing listens to `AppLifecycleState`~~
+   **Done 2026-09-23** — see Session Notes.
 5. Push notifications (currently in-app/REST-polling only).
 6. ~~Ratings & reviews UI (Phase 6)~~ **Done 2026-09-22** — see Phase 6 below.
 7. Analytics mobile — PostHog Flutter SDK, broadened feature-usage event
@@ -1098,3 +1096,74 @@ phase, not before starting any of the others:
   Full mobile suite: 150 passed (up from 149 — one new test above, the
   rating-feature suite from the previous session note was already
   included in that count), `flutter analyze` clean.
+
+- 2026-09-23 (later, same day): The user picked three more items off the
+  Mobile/UI track to close out in one pass — items 1, 3, 4 from that list.
+  Backend untouched throughout.
+  1. **Code simplification — `request_details_screen.dart`.** The
+     165-line `build()` method extracted into three new widget classes:
+     `_JobHeaderRow` (category icon/label + title + status chip),
+     `_PriceSection` (price block + the "you originally offered" note),
+     and `_StatusCard` (the progress rail + `_WhatHappensNext` +
+     accepted-provider row + settlement/rating actions + chat row — the
+     single biggest chunk, already mostly composed of widgets this file
+     had already extracted in earlier units). `build()` is now ~52 lines,
+     a thin orchestration method. Deliberately left the description and
+     location sections inline (7–11 lines each) — extracting those would
+     have added more class-declaration ceremony than they'd save, the
+     same "no unrequested abstraction" call this file's own earlier
+     extractions already made. Behavior-preserving refactor only, no
+     visual or functional change — verified by the full existing test
+     suite passing unmodified.
+  2. **Request-flow draft persistence.** `CreateRequestScreen` now saves
+     everything typed — per-question answers, notes, offered amount,
+     location, and the current step — to `shared_preferences` (already a
+     project dependency, used the same way `ThemeModeController` already
+     does: direct `SharedPreferences.getInstance()` calls, storage errors
+     swallowed as non-fatal since a draft that can't be read is no worse
+     than no draft). Keyed by category slug alone
+     (`requestDraftKey(categorySlug)`, a new top-level function shared
+     with `ReviewRequestScreen`) — not by parentSlug, since a category's
+     own form spec is what determines its questions and a slug is
+     expected to stay stable regardless of which parent it was reached
+     through. Saved on every meaningful change (controller listeners on
+     every text field, plus explicit calls from step transitions, choice
+     selection, and setting a location) rather than only in `dispose()` —
+     `dispose()` never fires when the app is merely backgrounded, which
+     is exactly the case this item was filed for. Restored on
+     `initState()`, landing back on the exact step via
+     `_pageController.jumpToPage()` rather than re-walking the flow.
+     Cleared by `ReviewRequestScreen._post()` on a successful post (not
+     on failure) — deliberately NOT saved-on-dispose in
+     `CreateRequestScreen`, since `dispose()` fires as a side effect of
+     `ReviewRequestScreen`'s own success-path `popUntil`, and a
+     dispose-time save there would have raced the explicit clear and
+     silently resurrected an already-submitted draft; continuous saving
+     made a dispose-time save unnecessary anyway. New
+     `test/create_request_draft_test.dart` (3 tests: a draft survives
+     leaving and re-entering the screen, a different category never sees
+     another category's draft, posting successfully clears the saved
+     draft) — required `SharedPreferences.setMockInitialValues({})`,
+     which no test in this suite had needed before.
+  3. **Refresh-on-app-resume.** `SahayogApp` (`main.dart`) converted from
+     `ConsumerWidget` to `ConsumerStatefulWidget` carrying an
+     `AppLifecycleListener` (over `WidgetsBindingObserver` — no manual
+     add/removeObserver bookkeeping) whose `onResume` re-invalidates every
+     remote-data provider. Rather than duplicate that list,
+     `session_reset.dart`'s existing `resetSessionScopedProviders` — until
+     now the only place this exhaustive list lived — was split into the
+     new `refreshDataProviders` (jobs, offers, chat, notifications,
+     wallet, location; everything except auth state) plus the two
+     `isLoggedInProvider`/`currentUserProvider` invalidations specific to
+     an actual login/logout. `resetSessionScopedProviders` now just calls
+     both, unchanged in effect. The resume hook calls `refreshDataProviders`
+     alone — invalidating auth state on every app-foreground would be
+     wrong, not just redundant. New `test/app_resume_test.dart`: pumps a
+     real authenticated `SahayogApp`, drives
+     `tester.binding.handleAppLifecycleStateChanged` through
+     `inactive → resumed` (the shortest transition pair
+     `AppLifecycleListener` accepts — `resumed` reachable only from
+     `inactive`/`detached`/null, confirmed by hitting its internal
+     assertion first), and confirms the job feed issues a second HTTP
+     request afterward.
+  Full mobile suite: 154 passed (up from 150), `flutter analyze` clean.

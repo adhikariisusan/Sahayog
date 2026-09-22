@@ -34,7 +34,16 @@ import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 void resetSessionScopedProviders(ProviderContainer container) {
   container.invalidate(isLoggedInProvider);
   container.invalidate(currentUserProvider);
+  refreshDataProviders(container);
+}
 
+/// Every remote-data provider that can go stale while the app sits idle —
+/// the same list [resetSessionScopedProviders] uses for a logout/login, but
+/// without touching auth state. Also called when the app returns to the
+/// foreground (see `AppLifecycleListener` in `main.dart`): a backgrounded
+/// app can miss a new bid, message, or notification entirely, since nothing
+/// was polling while it wasn't visible.
+void refreshDataProviders(ProviderContainer container) {
   // Jobs and offers
   container.invalidate(myJobsProvider);
   container.invalidate(providerFeedJobsProvider);

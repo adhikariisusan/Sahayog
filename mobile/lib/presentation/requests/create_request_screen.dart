@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
@@ -9,10 +11,18 @@ import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/location/location_source_sheet.dart';
 import 'package:sahayog_mobile/presentation/requests/request_form_specs.dart';
 import 'package:sahayog_mobile/presentation/requests/review_request_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Total steps in the guided request flow, including the review screen —
 /// shared with [ReviewRequestScreen] so both render the same progress rail.
 const int requestFlowStepCount = 4;
+
+/// Where a category's in-progress draft lives in `shared_preferences` —
+/// shared with [ReviewRequestScreen], which clears it once the request is
+/// actually posted. Scoped by category slug alone: a category's own form
+/// spec is what determines its questions, and a slug is expected to stay
+/// the same regardless of which parent category it was reached through.
+String requestDraftKey(String categorySlug) => 'sahayog.request_draft.$categorySlug';
 
 /// The guided request flow, split into short steps rather than one long
 /// form: details → when & where → budget, then [ReviewRequestScreen].
@@ -69,6 +79,74 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         _textControllers[question.key] = TextEditingController();
       }
     }
+    for (final controller in _textControllers.values) {
+      controller.addListener(_saveDraft);
+    }
+    _offeredAmountController.addListener(_saveDraft);
+    _notesController.addListener(_saveDraft);
+    _restoreDraft();
+  }
+
+  /// Fills the flow back in from whatever was last saved for this category,
+  /// so leaving the screen mid-fill (back button, switching apps, the OS
+  /// reclaiming memory) doesn't throw away everything typed so far.
+  Future<void> _restoreDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(requestDraftKey(widget.category.slug));
+      if (raw == null || !mounted) return;
+      final draft = jsonDecode(raw) as Map<String, dynamic>;
+
+      final textAnswers = (draft['textAnswers'] as Map<String, dynamic>?) ?? const {};
+      for (final entry in textAnswers.entries) {
+        _textControllers[entry.key]?.text = entry.value as String;
+      }
+      _notesController.text = draft['notes'] as String? ?? '';
+      _offeredAmountController.text = draft['offeredAmount'] as String? ?? '';
+
+      setState(() {
+        _choiceAnswers
+          ..clear()
+          ..addAll(
+            ((draft['choiceAnswers'] as Map<String, dynamic>?) ?? const {}).cast<String, String>(),
+          );
+        _step = ((draft['step'] as int?) ?? 0).clamp(0, 2);
+        _latitude = (draft['latitude'] as num?)?.toDouble();
+        _longitude = (draft['longitude'] as num?)?.toDouble();
+        _address = draft['address'] as String?;
+      });
+      // Land on the restored step directly — no animated page-turn through
+      // steps the person already filled in.
+      _pageController.jumpToPage(_step);
+    } catch (_) {
+      // A draft we cannot read is not worth surfacing — starting fresh is a
+      // perfectly good fallback.
+    }
+  }
+
+  /// Persists everything typed so far, under this category's key. Fired on
+  /// every meaningful change (see the controller listeners above, and the
+  /// call sites in `_goTo`/`_setChoice`/`_setLocation`) rather than only on
+  /// leaving the screen — `dispose()` isn't called at all when the app is
+  /// merely backgrounded, which is exactly when losing a draft hurts most.
+  ///
+  /// Cleared, not overwritten, once the request is actually posted — see
+  /// [requestDraftKey] and `ReviewRequestScreen._post`.
+  void _saveDraft() {
+    final textAnswers = {for (final entry in _textControllers.entries) entry.key: entry.value.text};
+    final draft = {
+      'step': _step,
+      'choiceAnswers': _choiceAnswers,
+      'textAnswers': textAnswers,
+      'notes': _notesController.text,
+      'offeredAmount': _offeredAmountController.text,
+      'latitude': _latitude,
+      'longitude': _longitude,
+      'address': _address,
+    };
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setString(requestDraftKey(widget.category.slug), jsonEncode(draft));
+    });
   }
 
   @override
@@ -84,11 +162,17 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
 
   void _goTo(int step) {
     setState(() => _step = step);
+    _saveDraft();
     _pageController.animateToPage(
       step,
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  void _setChoice(String key, String value) {
+    setState(() => _choiceAnswers[key] = value);
+    _saveDraft();
   }
 
   void _next() {
@@ -153,6 +237,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       _longitude = picked.longitude;
       _address = picked.address;
     });
+    _saveDraft();
   }
 
   @override
@@ -177,12 +262,12 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     controllers: _textControllers,
                     choiceAnswers: _choiceAnswers,
                     notesController: _notesController,
-                    onChoiceSelected: (key, value) => setState(() => _choiceAnswers[key] = value),
+                    onChoiceSelected: _setChoice,
                   ),
                   _ScheduleStep(
                     whenQuestion: _whenQuestion,
                     selectedWhen: _choiceAnswers[_whenKey],
-                    onWhenSelected: (value) => setState(() => _choiceAnswers[_whenKey] = value),
+                    onWhenSelected: (value) => _setChoice(_whenKey, value),
                     address: _address,
                     latitude: _latitude,
                     longitude: _longitude,
