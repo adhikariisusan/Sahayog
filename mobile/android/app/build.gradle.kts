@@ -7,7 +7,11 @@ plugins {
 
 android {
     namespace = "com.sahayog.sahayog_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // flutter.compileSdkVersion (36 on Flutter 3.47.4) is lower than what the
+    // flutter_secure_storage plugin requires (37) — pinned explicitly rather
+    // than left at the Flutter default. compileSdk is backward-compatible,
+    // so this doesn't change minSdk/targetSdk below.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
