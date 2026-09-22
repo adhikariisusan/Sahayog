@@ -147,18 +147,37 @@ Update this file after every meaningful implementation change.
   `device_metrics_test.dart` already established for an analogous
   unsettleable-animation case, not a production-code change. Full mobile
   suite: 146 passed (up from 143), `flutter analyze` clean.
-  **Verification is honestly incomplete on the Android build itself**: this
-  sandbox has neither an Android SDK nor a full Xcode install (confirmed via
-  `flutter build apk`/`flutter build macos`, both fail on missing
-  toolchains) and no Android emulator/device is attached, so the real
-  Gradle/AGP compile of the Android app with the new `google_sign_in`
-  native plugin was never exercised here — only `flutter build web`
-  (compiles clean) and the widget-test suite (which runs on the host VM,
-  not a real Android target) verify the Dart code. **Before relying on
-  this**, build and run on a real Android device/emulator and confirm the
-  account picker actually opens and a real sign-in round-trips against the
-  live backend — that step needs the user's machine, which has the
-  Android SDK this sandbox doesn't.
+  **Verified end-to-end on a real Android device, 2026-09-22** (Nothing
+  Phone "A142P", Android 16/API 36, connected via USB to the user's Mac —
+  the sandbox this was built in has no Android SDK, so this required
+  setting up Android Studio/SDK/`adb` on the user's machine first). Full
+  round trip confirmed: native account picker opened (Android
+  `CredManProvService`), `POST /auth/google` → 200 (existing-account path
+  not hit — this was a brand-new Google account against the local dev DB),
+  phone-number bottom sheet → `POST /auth/google/complete-registration` →
+  201, app landed on the logged-in home screen.
+  Two real setup issues hit and fixed along the way (neither is
+  code-logic, both are one-time machine/project config):
+  1. Firebase's Google sign-in provider requires each Android app's SHA-1
+     signing fingerprint registered, or the native picker fails outright.
+     The user's Mac had no debug keystore yet (fresh SDK install), so one
+     was generated (`keytool -genkey`, standard debug alias/password) and
+     its SHA-1 added in Firebase console (Project settings → the Android
+     app → Add fingerprint) — this Mac's fingerprint is now a *second*
+     entry alongside the one already registered from wherever the backend
+     unit was originally built. `google-services.json` was re-downloaded
+     after adding it (the file embeds the OAuth client per fingerprint) and
+     placed at `mobile/android/app/google-services.json` (gitignored,
+     per-developer, matches how it's documented above).
+  2. `mobile/android/app/build.gradle.kts`'s `compileSdk` was
+     `flutter.compileSdkVersion` (resolves to 36 on Flutter 3.47.4), but
+     `flutter_secure_storage` needs `compileSdk` 37 — build failed with
+     `checkDebugAarMetadata`. Fixed by pinning `compileSdk = 37` explicitly
+     (compileSdk is backward-compatible, so this doesn't touch
+     minSdk/targetSdk). Real fix, not a workaround — left in place.
+  `backend/.env` and `mobile/dev.json` (both gitignored) now carry
+  `GOOGLE_WEB_CLIENT_ID` for local runs; `mobile/run_device.sh` already
+  handled wiring it through, no script change needed.
   **Still open, deferred to the iOS unit**: adding `GoogleService-Info.plist`
   to the actual Xcode target (not just the folder) and the URL-scheme
   redirect registration iOS's `google_sign_in` needs.
@@ -168,15 +187,23 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-Candidates surfaced by `architecture.md` → Known Limitations and
-`ui-context.md` → Known UI Gaps (not yet prioritized/committed — confirm
-before starting):
+This section had gone stale — the five items below were all still listed
+as open as of 2026-09-14, but were actually shipped the next day in
+commit `78b1e45` ("Implemented optimistic send, Chat WebSocket reconnect,
+Mobile test coverage for the client bid accept/reject UI", merged via
+PR #9 "mobile-ui-completion") and never checked off here. Re-verified
+directly against the live code on 2026-09-22, not just trusted from the
+commit message:
 
-- Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions — the current biggest test gap.
-- Message timestamps, optimistic send, job-feed pagination (`ui-context.md` → Known UI Gaps).
-- Add reconnect/retry to the mobile chat WebSocket on a dropped connection (`architecture.md` → Known Limitations #1).
-- Consider adding `alembic check` (not just `alembic upgrade head`) as its own CI step now that it passes cleanly — would catch this exact class of model/migration drift automatically on future changes, rather than only on manual verification. Not done; a suggestion surfaced while fixing the drift below.
-- Close the mobile session-boundary gap: make the 401-triggered auto-logout in `sessionHttpClientProvider` run the same account-scoped provider invalidation as an explicit login/logout (`architecture.md` → Mobile Architecture).
+- ~~Add mobile test coverage for the client bid accept/reject UI and the provider accept/counter-offer actions~~ **Done** — `mobile/test/counter_offer_test.dart`.
+- ~~Message timestamps, optimistic send, job-feed pagination~~ **Done** — optimistic send + timestamps in `chat_screen.dart` (`mobile/test/chat_header_test.dart`), pagination in `job_providers.dart`/`job_remote_data_source.dart` (`mobile/test/job_feed_pagination_test.dart`).
+- ~~Add reconnect/retry to the mobile chat WebSocket on a dropped connection~~ **Done** — `chat_remote_data_source.dart` (`mobile/test/chat_websocket_reconnect_test.dart`).
+- ~~Close the mobile session-boundary gap (401 auto-logout vs. explicit login/logout)~~ **Done** — `sessionHttpClientProvider` (`auth_providers.dart`) calls `resetSessionScopedProviders()` on a 401, same as `auth_screen.dart`'s explicit login/logout path; confirmed by reading both call sites directly.
+
+Still genuinely open:
+
+- `alembic check` as its own CI step (not just `alembic upgrade head`) — would catch model/migration drift automatically. Checked `.github/workflows/` on 2026-09-22: not present. Still just a suggestion, not committed to.
+- iOS side of Google Sign-In (see In Progress above): `GoogleService-Info.plist` isn't wired into the actual Xcode target yet, no URL-scheme redirect registration, and no on-device iOS verification has happened — the Android half of this same feature was verified end-to-end on a real device on 2026-09-22 (see below), but iOS hasn't been started as its own unit yet.
 
 ## Roadmap to Vision Alignment (project-overview.md)
 
