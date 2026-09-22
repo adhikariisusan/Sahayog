@@ -31,9 +31,7 @@ here as items close, same as everywhere else in this file.
    Deployment Target below.
 3. Real object storage bucket (Cloudflare R2 or S3) + 30-day lifecycle
    rule — see Phase 0.
-4. Ratings & reviews backend (Phase 6) — new table, routes, service —
-   **on hold**, scoping discussion deliberately deferred twice
-   (2026-09-22) pending a dedicated session.
+4. ~~Ratings & reviews backend (Phase 6)~~ **Done 2026-09-22** — see Phase 6 below.
 5. Analytics backend — `analytics_service.py` wrapping PostHog Cloud SDK,
    called post-commit from `job_service`/`bid_service`/`payment_service`
    — see Phase 5. Event list proposed and accepted 2026-09-22, PII review
@@ -59,7 +57,7 @@ here as items close, same as everywhere else in this file.
    mid-fill loses everything (see `ui-context.md` → Known UI Gaps).
 4. Refresh-on-app-resume — nothing listens to `AppLifecycleState`.
 5. Push notifications (currently in-app/REST-polling only).
-6. Ratings & reviews UI (Phase 6) — on hold, same as the backend side.
+6. ~~Ratings & reviews UI (Phase 6)~~ **Done 2026-09-22** — see Phase 6 below.
 7. Analytics mobile — PostHog Flutter SDK, broadened feature-usage event
    list (see Phase 5) — accepted 2026-09-22, not yet implemented.
 8. iOS Google Sign-In — deprioritized (Play Store only for now), not on
@@ -94,6 +92,7 @@ here as items close, same as everywhere else in this file.
 - Fixed the `Conversation.job_id`/`JobPayment.job_id` model↔migration drift — `alembic check` now passes cleanly (was failing). New migration `e7db12d70e26` replaces each table's hand-written `UniqueConstraint` + separate non-unique index with the single true unique index the models' `unique=True, index=True` actually declares. `models.py` needed no change — the models were already correct; the drift was entirely in how the original migrations were hand-written. `tests/test_migrations.py`'s invariant-index test updated to assert the correct (unique-index) shape for both tables, extended to cover `conversations` too (previously only checked `job_payments`).
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 - Mobile attachment upload: real multipart upload from `RequestDetailsScreen` (client, via a new "Add photo" action) with Camera/Photo Library picker and client-side downscaling; read-only thumbnail gallery on `ProviderJobDetailScreen`. Full Phase 0 (backend + mobile) is done.
+- Ratings: the client's one-time 1-5 star rating of the provider, once a job is `CLOSED`, and the provider's cached average showing up everywhere they're already shown to a client (bid cards, chat header, job detail). Backend + mobile both done 2026-09-22 — see Roadmap → Phase 6 for the full writeup.
 - Location/maps (backend + mobile, done 2026-09-14): real GPS, an interactive map picker, address search/autocomplete, reverse geocoding, and a saved-address book, via Geoapify — closes `ui-context.md`'s former Known UI Gap #1 ("the single worst UX problem left"). See `ui-context.md` → Location & Maps for the component map and the security architecture (search/reverse-geocode proxied server-side through new `GET /geocode/autocomplete`/`GET /geocode/reverse`; only a separate, lower-stakes tile-loading key ships to mobile). New backend `SavedAddress` table/routes (`GET/POST /users/me/addresses`, `DELETE /users/me/addresses/{id}`, capped at 15/user) and `app/services/geocoding_service.py`. Wired into `CreateRequestScreen`, the new `EditRequestScreen`, and `ProfileScreen`'s "My location" (now a real picker instead of a manual lat/lng dialog).
 
 ## In Progress
@@ -447,22 +446,64 @@ a self-hosting need emerges later.
    (job/user) should travel, never the private fields those IDs point at.
    Not started — discussion only so far, no code written.
 
-### Phase 6 — Ratings & reviews (new, confirmed in scope 2026-09-22)
+### Phase 6 — Ratings & reviews (backend + mobile done 2026-09-22)
 
 **Not in `project-overview.md`'s original spec at all** — surfaced during
 a 2026-09-22 feature-completeness review (`ui-context.md`'s "Known UI
 Gaps" had flagged it as "the core marketplace trust primitive" as an
 editorial note, not a confirmed requirement; the user confirmed
-2026-09-22 it **is** needed for v1). Zero groundwork exists today: no
-`Rating`/`Review` table, no backend route, no mobile UI, nothing. This is
-a real, undesigned feature unit — not a small gap like the others in this
-file — and needs its own scoping pass before implementation starts:
-who rates whom (client → provider only, or bidirectional?), when
-(only after `CLOSED`, i.e. both sides already confirmed settlement?),
-shape (stars only, or stars + written review?), whether it's visible
-per-user as an aggregate (and where — provider cards? profile?), and
-whether/how it interacts with the still-unbuilt Trust Badge (Phase 3) as
-a second trust signal. Not started.
+2026-09-22 it **is** needed for v1). Scoped down deliberately before
+writing any code: client → provider only (no bidirectional rating —
+nothing has asked for a provider rating a client), stars only, no written
+comment (cuts a whole display/moderation/length-limit surface for a
+feature that was only ever asked to be "viewable," not a reviews system),
+one rating per job, no edit/delete once submitted, no dedicated reviews
+list screen. Trust Badge (Phase 3) interaction still unbuilt/unaddressed —
+that phase itself hasn't started.
+
+1. **Backend.** New `Rating` table (`job_id` unique — one rating per job,
+   `client_id`, `provider_id`, `stars`, `created_at`) — migration
+   `b3f7a1c9d2e4`. `User.rating_sum`/`rating_count` are a cached running
+   total, the exact relationship `CoinWallet.balance` already has to
+   `CoinTransaction` in this codebase — reading a provider's rating never
+   sums the whole `Rating` history; `User.rating_avg` is a Python
+   `@property` computing `rating_sum/rating_count` at read time so it can
+   never drift from stored rounding. Both columns are only ever written in
+   the same transaction as the `Rating` insert that justifies them (see
+   `app/services/rating_service.py`). New `POST /jobs/{id}/ratings`
+   (client-only, only once `job.status == CLOSED`, 400 on a second rating
+   for the same job, `stars` range-validated at the Pydantic boundary via
+   `Field(ge=1, le=5)` rather than in the service). `ParticipantRead`
+   gained `rating_avg`/`rating_count` — since every place a provider is
+   already serialized (bid cards, chat header, job detail's
+   `accepted_provider`) goes through this one schema, no new GET endpoint
+   was needed for "the client can view the provider's rating." `JobRead`
+   gained `rating_stars` (null until this job has been rated) so the
+   client's own UI knows not to ask twice. `tests/test_ratings.py` (7
+   tests) plus one pre-existing test in `test_chat_participants.py`
+   updated for `ParticipantRead`'s new field set. Full suite: 434 passed
+   (up from 427). `alembic check` clean — hit and fixed the same
+   unique-constraint-vs-unique-index drift `e7db12d70e26` fixed once
+   already (see that migration's own note) before `alembic check` passed.
+2. **Mobile.** `Participant`/`ParticipantModel` gained `ratingAvg`/
+   `ratingCount`; new shared `SahayogRatingBadge` ("★ 4.8 (12)", using
+   `context.colors.coin` — the same amber slot the coin-reward icon
+   already uses, not a new theme token) wired into `SahayogPersonLine`
+   (covers the accepted-provider row on `RequestDetailsScreen`, the chat
+   header, and the admin dispute screens for free — one shared widget, not
+   a per-screen change) and into `_OfferTile`'s provider name on the bid
+   list, which is the moment a client actually decides who to hire. New
+   `JobLifecycleRepository.rateProvider(jobId, stars)` — deliberately
+   returns `void`, not a `Job`, since the backend route returns just the
+   rating row and every other action on this screen already works by
+   invalidating `jobDetailProvider` and re-fetching rather than trusting a
+   returned copy. New `_RateProviderAction` on `RequestDetailsScreen`,
+   shown once `job.status == 'CLOSED'`: five tappable stars, submitting
+   immediately on tap (same bare-one-tap spirit `_SettlementActions`
+   already established for "Job done, I've paid") — becomes a read-only
+   "You rated this provider" once `job.ratingStars` is set. 2 new widget
+   tests in `test/settlement_test.dart`. Full suite: 148 passed (up from
+   146), `flutter analyze` clean.
 
 ## Open Questions
 

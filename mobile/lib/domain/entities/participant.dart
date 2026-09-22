@@ -9,6 +9,8 @@ class Participant {
     required this.fullName,
     required this.role,
     this.avatarUrl,
+    this.ratingAvg,
+    this.ratingCount = 0,
   });
 
   final String id;
@@ -22,6 +24,12 @@ class Participant {
   /// rather than a stock silhouette, so an empty avatar still identifies
   /// somebody.
   final String? avatarUrl;
+
+  /// This participant's average rating, if they're a provider who has been
+  /// rated at least once — null otherwise (including for a CLIENT, who is
+  /// never rated). See `User.rating_avg` on the backend.
+  final double? ratingAvg;
+  final int ratingCount;
 
   bool get isProvider => role == 'PROVIDER';
 

@@ -384,8 +384,9 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
   int paymentConfirmations = 0;
   int jobDoneConfirmations = 0;
   int disputesRaised = 0;
+  int ratingsSubmitted = 0;
 
-  Job _withStatus(String status, {bool? jobDone, bool? paymentReceived}) => Job(
+  Job _withStatus(String status, {bool? jobDone, bool? paymentReceived, int? ratingStars}) => Job(
         id: job.id,
         title: job.title,
         description: job.description,
@@ -397,6 +398,7 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
         status: status,
         jobDoneConfirmed: jobDone ?? job.jobDoneConfirmed,
         paymentReceivedConfirmed: paymentReceived ?? job.paymentReceivedConfirmed,
+        ratingStars: ratingStars ?? job.ratingStars,
         latitude: job.latitude,
         longitude: job.longitude,
         address: job.address,
@@ -474,6 +476,13 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
 
   @override
   Future<JobPayment?> getPayment(String jobId) async => payment;
+
+  @override
+  Future<void> rateProvider(String jobId, int stars) async {
+    if (failure != null) throw failure!;
+    ratingsSubmitted++;
+    job = _withStatus(job.status, ratingStars: stars);
+  }
 }
 
 /// A job repository backed by a plain in-memory list.

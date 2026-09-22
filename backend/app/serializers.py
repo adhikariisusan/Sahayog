@@ -50,6 +50,7 @@ def job_read(
     payload.payment_received_confirmed = (
         job.payment is not None and job.payment.provider_confirmed_at is not None
     )
+    payload.rating_stars = job.rating.stars if job.rating is not None else None
     return payload
 
 

@@ -47,6 +47,9 @@ class ParticipantRead(BaseModel):
     full_name: str
     avatar_url: str | None = None
     role: UserRole
+    # Only ever non-null/non-zero for a PROVIDER — see User.rating_avg.
+    rating_avg: float | None = None
+    rating_count: int = 0
 
 
 class UserProfileUpdate(BaseModel):
@@ -136,6 +139,11 @@ class JobRead(BaseModel):
     dispute_resolution: DisputeResolution | None = None
     dispute_resolution_note: str | None = None
     dispute_resolved_at: datetime.datetime | None = None
+    # Set once the client has rated the provider (see
+    # app/services/rating_service.py) — null before that, including for
+    # every non-CLOSED job. Lets the client's UI show a submitted rating
+    # instead of asking again.
+    rating_stars: int | None = None
     created_at: datetime.datetime | None = None
 
 
@@ -245,6 +253,19 @@ class PaymentRead(BaseModel):
     client_confirmed_at: datetime.datetime | None = None
     provider_confirmed_at: datetime.datetime | None = None
     external_reference: str | None = None
+
+
+class RatingCreate(BaseModel):
+    stars: int = Field(ge=1, le=5)
+
+
+class RatingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_id: int
+    stars: int
+    created_at: datetime.datetime
 
 
 class PaymentConfirmRequest(BaseModel):

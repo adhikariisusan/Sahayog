@@ -70,6 +70,8 @@ from app.schemas import (
     PaymentConfirmRequest,
     PaymentRead,
     ProviderCategoriesUpdate,
+    RatingCreate,
+    RatingRead,
     RegisterRequest,
     RewardRead,
     SavedAddressCreate,
@@ -155,6 +157,7 @@ from app.services.payment_service import (
     raise_dispute,
     resolve_dispute,
 )
+from app.services.rating_service import RatingNotAllowedError, rate_provider
 from app.services.reward_service import (
     InsufficientCoinsError,
     RewardNotFoundError,
@@ -1424,6 +1427,28 @@ def confirm_job_done_route(
     if response is not None:
         response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return PaymentRead.model_validate(payment)
+
+
+@app.post("/jobs/{job_id}/ratings", response_model=RatingRead, status_code=status.HTTP_201_CREATED)
+def rate_provider_route(
+    job_id: int,
+    body: RatingCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RatingRead:
+    """The client's one-time 1-5 star rating of the provider, once this job
+    is CLOSED. See app/services/rating_service.py."""
+    job = _locked_job_or_404(db, job_id)
+    try:
+        rating = rate_provider(db, job, current_user.id, body.stars)
+    except RatingNotAllowedError as exc:
+        code = (
+            status.HTTP_403_FORBIDDEN
+            if "Only this job's client" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return RatingRead.model_validate(rating)
 
 
 @app.post("/jobs/{job_id}/disputes", response_model=JobRead)

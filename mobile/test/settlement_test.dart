@@ -36,6 +36,18 @@ const _completedJob = Job(
   status: 'COMPLETED',
 );
 
+const _closedJob = Job(
+  id: '3',
+  title: 'Fix leaking tap',
+  description: 'Kitchen tap',
+  categoryId: '1',
+  offeredAmount: '1500.00',
+  agreedAmount: '1500.00',
+  status: 'CLOSED',
+  jobDoneConfirmed: true,
+  paymentReceivedConfirmed: true,
+);
+
 const _disputedJob = Job(
   id: '2',
   title: 'Fix leaking tap',
@@ -145,6 +157,45 @@ void main() {
       expect(find.textContaining('under review'), findsOneWidget);
       expect(find.text("Job done, I've paid"), findsNothing);
       expect(find.text('Raise a dispute'), findsNothing);
+    });
+  });
+
+  group('rating the provider', () {
+    testWidgets('tapping a star submits that rating immediately', (tester) async {
+      final lifecycle = FakeJobLifecycleRepository(job: _closedJob);
+      await _pump(tester, lifecycle: lifecycle, job: _closedJob);
+
+      expect(find.text('Rate the provider'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.star_border_rounded).at(4));
+      await tester.pumpAndSettle();
+
+      expect(lifecycle.ratingsSubmitted, 1);
+      expect(lifecycle.job.ratingStars, 5);
+    });
+
+    testWidgets('an already-rated job shows what was given, not the picker', (tester) async {
+      final lifecycle = FakeJobLifecycleRepository(
+        job: const Job(
+          id: '3',
+          title: 'Fix leaking tap',
+          description: 'Kitchen tap',
+          categoryId: '1',
+          offeredAmount: '1500.00',
+          agreedAmount: '1500.00',
+          status: 'CLOSED',
+          jobDoneConfirmed: true,
+          paymentReceivedConfirmed: true,
+          ratingStars: 4,
+        ),
+      );
+      await _pump(tester, lifecycle: lifecycle, job: lifecycle.job);
+
+      expect(find.text('You rated this provider'), findsOneWidget);
+      // 4 of 5 stars filled, matching the rating given — tapping any of
+      // them (filled or not) must not resubmit, since it's already rated.
+      await tester.tap(find.byIcon(Icons.star_rounded).first);
+      await tester.pumpAndSettle();
+      expect(lifecycle.ratingsSubmitted, 0);
     });
   });
 }

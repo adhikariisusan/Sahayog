@@ -26,4 +26,10 @@ abstract class JobLifecycleRepository {
   Future<Job> raiseDispute(String jobId);
 
   Future<JobPayment?> getPayment(String jobId);
+
+  /// The client's one-time 1-5 star rating of the provider, once the job is
+  /// CLOSED. The backend returns just the rating record, not the job — the
+  /// caller invalidates and re-fetches the job afterwards to see
+  /// `Job.ratingStars` set, same as every other action on this screen.
+  Future<void> rateProvider(String jobId, int stars);
 }

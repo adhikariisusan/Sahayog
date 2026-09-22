@@ -310,6 +310,7 @@ class _RequestDetailsScreenState extends ConsumerState<RequestDetailsScreen> {
                               ),
                             ],
                             if (job.status == 'COMPLETED') _SettlementActions(job: job),
+                            if (job.status == 'CLOSED') _RateProviderAction(job: job),
                             _ChatRow(job: job),
                           ],
                         ),
@@ -512,6 +513,73 @@ class _SettlementActionsState extends ConsumerState<_SettlementActions> {
             onPressed: _isSubmitting ? null : _raiseDispute,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The client's one-time star rating of the provider, once the job has
+/// actually CLOSED. Tapping a star submits immediately — same bare
+/// one-tap spirit as [_SettlementActions], just picking 1 of 5 instead of
+/// a single action. Once rated, shows what was given instead of the picker.
+class _RateProviderAction extends ConsumerStatefulWidget {
+  const _RateProviderAction({required this.job});
+
+  final Job job;
+
+  @override
+  ConsumerState<_RateProviderAction> createState() => _RateProviderActionState();
+}
+
+class _RateProviderActionState extends ConsumerState<_RateProviderAction> {
+  bool _isSubmitting = false;
+
+  Future<void> _rate(int stars) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await ref.read(jobLifecycleActionsProvider).rateProvider(widget.job.id, stars);
+      ref.invalidate(jobDetailProvider(widget.job.id));
+    } catch (error) {
+      if (mounted) {
+        final message = error is AppFailure ? error.message : "That didn't go through. Please try again.";
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rated = widget.job.ratingStars;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: AppSurface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              rated == null ? 'Rate the provider' : 'You rated this provider',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: List.generate(5, (i) {
+                final starIndex = i + 1;
+                final filled = rated != null && starIndex <= rated;
+                return IconButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: rated != null || _isSubmitting ? null : () => _rate(starIndex),
+                  icon: Icon(
+                    filled ? Icons.star_rounded : Icons.star_border_rounded,
+                    color: context.colors.coin,
+                  ),
+                );
+              }),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -743,11 +811,24 @@ class _OfferTileState extends ConsumerState<_OfferTile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      bid.provider?.fullName ?? 'A provider',
-                      style: theme.textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            bid.provider?.fullName ?? 'A provider',
+                            style: theme.textTheme.titleSmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if ((bid.provider?.ratingCount ?? 0) > 0) ...[
+                          const SizedBox(width: 6),
+                          SahayogRatingBadge(
+                            avg: bid.provider!.ratingAvg!,
+                            count: bid.provider!.ratingCount,
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
                       isCounter ? 'Wants a different price' : 'Happy with your price',

@@ -63,6 +63,24 @@ class JobLifecycleRemoteDataSource {
   /// what actually happened. Moves the job to DISPUTED.
   Future<JobModel> raiseDispute(String jobId) => _post('/jobs/$jobId/disputes');
 
+  /// The client's one-time 1-5 star rating of the provider, once the job is
+  /// CLOSED. 201 the first time; the backend rejects a second rating on the
+  /// same job with a 400, surfaced like any other failure.
+  Future<void> rateProvider(String jobId, int stars) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/jobs/$jobId/ratings'),
+      headers: {
+        if (token != null) 'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'stars': stars}),
+    );
+    if (response.statusCode != 201) {
+      throwFailure(response);
+    }
+  }
+
   /// The payment record for a job, or null if payment hasn't been confirmed.
   Future<JobPaymentModel?> fetchPayment(String jobId) async {
     final token = await _tokenStorage.read();

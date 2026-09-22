@@ -129,11 +129,21 @@ class SahayogPersonLine extends StatelessWidget {
                   ),
                 )
               else
-                Text(
-                  name,
-                  style: theme.textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        style: theme.textTheme.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (person != null && person.ratingCount > 0) ...[
+                      const SizedBox(width: 6),
+                      SahayogRatingBadge(avg: person.ratingAvg!, count: person.ratingCount),
+                    ],
+                  ],
                 ),
               if (subtitle != null) ...[
                 const SizedBox(height: 1),
@@ -146,6 +156,31 @@ class SahayogPersonLine extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A provider's cached average rating — "★ 4.8 (12)". Never shown for
+/// somebody with no ratings yet, so an empty state never reads as a bad one.
+class SahayogRatingBadge extends StatelessWidget {
+  const SahayogRatingBadge({super.key, required this.avg, required this.count});
+
+  final double avg;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.star_rounded, size: 14, color: context.colors.coin),
+        const SizedBox(width: 2),
+        Text(
+          '$avg ($count)',
+          style: Theme.of(context).textTheme.bodySmall,
+          maxLines: 1,
         ),
       ],
     );

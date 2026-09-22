@@ -173,7 +173,20 @@ class User(Base):
     # migration, a bug) that forgets to set this explicitly should fail
     # closed to "not admin", not fail open.
     is_admin: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # A provider's cached rating total — the running-sum-and-count companion
+    # to the Rating ledger (one row per rated job), exactly the relationship
+    # CoinWallet.balance has to CoinTransaction: reading a rating doesn't
+    # require summing every Rating row every time a provider is shown on a
+    # bid card. Only ever written in the same transaction as the Rating row
+    # that justifies the change (see app/services/rating_service.py). Always
+    # 0 for a CLIENT — nothing ever rates a client today.
+    rating_sum: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    rating_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    @property
+    def rating_avg(self) -> float | None:
+        return round(self.rating_sum / self.rating_count, 1) if self.rating_count else None
 
     jobs: Mapped[list[Job]] = relationship(
         back_populates="client", foreign_keys="Job.client_id"
@@ -308,6 +321,7 @@ class Job(Base):
     )
     conversation: Mapped[Conversation | None] = relationship(back_populates="job")
     payment: Mapped[JobPayment | None] = relationship(back_populates="job")
+    rating: Mapped[Rating | None] = relationship(back_populates="job")
 
 
 class Bid(Base):
@@ -429,6 +443,30 @@ class JobPayment(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     job: Mapped[Job] = relationship(back_populates="payment")
+
+
+class Rating(Base):
+    """The client's one-time 1-5 star rating of the provider on a job they
+    settled — one row per job, at most (job_id is unique). The read path
+    everywhere a provider's rating is shown is User.rating_avg/rating_count
+    (see User's docstring); this table is the ledger those are derived
+    from, same relationship CoinTransaction has to CoinWallet.balance.
+
+    `provider_id` is denormalized from job.accepted_bid.provider_id at
+    creation time so this row stands on its own rather than needing a join
+    through Bid to know who was rated.
+    """
+
+    __tablename__ = "ratings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True, index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    stars: Mapped[int]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    job: Mapped[Job] = relationship(back_populates="rating")
 
 
 class Conversation(Base):
