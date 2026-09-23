@@ -1379,3 +1379,51 @@ phase, not before starting any of the others:
   `OutlinedButton` with the same label and are simultaneously in the
   tree once the dialog is open. Full mobile suite: 173 passed (up from
   170), `flutter analyze` clean.
+
+- 2026-09-23 (later, same day): **Two visual usability improvements the
+  user picked off the earlier visual-polish suggestions list** — color-
+  coded categories, and real star icons for ratings. Both mobile-only, no
+  backend change.
+  1. **Color-coded category icons.** Every category (20+ across the
+     taxonomy) previously rendered in the exact same
+     `primarySoft`/`primary` tint everywhere it appeared — the icon glyph
+     was the only differentiator in a grid or rail, which made scanning
+     slow. New `categoryAccentColorFor()` in `category_icons.dart` groups
+     related trades onto one of six accents: reuses four colors the app
+     already had for other purposes (`primary` for house help/cleaning,
+     `info` for shifting/appliance/moving — "logistics", `coin` amber for
+     electrical — reads as "energy", `verified` teal for plumbing/pest
+     control — reads as "water") plus two new tokens scoped to this
+     concern alone, `SahayogColors.categoryTerracotta` (carpentry/
+     gardening) and `categoryRose` (beauty/personal care) — added through
+     the full `ThemeExtension` machinery (`light`/`dark` values,
+     `copyWith`, `lerp`) so the light/dark cross-fade still animates them
+     for free, same as every other token. Deliberately six groups, not a
+     unique hue per category — more than that reads as chaotic rather
+     than scannable. Wired into `CategoryGlyph` (the shared tile used by
+     `SahayogCategoryCard` and `SahayogServiceCard` — covers the category
+     grid and home service rails for free) and `SahayogCategoryChip` (the
+     circular home-rail chip). Left single-category detail-screen headers
+     (job detail, request review, provider services) on the plain
+     `primary` tint — those show one category in isolation, not a set
+     being compared, so color-coding buys nothing there.
+  2. **Real star icons for ratings.** The existing `SahayogRatingBadge`
+     (one star glyph + "4.8 (12)") stays as-is for compact inline spots
+     next to a name (chat header, accepted-provider row) — a full 5-star
+     row there would crowd the name it sits beside. New `SahayogStarRow`
+     (`sahayog_avatar.dart`) renders 5 stars with **fractional fill**
+     (4.6 → 4 full stars + a 60%-filled 5th, via a background row of
+     outline-colored stars plus a `ClipRect`-clipped filled-color overlay
+     row) — reads at a glance without the reader doing arithmetic on a
+     bare number. Wired into `_ProviderStatsLine` on
+     `request_details_screen.dart`'s `_OfferTile` — the bid-comparison
+     list, exactly the moment a client is actively deciding who to hire,
+     which is where the original text-only rating lived and where a
+     glanceable row matters most. New `test/star_row_test.dart` (4 tests:
+     background renders regardless of value, out-of-range values clamp
+     instead of crashing, the optional label renders, no label means no
+     trailing text). Updated the two pre-existing
+     `counter_offer_test.dart` assertions that checked the old single
+     combined-string `Text` widget, since the stats line is now composed
+     of separate Text/SahayogStarRow children rather than one string.
+  Full mobile suite: 177 passed (up from 173), `flutter analyze` clean.

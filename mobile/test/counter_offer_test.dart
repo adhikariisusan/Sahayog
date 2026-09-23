@@ -14,6 +14,7 @@ import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
@@ -226,7 +227,8 @@ void main() {
       // A provider with no rating history yet is still told about
       // explicitly — its absence must read as a fact, not a missing
       // feature (see fakeProviderParticipant: unrated, no jobs done).
-      expect(find.text('No ratings yet · No jobs completed yet'), findsOneWidget);
+      expect(find.text('No ratings yet'), findsOneWidget);
+      expect(find.text('No jobs completed yet'), findsOneWidget);
     });
 
     testWidgets("shows a rated, experienced provider's stats on their offer", (tester) async {
@@ -255,7 +257,12 @@ void main() {
         ],
       );
 
-      expect(find.text('4.8 (12) · 9 jobs done · 1 year on Sahayog'), findsOneWidget);
+      // The rating renders as a real 5-star row (see SahayogStarRow), not
+      // just a number — this asserts the row exists and carries the right
+      // numeric label, plus the separately-rendered jobs/tenure text.
+      expect(find.byType(SahayogStarRow), findsOneWidget);
+      expect(find.text('4.8 (12)'), findsOneWidget);
+      expect(find.text('9 jobs done · 1 year on Sahayog'), findsOneWidget);
     });
 
     testWidgets('an offer at the asking price is not labelled a counter-offer', (tester) async {

@@ -178,6 +178,7 @@ class SahayogCategoryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final accent = categoryAccentColorFor(context, category.slug);
 
     return InkWell(
       onTap: onTap,
@@ -190,11 +191,11 @@ class SahayogCategoryChip extends StatelessWidget {
               width: 54,
               height: 54,
               decoration: BoxDecoration(
-                color: c.primarySoft,
+                color: accent.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
-                border: Border.all(color: c.primary.withValues(alpha: 0.14)),
+                border: Border.all(color: accent.withValues(alpha: 0.22)),
               ),
-              child: Icon(iconForCategorySlug(category.slug), color: c.primary, size: 23),
+              child: Icon(iconForCategorySlug(category.slug), color: accent, size: 23),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -225,13 +226,13 @@ class CategoryGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
+    final accent = categoryAccentColorFor(context, slug);
 
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: c.primarySoft, borderRadius: AppRadius.mdAll),
-      child: Icon(iconForCategorySlug(slug), color: c.primary, size: size * 0.46),
+      decoration: BoxDecoration(color: accent.withValues(alpha: 0.14), borderRadius: AppRadius.mdAll),
+      child: Icon(iconForCategorySlug(slug), color: accent, size: size * 0.46),
     );
   }
 }

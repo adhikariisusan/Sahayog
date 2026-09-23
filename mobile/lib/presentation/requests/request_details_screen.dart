@@ -798,16 +798,26 @@ class _ProviderStatsLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = [provider.ratingLabel, provider.jobsDoneLabel, provider.tenureLabel]
-        .whereType<String>()
-        .join(' · ');
-    return Text(
-      text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: context.colors.textMuted),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    final theme = Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.textMuted);
+    final trailing = [provider.jobsDoneLabel, provider.tenureLabel].whereType<String>().join(' · ');
+
+    return Row(
+      children: [
+        // A real star row, not just a number, exactly where it matters
+        // most: this is the moment a client is comparing providers to
+        // decide who to hire.
+        provider.ratingCount == 0
+            ? Text('No ratings yet', style: theme)
+            : SahayogStarRow(
+                rating: provider.ratingAvg!,
+                size: 12,
+                label: '${provider.ratingAvg} (${provider.ratingCount})',
+              ),
+        if (trailing.isNotEmpty) ...[
+          Text(' · ', style: theme),
+          Expanded(child: Text(trailing, style: theme, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+      ],
     );
   }
 }

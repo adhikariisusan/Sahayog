@@ -87,6 +87,8 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     required this.coinText,
     required this.verified,
     required this.premium,
+    required this.categoryTerracotta,
+    required this.categoryRose,
     required this.shadow,
     required this.headerWash,
     required this.brandGradient,
@@ -135,6 +137,14 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
   final Color verified;
   final Color premium;
 
+  /// Two additions to the small `info`/`coin`/`verified`/`premium` accent
+  /// set, used only for category tagging (see
+  /// presentation/common/category_icons.dart) — the two hues neither of
+  /// those four already cover, so a grid of a dozen-plus categories reads
+  /// as more than one repeated tint.
+  final Color categoryTerracotta;
+  final Color categoryRose;
+
   final Color shadow;
 
   /// The soft wash behind primary screen headers.
@@ -163,6 +173,8 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     coinText: Color(0xFF8A5A08),
     verified: AppPalette.teal,
     premium: AppPalette.purple,
+    categoryTerracotta: Color(0xFFC97B5A),
+    categoryRose: Color(0xFFD97AA0),
     shadow: Color(0x0F17231C),
     headerWash: [Color(0xFFE4F0E7), Color(0xFFF0F7F2), AppPalette.lightBackground],
     brandGradient: [AppPalette.sage, AppPalette.forest],
@@ -193,6 +205,8 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     coinText: Color(0xFFF2C578),
     verified: Color(0xFF4FBFB0),
     premium: Color(0xFFA391DC),
+    categoryTerracotta: Color(0xFFE0967A),
+    categoryRose: Color(0xFFE8A0BC),
     shadow: Color(0x66000000),
     headerWash: [Color(0xFF11241A), Color(0xFF0B1912), AppPalette.darkBackground],
     brandGradient: [AppPalette.sage, AppPalette.deepForest],
@@ -221,6 +235,8 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     Color? coinText,
     Color? verified,
     Color? premium,
+    Color? categoryTerracotta,
+    Color? categoryRose,
     Color? shadow,
     List<Color>? headerWash,
     List<Color>? brandGradient,
@@ -247,6 +263,8 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
       coinText: coinText ?? this.coinText,
       verified: verified ?? this.verified,
       premium: premium ?? this.premium,
+      categoryTerracotta: categoryTerracotta ?? this.categoryTerracotta,
+      categoryRose: categoryRose ?? this.categoryRose,
       shadow: shadow ?? this.shadow,
       headerWash: headerWash ?? this.headerWash,
       brandGradient: brandGradient ?? this.brandGradient,
@@ -283,6 +301,8 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
       coinText: Color.lerp(coinText, other.coinText, t)!,
       verified: Color.lerp(verified, other.verified, t)!,
       premium: Color.lerp(premium, other.premium, t)!,
+      categoryTerracotta: Color.lerp(categoryTerracotta, other.categoryTerracotta, t)!,
+      categoryRose: Color.lerp(categoryRose, other.categoryRose, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
       headerWash: lerpList(headerWash, other.headerWash),
       brandGradient: lerpList(brandGradient, other.brandGradient),

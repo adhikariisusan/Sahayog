@@ -164,6 +164,11 @@ class SahayogPersonLine extends StatelessWidget {
 
 /// A provider's cached average rating — "★ 4.8 (12)". Never shown for
 /// somebody with no ratings yet, so an empty state never reads as a bad one.
+///
+/// A single glyph, not a 5-star row: this renders inline next to a name
+/// (chat header, accepted-provider row), where a full star row would
+/// crowd the name it sits beside. See [SahayogStarRow] for the row form,
+/// used where a rating is the thing actually being compared/decided on.
 class SahayogRatingBadge extends StatelessWidget {
   const SahayogRatingBadge({super.key, required this.avg, required this.count});
 
@@ -185,4 +190,74 @@ class SahayogRatingBadge extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Five stars, partially filled to match [rating] (e.g. 4.6 renders 4 full
+/// stars and a 60%-filled 5th) — a row reads at a glance without doing the
+/// arithmetic a bare number asks of the reader, which matters most exactly
+/// where a rating is actively being weighed (an offer tile, deciding who
+/// to hire), not everywhere a rating merely appears.
+class SahayogStarRow extends StatelessWidget {
+  const SahayogStarRow({super.key, required this.rating, this.size = 13, this.label});
+
+  /// 0–5. Values outside that range are clamped, not asserted — a
+  /// mis-seeded value should degrade to a sane visual, not crash a screen.
+  final double rating;
+  final double size;
+
+  /// Trailing text — typically "4.6 (12)" — since the stars alone don't
+  /// carry the review count.
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = rating.clamp(0.0, 5.0);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 5; i++) ...[
+          _PartialStar(fraction: (clamped - i).clamp(0.0, 1.0), size: size),
+          if (i != 4) SizedBox(width: size * 0.08),
+        ],
+        if (label != null) ...[
+          SizedBox(width: size * 0.4),
+          Text(label!, style: Theme.of(context).textTheme.bodySmall, maxLines: 1),
+        ],
+      ],
+    );
+  }
+}
+
+class _PartialStar extends StatelessWidget {
+  const _PartialStar({required this.fraction, required this.size});
+
+  final double fraction;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Stack(
+      children: [
+        Icon(Icons.star_rounded, size: size, color: c.border),
+        if (fraction > 0)
+          ClipRect(
+            clipper: _FractionClipper(fraction),
+            child: Icon(Icons.star_rounded, size: size, color: c.coin),
+          ),
+      ],
+    );
+  }
+}
+
+class _FractionClipper extends CustomClipper<Rect> {
+  const _FractionClipper(this.fraction);
+
+  final double fraction;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+
+  @override
+  bool shouldReclip(_FractionClipper oldClipper) => oldClipper.fraction != fraction;
 }
