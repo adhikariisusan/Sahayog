@@ -3,6 +3,7 @@ import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/presentation/common/category_icons.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 
 /// A category card for grid layouts.
 ///
@@ -99,8 +100,10 @@ class _PressableSurfaceState extends State<_PressableSurface> {
   }
 }
 
-/// A wide horizontal card for the home rails — the same information in a
-/// landscape shape, with an explicit call to action.
+/// A card for the "Popular services" home rail — a category glyph, name,
+/// description, and a real "Request Now" button (rather than a small
+/// text-and-arrow link) so the call to action reads as an actual button
+/// people recognize and tap with confidence.
 class SahayogServiceCard extends StatelessWidget {
   const SahayogServiceCard({super.key, required this.category, required this.onTap});
 
@@ -109,56 +112,45 @@ class SahayogServiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-
     return SizedBox(
-      width: 240,
+      width: 220,
       child: AppSurface(
         onTap: onTap,
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             CategoryGlyph(slug: category.slug, size: 48),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    category.name,
-                    style: Theme.of(context).textTheme.titleSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (category.description != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      category.description!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Request',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: c.primary, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Icon(Icons.arrow_forward_rounded, size: 13, color: c.primary),
-                    ],
-                  ),
-                ],
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              category.name,
+              style: Theme.of(context).textTheme.titleSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (category.description != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                category.description!,
+                style: Theme.of(context).textTheme.bodySmall,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: SahayogPrimaryButton(
+                label: 'Request Now',
+                icon: Icons.arrow_forward_rounded,
+                size: SahayogButtonSize.compact,
+                // The card itself is already tappable (see AppSurface's
+                // onTap above) — this button repeats the same action as an
+                // explicit, recognizable call to action, matching what a
+                // person expects to press rather than tapping the card at
+                // large.
+                onPressed: onTap,
               ),
             ),
           ],
@@ -184,18 +176,18 @@ class SahayogCategoryChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: AppRadius.mdAll,
       child: SizedBox(
-        width: 76,
+        width: 84,
         child: Column(
           children: [
             Container(
-              width: 54,
-              height: 54,
+              width: 64,
+              height: 64,
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
                 border: Border.all(color: accent.withValues(alpha: 0.22)),
               ),
-              child: Icon(iconForCategorySlug(category.slug), color: accent, size: 23),
+              child: Icon(iconForCategorySlug(category.slug), color: accent, size: 27),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -204,7 +196,7 @@ class SahayogCategoryChip extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 height: 1.25,
                 color: c.textSecondary,
                 fontWeight: FontWeight.w500,

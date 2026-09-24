@@ -9,6 +9,7 @@ import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_illustrations.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_job_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_search_bar.dart';
@@ -352,7 +353,8 @@ class _JobsFeedState extends ConsumerState<_JobsFeed> {
                 SizedBox(height: MediaQuery.of(context).size.height * 0.12),
                 SahayogEmptyState(
                   icon: Icons.inbox_outlined,
-                  title: query.isEmpty ? 'No open jobs right now' : 'No jobs match your search',
+                  illustration: query.isEmpty ? const JobsEmptyIllustration() : null,
+                  title: query.isEmpty ? 'No jobs available' : 'No jobs match your search',
                   message: query.isEmpty
                       ? 'New jobs appear here as soon as clients post them. Pull down to refresh.'
                       : 'Try a different word, or clear the search to see everything.',

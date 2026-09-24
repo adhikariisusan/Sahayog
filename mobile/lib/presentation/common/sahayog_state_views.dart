@@ -290,6 +290,7 @@ class SahayogEmptyState extends StatelessWidget {
     this.onAction,
     this.secondaryActionLabel,
     this.onSecondaryAction,
+    this.illustration,
   });
 
   final IconData icon;
@@ -299,6 +300,13 @@ class SahayogEmptyState extends StatelessWidget {
   final VoidCallback? onAction;
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
+
+  /// A larger, on-brand illustration (see `sahayog_illustrations.dart`) to
+  /// show instead of the plain glyph, for the handful of empty states that
+  /// earn the extra visual weight — most stay on the restrained circular
+  /// icon below, which is why this replaces it only when supplied rather
+  /// than becoming the default for all 14+ existing call sites.
+  final Widget? illustration;
 
   @override
   Widget build(BuildContext context) {
@@ -310,17 +318,20 @@ class SahayogEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // A restrained glyph, not an oversized illustration.
-            Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                color: c.primarySoft,
-                shape: BoxShape.circle,
-                border: Border.all(color: c.primary.withValues(alpha: 0.12), width: 5),
+            if (illustration != null)
+              illustration!
+            else
+              // A restrained glyph, not an oversized illustration.
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  color: c.primarySoft,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.primary.withValues(alpha: 0.12), width: 5),
+                ),
+                child: Icon(icon, color: c.primary, size: 30),
               ),
-              child: Icon(icon, color: c.primary, size: 30),
-            ),
             const SizedBox(height: AppSpacing.xl),
             Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
             if (message != null) ...[

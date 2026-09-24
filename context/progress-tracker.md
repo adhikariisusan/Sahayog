@@ -1427,3 +1427,76 @@ phase, not before starting any of the others:
      combined-string `Text` widget, since the stats line is now composed
      of separate Text/SahayogStarRow children rather than one string.
   Full mobile suite: 177 passed (up from 173), `flutter analyze` clean.
+
+- 2026-09-24: Three UI reference-image implementation requests — an
+  empty-state illustration, a full Home page redesign, and a role-
+  selection redesign — all reproduced from screenshots the user supplied
+  (no exportable asset files), so all illustration work here is a
+  from-shapes/icons approximation in the same style `SahayogLogo` and
+  `OnboardingScreen`'s service bubbles already establish, not a literal
+  pixel reproduction of hand-drawn reference art. Mobile-only, no backend
+  change.
+  1. **Jobs empty-state illustration.** New
+     `presentation/common/sahayog_illustrations.dart` →
+     `JobsEmptyIllustration`: a soft rounded backdrop, a circular
+     "person searching" badge with a small briefcase badge overlapping
+     it, and a two-sign "JOBS / THIS WAY" signpost — composed from
+     existing `Icon`s and simple `Container`/`Stack` shapes, no new
+     asset or SVG package. `SahayogEmptyState` gained an optional
+     `illustration` slot (falls back to its existing plain circular
+     glyph when omitted, so none of the other 14+ call sites changed).
+     Wired into the provider job feed's genuine "no open jobs" empty
+     state (`provider_home_screen.dart`) only — not the "no search
+     results" variant of the same screen, and not `ProviderJobsScreen`'s
+     differently-scoped "no jobs to do" tabs — since an illustration
+     earns its place only on a screen's real primary empty state, not
+     every empty list in the app. Title text tightened to "No jobs
+     available" to match the reference; the message and the (contextually
+     accurate) lack of a mismatched CTA button were kept as-is.
+  2. **Role-selection screen**, rebuilt to closely match the supplied
+     reference structure: fixed-height cards (icon-and-chevron header row,
+     description paragraph, a left-aligned "Continue" pill button, a faint
+     large corner-motif icon) stacked in a `SingleChildScrollView`,
+     replacing the previous two-tiles-filling-the-screen layout. Two
+     deliberate departures from the reference, both correctness calls, not
+     style choices: no "Skip" button (this app has no anonymous/browsing
+     mode to skip *to* — a role is required before `AuthScreen` even
+     exists as a destination), and no "you can change this later" note
+     (the reference's exact copy — **false** for this app; role is
+     permanent once an account exists, per `AuthScreen`'s own
+     documentation, so reproducing that line verbatim would have shipped
+     a lie). Kept `SahayogLogo`'s existing wordmark+tagline
+     ("Your Services, Our Priority") rather than inventing the
+     reference's "People • Services • Stronger Communities" — that's not
+     an existing Sahayog tagline, and the ask was to use Sahayog's
+     existing branding.
+  3. **Home page redesign.** The old sparkle-icon "Ask for any
+     service..." tappable card — identified as the "Get Help with AI"
+     section the user asked removed, since no literal "AI" section
+     exists in the codebase and this was the only element on the screen
+     that could plausibly read as one — replaced by a real,
+     larger `SahayogSearchBar` (in its existing but previously-unused
+     `readOnly`+`onTap` mode, purpose-built for exactly this "navigates
+     to the real search" case per its own doc comment) with a trailing
+     arrow button. Category chips enlarged 54px → 64px circles
+     (`SahayogCategoryChip`) with the chip-rail height formula updated to
+     match. `SahayogServiceCard` (the "Popular services" rail) rebuilt
+     from a horizontal icon-plus-text-link layout to a vertical card with
+     a real full-width "Request Now" button (`SahayogPrimaryButton`,
+     compact size) — reference used photo cards, which this app has no
+     image assets or CDN for, so the icon-glyph card style was kept and
+     restyled rather than inventing fake stock photos; `_serviceRailHeight`
+     recomputed for the new taller layout. `_TrustBanner` restyled from a
+     dark brand-gradient card to a lighter mint card with a left icon
+     circle, matching the reference's visual weight relative to the
+     lighter cards around it. New `_HowItWorks` section (3 static steps:
+     post a request / get proposals / get it done) added between
+     "Popular services" and "Recommended for you", matching the
+     reference's informational section — purely additive, no new
+     navigation. Header greeting gained a wave emoji and the headline's
+     hardcoded `\n` line break was removed in favor of natural wrapping.
+     New `test/client_home_redesign_test.dart` (4 tests: the old AI-ish
+     card is gone, the new search bar renders and navigates to category
+     search on tap, the trust strip and "How it works" section render,
+     a popular-services card carries a real "Request Now" button).
+  Full mobile suite: 181 passed (up from 177), `flutter analyze` clean.
