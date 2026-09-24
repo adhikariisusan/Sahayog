@@ -1,4 +1,4 @@
-from app.main import _MAX_SAVED_ADDRESSES
+from app.routers.users import _MAX_SAVED_ADDRESSES
 
 
 def _create(client, headers, label="Home", lat=27.7, lon=85.3):

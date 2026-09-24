@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import jwt
 
-from app import main
+from app.routers import auth
 from app.config import settings
 from app.services.google_auth_service import InvalidGoogleTokenError
 
@@ -13,7 +13,7 @@ def _stub_google_claims(email: str, full_name: str = "Google User", avatar_url: 
 
 def test_new_user_gets_signup_token_not_an_account(client):
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", return_value=_stub_google_claims("newgoogle@example.com")
+        auth, "verify_google_id_token", return_value=_stub_google_claims("newgoogle@example.com")
     ):
         response = client.post("/auth/google", json={"id_token": "fake-token"})
 
@@ -27,7 +27,7 @@ def test_new_user_gets_signup_token_not_an_account(client):
 
 def test_complete_registration_creates_client_account(client):
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", return_value=_stub_google_claims("newclient@example.com")
+        auth, "verify_google_id_token", return_value=_stub_google_claims("newclient@example.com")
     ):
         signup = client.post("/auth/google", json={"id_token": "fake-token"}).json()
 
@@ -52,7 +52,7 @@ def test_complete_registration_as_provider_with_categories(client):
     # Category id 1 always exists in tests — see conftest's
     # _seed_default_category.
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", return_value=_stub_google_claims("newprovider@example.com")
+        auth, "verify_google_id_token", return_value=_stub_google_claims("newprovider@example.com")
     ):
         signup = client.post("/auth/google", json={"id_token": "fake-token"}).json()
 
@@ -72,7 +72,7 @@ def test_existing_user_logs_in_directly(client, register):
     register("linked@example.com", password="s3cret-pass")
 
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", return_value=_stub_google_claims("linked@example.com")
+        auth, "verify_google_id_token", return_value=_stub_google_claims("linked@example.com")
     ):
         response = client.post("/auth/google", json={"id_token": "fake-token"})
 
@@ -94,7 +94,7 @@ def test_google_auth_not_configured_returns_503(client):
 
 def test_invalid_google_token_returns_401(client):
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", side_effect=InvalidGoogleTokenError("bad token")
+        auth, "verify_google_id_token", side_effect=InvalidGoogleTokenError("bad token")
     ):
         response = client.post("/auth/google", json={"id_token": "garbage"})
     assert response.status_code == 401
@@ -123,7 +123,7 @@ def test_expired_signup_token_rejected(client):
 
 def test_signup_token_email_registered_mid_flow_is_rejected(client, register):
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", return_value=_stub_google_claims("race@example.com")
+        auth, "verify_google_id_token", return_value=_stub_google_claims("race@example.com")
     ):
         signup = client.post("/auth/google", json={"id_token": "fake-token"}).json()
 
@@ -140,7 +140,7 @@ def test_signup_token_email_registered_mid_flow_is_rejected(client, register):
 
 def test_google_only_account_cannot_password_login(client):
     with patch.object(settings, "google_web_client_id", "test-web-client-id"), patch.object(
-        main, "verify_google_id_token", return_value=_stub_google_claims("nopassword@example.com")
+        auth, "verify_google_id_token", return_value=_stub_google_claims("nopassword@example.com")
     ):
         signup = client.post("/auth/google", json={"id_token": "fake-token"}).json()
 
