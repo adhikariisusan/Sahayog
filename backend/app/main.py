@@ -35,6 +35,7 @@ from app.models import (
     ProviderCategory,
     Reward,
     SavedAddress,
+    SecurityQuestion,
     User,
     UserRole,
 )
@@ -67,13 +68,21 @@ from app.schemas import (
     NotificationRead,
     NotificationReadRequest,
     NotificationSummaryRead,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     PaymentConfirmRequest,
     PaymentRead,
     ProviderCategoriesUpdate,
+    RatingCreate,
+    RatingRead,
     RegisterRequest,
     RewardRead,
     SavedAddressCreate,
     SavedAddressRead,
+    SecurityQuestionRead,
+    SecurityQuestionResetConfirmRequest,
+    SecurityQuestionResetRequest,
+    SetSecurityAnswersRequest,
     TokenResponse,
     UserLocationUpdate,
     UserProfileUpdate,
@@ -155,12 +164,26 @@ from app.services.payment_service import (
     raise_dispute,
     resolve_dispute,
 )
+from app.services.email_service import EmailNotConfiguredError, EmailSendError
+from app.services.password_reset_service import (
+    PasswordResetNotAllowedError,
+    confirm_reset,
+    request_reset,
+)
+from app.services.rating_service import RatingNotAllowedError, rate_provider
 from app.services.reward_service import (
     InsufficientCoinsError,
     RewardNotFoundError,
     award_job_completion_coins,
     get_or_create_wallet,
     redeem_reward,
+)
+from app.services.security_question_service import (
+    SecurityQuestionsNotAllowedError,
+    confirm_security_reset,
+    list_active_questions,
+    questions_for_reset,
+    set_answers,
 )
 from app.services.storage_service import (
     StorageNotConfiguredError,
@@ -288,6 +311,90 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
     if user is None or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
 
+    return TokenResponse(access_token=create_access_token(user.email, user.role))
+
+
+@app.post("/auth/password-reset/request")
+def request_password_reset(payload: PasswordResetRequest, db: Session = Depends(get_db)) -> dict[str, str]:
+    """Always reports success, regardless of whether the email actually has
+    an account — see password_reset_service.request_reset for why."""
+    try:
+        request_reset(db, payload.email)
+    except EmailNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except EmailSendError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    return {"detail": "If that email has an account, a reset code was sent."}
+
+
+@app.post("/auth/password-reset/confirm", response_model=TokenResponse)
+def confirm_password_reset(
+    payload: PasswordResetConfirmRequest, db: Session = Depends(get_db)
+) -> TokenResponse:
+    """Sets the new password and logs the account in immediately — same
+    shape as /login and /register, so the client doesn't need a separate
+    round trip just to end up signed in after resetting."""
+    try:
+        user = confirm_reset(db, payload.email, payload.code, payload.new_password)
+    except PasswordResetNotAllowedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return TokenResponse(access_token=create_access_token(user.email, user.role))
+
+
+@app.get("/security-questions", response_model=list[SecurityQuestionRead])
+def list_security_questions(db: Session = Depends(get_db)) -> list[SecurityQuestion]:
+    """The catalog a user picks two from when setting up account recovery
+    (PUT /users/me/security-questions). No auth required — this is public,
+    non-identifying data (the possible questions, not anyone's answers)."""
+    return list_active_questions(db)
+
+
+@app.put("/users/me/security-questions", status_code=status.HTTP_204_NO_CONTENT)
+def set_my_security_answers(
+    payload: SetSecurityAnswersRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Sets, or replaces, the two security-question answers this account
+    recovers with — entirely optional; an account that never calls this
+    simply has no self-serve recovery via /auth/password-reset/security-questions/*."""
+    try:
+        set_answers(db, current_user, [(a.question_id, a.answer) for a in payload.answers])
+    except SecurityQuestionsNotAllowedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@app.post("/auth/password-reset/security-questions/start", response_model=list[SecurityQuestionRead])
+def start_security_question_reset(
+    payload: SecurityQuestionResetRequest, db: Session = Depends(get_db)
+) -> list[SecurityQuestion]:
+    """The two questions to prompt for. Unlike POST /auth/password-reset/
+    request, this can't hide whether the email has an account with
+    security questions set up — see questions_for_reset's docstring."""
+    questions = questions_for_reset(db, payload.email)
+    if questions is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No account found, or security questions aren't set up for it.",
+        )
+    return questions
+
+
+@app.post("/auth/password-reset/security-questions/confirm", response_model=TokenResponse)
+def confirm_security_question_reset(
+    payload: SecurityQuestionResetConfirmRequest, db: Session = Depends(get_db)
+) -> TokenResponse:
+    """Same idea as /auth/password-reset/confirm: sets the new password and
+    logs the account in immediately."""
+    try:
+        user = confirm_security_reset(
+            db,
+            payload.email,
+            {a.question_id: a.answer for a in payload.answers},
+            payload.new_password,
+        )
+    except SecurityQuestionsNotAllowedError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return TokenResponse(access_token=create_access_token(user.email, user.role))
 
 
@@ -1424,6 +1531,28 @@ def confirm_job_done_route(
     if response is not None:
         response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return PaymentRead.model_validate(payment)
+
+
+@app.post("/jobs/{job_id}/ratings", response_model=RatingRead, status_code=status.HTTP_201_CREATED)
+def rate_provider_route(
+    job_id: int,
+    body: RatingCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RatingRead:
+    """The client's one-time 1-5 star rating of the provider, once this job
+    is CLOSED. See app/services/rating_service.py."""
+    job = _locked_job_or_404(db, job_id)
+    try:
+        rating = rate_provider(db, job, current_user.id, body.stars)
+    except RatingNotAllowedError as exc:
+        code = (
+            status.HTTP_403_FORBIDDEN
+            if "Only this job's client" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return RatingRead.model_validate(rating)
 
 
 @app.post("/jobs/{job_id}/disputes", response_model=JobRead)

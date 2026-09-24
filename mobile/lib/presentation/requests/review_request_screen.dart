@@ -13,6 +13,7 @@ import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/requests/create_request_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The final step of the guided request flow: a plain-language summary
 /// before the request is actually posted.
@@ -64,6 +65,15 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
             address: widget.address,
           );
       ref.invalidate(myJobsProvider);
+      // The draft did its job — leaving it in place would resurface this
+      // already-posted request as an in-progress one next time the client
+      // starts a new request in the same category.
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(requestDraftKey(widget.category.slug));
+      } catch (_) {
+        // Not worth surfacing — the request itself already posted fine.
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request posted!')));
         // NOT `route.isFirst` — this app has no named routes elsewhere, so

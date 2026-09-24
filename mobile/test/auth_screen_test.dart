@@ -69,6 +69,7 @@ void main() {
     expect(find.text('Log in'), findsWidgets);
     await tester.enterText(fieldNamed('Email'), 'client@example.com');
     await tester.enterText(fieldNamed('Password'), 'password123');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 
@@ -84,6 +85,7 @@ void main() {
 
     await tester.enterText(fieldNamed('Email'), 'client@example.com');
     await tester.enterText(fieldNamed('Password'), 'wrong-pass');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 
@@ -140,6 +142,7 @@ void main() {
 
     await tester.enterText(fieldNamed('Email'), 'client@example.com');
     await tester.enterText(fieldNamed('Password'), 'short');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
 

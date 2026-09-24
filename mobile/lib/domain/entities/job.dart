@@ -15,6 +15,7 @@ class Job {
     this.openOfferCount = 0,
     this.jobDoneConfirmed = false,
     this.paymentReceivedConfirmed = false,
+    this.ratingStars,
     this.latitude,
     this.longitude,
     this.address,
@@ -66,6 +67,10 @@ class Job {
   /// either alone means it is COMPLETED and waiting on the other party.
   final bool jobDoneConfirmed;
   final bool paymentReceivedConfirmed;
+
+  /// Set once the client has rated the provider on this job — null before
+  /// that, including for every non-CLOSED job.
+  final int? ratingStars;
 
   final double? latitude;
   final double? longitude;

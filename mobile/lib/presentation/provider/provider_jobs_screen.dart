@@ -11,6 +11,7 @@ import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/common/job_progress_indicator.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_map_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
@@ -18,6 +19,7 @@ import 'package:sahayog_mobile/presentation/common/sahayog_unread_dot.dart';
 import 'package:sahayog_mobile/presentation/jobs/contact_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_lifecycle_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/location/location_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/rewards/reward_providers.dart';
 
@@ -463,6 +465,27 @@ class _EngagementCardState extends ConsumerState<_EngagementCard> {
               participant: _job.client,
               subtitle: 'Client',
               avatarSize: 34,
+            ),
+          ],
+          // Where the client actually pinned the job — hidden until this
+          // provider is genuinely hired for it (offerSent/notSelected never
+          // reach `isMine`), same location the client set from their own
+          // request screen. Previously only shown on the pre-hire browsing
+          // screen (ProviderJobDetailScreen), so it vanished the moment a
+          // provider was actually hired — exactly when they need it most.
+          if (isMine && _job.latitude != null && _job.longitude != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            SahayogMapCard(
+              latitude: _job.latitude!,
+              longitude: _job.longitude!,
+              height: 140,
+              caption: ref.watch(jobRouteProvider(_job.id)).when(
+                    data: (route) =>
+                        '${route.distanceKm.toStringAsFixed(1)} km away · Approx. ${route.estimatedTravelTimeMinutes} min',
+                    loading: () => 'Calculating distance...',
+                    error: (error, stackTrace) =>
+                        _job.address ?? 'Set your location in Profile to see distance',
+                  ),
             ),
           ],
           if (action != null || isMine) ...[

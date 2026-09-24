@@ -47,6 +47,15 @@ class ParticipantRead(BaseModel):
     full_name: str
     avatar_url: str | None = None
     role: UserRole
+    # Only ever non-null/non-zero for a PROVIDER — see User.rating_avg.
+    rating_avg: float | None = None
+    rating_count: int = 0
+    # Only ever non-zero for a PROVIDER — see User.jobs_completed_count.
+    jobs_completed_count: int = 0
+    # When this account was created — lets the UI show "on Sahayog since
+    # ...". Harmless to expose to the other party (unlike phone_number or
+    # email), same reasoning as avatar_url already being here.
+    created_at: datetime.datetime
 
 
 class UserProfileUpdate(BaseModel):
@@ -136,6 +145,11 @@ class JobRead(BaseModel):
     dispute_resolution: DisputeResolution | None = None
     dispute_resolution_note: str | None = None
     dispute_resolved_at: datetime.datetime | None = None
+    # Set once the client has rated the provider (see
+    # app/services/rating_service.py) — null before that, including for
+    # every non-CLOSED job. Lets the client's UI show a submitted rating
+    # instead of asking again.
+    rating_stars: int | None = None
     created_at: datetime.datetime | None = None
 
 
@@ -247,6 +261,19 @@ class PaymentRead(BaseModel):
     external_reference: str | None = None
 
 
+class RatingCreate(BaseModel):
+    stars: int = Field(ge=1, le=5)
+
+
+class RatingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_id: int
+    stars: int
+    created_at: datetime.datetime
+
+
 class PaymentConfirmRequest(BaseModel):
     """Deliberately carries the method rather than assuming cash, so a
     gateway-confirmed payment later uses the same endpoint and the same
@@ -278,6 +305,42 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class PasswordResetRequest(BaseModel):
+    email: str
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    email: str
+    code: str
+    new_password: str = Field(min_length=8)
+
+
+class SecurityQuestionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    text: str
+
+
+class SecurityAnswerInput(BaseModel):
+    question_id: int
+    answer: str = Field(min_length=1)
+
+
+class SetSecurityAnswersRequest(BaseModel):
+    answers: list[SecurityAnswerInput]
+
+
+class SecurityQuestionResetRequest(BaseModel):
+    email: str
+
+
+class SecurityQuestionResetConfirmRequest(BaseModel):
+    email: str
+    answers: list[SecurityAnswerInput]
+    new_password: str = Field(min_length=8)
 
 
 class GoogleSignInRequest(BaseModel):

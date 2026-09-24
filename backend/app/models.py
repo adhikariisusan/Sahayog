@@ -173,7 +173,37 @@ class User(Base):
     # migration, a bug) that forgets to set this explicitly should fail
     # closed to "not admin", not fail open.
     is_admin: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # A provider's cached rating total — the running-sum-and-count companion
+    # to the Rating ledger (one row per rated job), exactly the relationship
+    # CoinWallet.balance has to CoinTransaction: reading a rating doesn't
+    # require summing every Rating row every time a provider is shown on a
+    # bid card. Only ever written in the same transaction as the Rating row
+    # that justifies the change (see app/services/rating_service.py). Always
+    # 0 for a CLIENT — nothing ever rates a client today.
+    rating_sum: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    rating_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # How many jobs this user has done as the accepted PROVIDER — always 0
+    # for a CLIENT. Incremented exactly once per job, in
+    # job_service.transition_job_status the moment a job reaches CLOSED
+    # (the one choke point every CLOSED transition passes through, whether
+    # via normal dual-handshake settlement or an admin's dispute
+    # resolution) — never recomputed by counting jobs, for the same
+    # read-cost reason as rating_sum/rating_count above.
+    jobs_completed_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # Failed-attempt cooldown for the security-question password-reset path
+    # (see app/services/security_question_service.py). Deliberately a
+    # time-windowed lockout, not a hard permanent cap like
+    # PasswordResetCode's — a wrong answer here (a capitalization slip, a
+    # half-remembered childhood nickname) doesn't come with a fresh code to
+    # retry the way an emailed one does, so a permanent lock would brick a
+    # legitimate account with no way back in.
+    security_reset_failed_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    security_reset_locked_until: Mapped[datetime.datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    @property
+    def rating_avg(self) -> float | None:
+        return round(self.rating_sum / self.rating_count, 1) if self.rating_count else None
 
     jobs: Mapped[list[Job]] = relationship(
         back_populates="client", foreign_keys="Job.client_id"
@@ -308,6 +338,7 @@ class Job(Base):
     )
     conversation: Mapped[Conversation | None] = relationship(back_populates="job")
     payment: Mapped[JobPayment | None] = relationship(back_populates="job")
+    rating: Mapped[Rating | None] = relationship(back_populates="job")
 
 
 class Bid(Base):
@@ -431,6 +462,30 @@ class JobPayment(Base):
     job: Mapped[Job] = relationship(back_populates="payment")
 
 
+class Rating(Base):
+    """The client's one-time 1-5 star rating of the provider on a job they
+    settled — one row per job, at most (job_id is unique). The read path
+    everywhere a provider's rating is shown is User.rating_avg/rating_count
+    (see User's docstring); this table is the ledger those are derived
+    from, same relationship CoinTransaction has to CoinWallet.balance.
+
+    `provider_id` is denormalized from job.accepted_bid.provider_id at
+    creation time so this row stands on its own rather than needing a join
+    through Bid to know who was rated.
+    """
+
+    __tablename__ = "ratings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True, index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    stars: Mapped[int]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    job: Mapped[Job] = relationship(back_populates="rating")
+
+
 class Conversation(Base):
     """A chat thread tied to exactly one job. Created automatically the
     moment a bid is accepted (see app/services/bid_service.accept_bid) —
@@ -548,3 +603,82 @@ class Notification(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
 
     user: Mapped[User] = relationship()
+
+
+class PasswordResetCode(Base):
+    """A short-lived, single-use code emailed to reset a password —
+    deliberately its own small table rather than a JWT (contrast
+    security.create_google_signup_token, which IS a JWT): confirming a
+    reset means the server has to look up "is this code, typed back by a
+    person, still valid," with no token for the client to present — a
+    stateless JWT can't answer that on its own.
+
+    Requesting a new code invalidates every prior unconsumed one for that
+    account (see app/services/password_reset_service.py) — at most one
+    code is ever live per account, so there's no ambiguity about which one
+    is current.
+    """
+
+    __tablename__ = "password_reset_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str]
+    expires_at: Mapped[datetime.datetime]
+    consumed_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
+    # Failed confirm attempts against this code — capped in
+    # password_reset_service so a leaked or guessed-at code can't be
+    # brute forced (six digits is only 1,000,000 possibilities).
+    attempts: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
+
+    user: Mapped[User] = relationship()
+
+
+class SecurityQuestion(Base):
+    """A catalog entry a user can choose to answer for account recovery —
+    see UserSecurityAnswer. Flat and seeded once (mirrors Category), not
+    user-authored: a fixed, vetted list avoids someone inventing an easily
+    guessable question of their own."""
+
+    __tablename__ = "security_questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str]
+    is_active: Mapped[bool] = mapped_column(default=True)
+    sort_order: Mapped[int] = mapped_column(default=0)
+
+
+class UserSecurityAnswer(Base):
+    """One of a user's two chosen security-question answers, for
+    password reset without email (see
+    app/services/security_question_service.py). Entirely optional — a
+    user who never sets these up simply has no self-serve recovery path
+    via this route; the emailed-code path (PasswordResetCode) is the
+    alternative once SMTP is configured.
+
+    `answer_hash` reuses security.hash_password/verify_password — the
+    same PBKDF2 utility real passwords use — never stored in plain text.
+    The answer is lowercased and trimmed before hashing (see
+    security_question_service.normalize_answer) so "Kathmandu" and
+    "kathmandu " both match: capitalization/whitespace drift is the most
+    common real-world failure of security-question systems, not a
+    meaningful security signal worth being strict about.
+    """
+
+    __tablename__ = "user_security_answers"
+    __table_args__ = (
+        # A user answers a given question once — setting up new answers
+        # replaces the whole pair (see set_answers) rather than
+        # accumulating rows.
+        UniqueConstraint("user_id", "question_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("security_questions.id"))
+    answer_hash: Mapped[str]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+
+    user: Mapped[User] = relationship()
+    question: Mapped[SecurityQuestion] = relationship()

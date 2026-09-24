@@ -85,7 +85,16 @@ class TestConversationParticipants:
             f"/jobs/{job['id']}/conversation", headers=client_headers
         ).json()["other_participant"]
 
-        assert set(participant) == {"id", "full_name", "avatar_url", "role"}
+        assert set(participant) == {
+            "id",
+            "full_name",
+            "avatar_url",
+            "role",
+            "rating_avg",
+            "rating_count",
+            "jobs_completed_count",
+            "created_at",
+        }
 
     def test_the_inbox_carries_the_same_person_job_and_agreed_price(self, client, register) -> None:
         client_headers = register("client@example.com", role="CLIENT")

@@ -21,6 +21,7 @@ import 'package:sahayog_mobile/domain/entities/notification_summary.dart';
 import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/domain/entities/saved_address.dart';
+import 'package:sahayog_mobile/domain/entities/security_question.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/admin_repository.dart';
@@ -116,6 +117,21 @@ class FakeUserRepository implements UserRepository {
       isAdmin: user.isAdmin,
     );
     return user;
+  }
+
+  List<({String questionId, String answer})>? lastSetSecurityAnswers;
+
+  @override
+  Future<List<SecurityQuestion>> fetchSecurityQuestionCatalog() async => const [
+        SecurityQuestion(id: '1', text: 'What city were you born in?'),
+        SecurityQuestion(id: '2', text: "What was your first pet's name?"),
+        SecurityQuestion(id: '3', text: 'What was your childhood nickname?'),
+      ];
+
+  @override
+  Future<void> setSecurityAnswers(List<({String questionId, String answer})> answers) async {
+    if (failure != null) throw failure!;
+    lastSetSecurityAnswers = answers;
   }
 }
 
@@ -384,8 +400,9 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
   int paymentConfirmations = 0;
   int jobDoneConfirmations = 0;
   int disputesRaised = 0;
+  int ratingsSubmitted = 0;
 
-  Job _withStatus(String status, {bool? jobDone, bool? paymentReceived}) => Job(
+  Job _withStatus(String status, {bool? jobDone, bool? paymentReceived, int? ratingStars}) => Job(
         id: job.id,
         title: job.title,
         description: job.description,
@@ -397,6 +414,7 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
         status: status,
         jobDoneConfirmed: jobDone ?? job.jobDoneConfirmed,
         paymentReceivedConfirmed: paymentReceived ?? job.paymentReceivedConfirmed,
+        ratingStars: ratingStars ?? job.ratingStars,
         latitude: job.latitude,
         longitude: job.longitude,
         address: job.address,
@@ -474,6 +492,13 @@ class FakeJobLifecycleRepository implements JobLifecycleRepository {
 
   @override
   Future<JobPayment?> getPayment(String jobId) async => payment;
+
+  @override
+  Future<void> rateProvider(String jobId, int stars) async {
+    if (failure != null) throw failure!;
+    ratingsSubmitted++;
+    job = _withStatus(job.status, ratingStars: stars);
+  }
 }
 
 /// A job repository backed by a plain in-memory list.
@@ -731,6 +756,14 @@ class FailingUserRepository implements UserRepository {
 
   @override
   Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async =>
+      throw const AppFailure.offline();
+
+  @override
+  Future<List<SecurityQuestion>> fetchSecurityQuestionCatalog() async =>
+      throw const AppFailure.offline();
+
+  @override
+  Future<void> setSecurityAnswers(List<({String questionId, String answer})> answers) async =>
       throw const AppFailure.offline();
 }
 

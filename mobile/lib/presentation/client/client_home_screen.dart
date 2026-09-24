@@ -10,6 +10,7 @@ import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_tree.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_category_card.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_search_bar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notifications_screen.dart';
@@ -17,10 +18,16 @@ import 'package:sahayog_mobile/presentation/requests/create_request_screen.dart'
 
 /// The Client's primary screen — service discovery.
 ///
-/// Answers "what do you need done?" immediately: a large request affordance
-/// first, then categories, then service rails. Deliberately airy — the
-/// headline and the ask-card carry the screen, and content sections are
-/// spaced generously rather than packed edge to edge.
+/// Answers "what do you need done?" immediately: a real search field right
+/// under the headline, then categories, then service rails. Redesigned
+/// 2026-09-24 against a supplied reference layout — larger category chips
+/// and a real "Request Now" button on each service card (see
+/// SahayogCategoryChip/SahayogServiceCard), a lighter trust strip, and a
+/// new static "How it works" section. The previous sparkle-icon "Ask for
+/// any service..." tappable card was replaced by an actual search bar
+/// (`SahayogSearchBar` in read-only/navigate-on-tap mode) — that card was
+/// the only thing on this screen that could plausibly read as an "AI"
+/// affordance, so removing it satisfies both asks at once.
 class ClientHomeScreen extends ConsumerWidget {
   const ClientHomeScreen({super.key});
 
@@ -42,7 +49,18 @@ class ClientHomeScreen extends ConsumerWidget {
             children: [
               const Padding(padding: AppSpacing.page, child: _HomeHeader()),
               const SizedBox(height: AppSpacing.xl),
-              const Padding(padding: AppSpacing.page, child: _AskCard()),
+              Padding(
+                padding: AppSpacing.page,
+                child: SahayogSearchBar(
+                  hintText: 'Search for a service (e.g. plumbing, cleaning...)',
+                  readOnly: true,
+                  trailingIcon: Icons.arrow_forward_rounded,
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => const CategoriesScreen(autofocusSearch: true))),
+                  onTrailingTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => const CategoriesScreen(autofocusSearch: true))),
+                ),
+              ),
               const SizedBox(height: AppSpacing.xxl),
               categoriesAsync.when(
                 data: (all) => _CategoriesRail(categories: topLevelCategories(all), allCategories: all),
@@ -57,6 +75,8 @@ class ClientHomeScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.xxl),
+              const Padding(padding: AppSpacing.page, child: _TrustBanner()),
+              const SizedBox(height: AppSpacing.xxl),
               categoriesAsync.maybeWhen(
                 data: (all) {
                   final top = topLevelCategories(all);
@@ -70,7 +90,7 @@ class ClientHomeScreen extends ConsumerWidget {
                 orElse: () => _RailSkeleton(height: _serviceRailHeight(context)),
               ),
               const SizedBox(height: AppSpacing.xxl),
-              const Padding(padding: AppSpacing.page, child: _TrustBanner()),
+              const Padding(padding: AppSpacing.page, child: _HowItWorks()),
               categoriesAsync.maybeWhen(
                 data: (all) {
                   final top = topLevelCategories(all);
@@ -114,20 +134,25 @@ void openCategory(BuildContext context, List<Category> all, Category category) {
 /// labels as soon as the system font grows. This measures instead.
 double _chipRailHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
-  const circle = 60.0, labelSize = 11.5, lineHeight = 1.25, maxLines = 2;
+  const circle = 70.0, labelSize = 12.0, lineHeight = 1.25, maxLines = 2;
   return circle + AppSpacing.sm + (scaler.scale(labelSize) * lineHeight * maxLines) + 4;
 }
 
-/// Height of the popular/recommended service rail, likewise measured.
+/// Height of the popular/recommended service rail, likewise measured. Each
+/// card is glyph + title + (optional) 2-line description + a real compact
+/// button (44pt, see SahayogServiceCard), stacked vertically now rather
+/// than in a row.
 double _serviceRailHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
-  const glyph = 46.0;
+  const glyph = 48.0, buttonHeight = 44.0;
   return (AppSpacing.lg * 2) +
       glyph +
       AppSpacing.md +
       (scaler.scale(14.5) * 1.35) +
-      (scaler.scale(12) * 1.4) +
-      6;
+      2 +
+      (scaler.scale(12) * 1.4 * 2) +
+      AppSpacing.md +
+      buttonHeight;
 }
 
 class _HomeHeader extends ConsumerWidget {
@@ -155,8 +180,13 @@ class _HomeHeader extends ConsumerWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                firstName == null ? 'Welcome back' : 'Hi, $firstName',
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: firstName == null ? 'Welcome back' : 'Hi, $firstName'),
+                    const TextSpan(text: '  👋'),
+                  ],
+                ),
                 style: theme.textTheme.titleMedium?.copyWith(color: context.colors.textSecondary),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -172,90 +202,13 @@ class _HomeHeader extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        Text('What do you need\ndone today?', style: theme.textTheme.displaySmall),
+        // Wraps naturally at whatever width the device gives it, rather
+        // than a hardcoded line break that only looks intentional at one
+        // screen width.
+        Text('What do you need done today?', style: theme.textTheme.displaySmall),
         const SizedBox(height: AppSpacing.sm),
-        Text('Find trusted help for your home and everyday needs.', style: theme.textTheme.bodyMedium),
+        Text('Find trusted local people for your everyday needs.', style: theme.textTheme.bodyMedium),
       ],
-    );
-  }
-}
-
-/// The screen's primary action. Deliberately a large tappable card rather
-/// than a plain text field — this is the main thing a client comes here to
-/// do, and it should look like it.
-class _AskCard extends StatelessWidget {
-  const _AskCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSurface(
-      radius: AppRadius.xl,
-      level: SurfaceLevel.elevated,
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      onTap: () =>
-          Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => const CategoriesScreen(autofocusSearch: true))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.auto_awesome_rounded, size: 19, color: context.colors.primary),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  'Ask for any service...',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: context.colors.textMuted),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Flexible so a narrow screen or a larger system font shrinks
-              // the pill rather than pushing the arrow off the card.
-              Flexible(
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: context.colors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.grid_view_rounded, size: 14, color: context.colors.textSecondary),
-                      SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          'Browse services',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: context.colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: context.colors.primary, shape: BoxShape.circle),
-                child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 19),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
@@ -383,47 +336,95 @@ class _TrustBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: context.colors.brandGradient,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: AppShadows.card(context),
-      ),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(color: c.primarySoft, borderRadius: BorderRadius.circular(AppRadius.xl)),
       child: Row(
         children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(color: c.primary.withValues(alpha: 0.16), shape: BoxShape.circle),
+            child: Icon(Icons.verified_user_rounded, color: c.primary, size: 22),
+          ),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Trusted local help',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),
-                ),
-                const SizedBox(height: AppSpacing.xs),
+                Text('Trusted local help', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 2),
                 Text(
-                  'Describe the job, agree a price, get it done.',
-                  style: TextStyle(fontSize: 12.5, height: 1.4, color: Colors.white.withValues(alpha: 0.82)),
+                  'Verified providers. Safer homes. Stronger communities.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: AppSpacing.lg),
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: AppRadius.mdAll,
-            ),
-            child: Icon(Icons.verified_user_rounded, color: context.colors.coin, size: 26),
-          ),
         ],
       ),
+    );
+  }
+}
+
+/// A short, static explanation of the marketplace loop — new to this
+/// screen, purely informational (no navigation of its own), matching the
+/// reference layout's "How it works" section.
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    const steps = [
+      (Icons.description_outlined, '1. Post a request', 'Tell us what you need'),
+      (Icons.groups_outlined, '2. Get proposals', 'Compare providers'),
+      (Icons.check_circle_outline_rounded, '3. Get it done', 'Hire and complete'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('How it works', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.lg),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < steps.length; i++) ...[
+              Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(color: c.primarySoft, shape: BoxShape.circle),
+                      child: Icon(steps[i].$1, color: c.primary, size: 20),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      steps[i].$2,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      steps[i].$3,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (i != steps.length - 1) const SizedBox(width: AppSpacing.sm),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

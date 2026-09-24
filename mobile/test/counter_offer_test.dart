@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sahayog_mobile/domain/entities/bid.dart';
 import 'package:sahayog_mobile/domain/entities/conversation.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
 import 'package:sahayog_mobile/presentation/categories/provider_category_providers.dart';
 import 'package:sahayog_mobile/presentation/chat/chat_providers.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_attachment_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
@@ -222,6 +224,45 @@ void main() {
       // The button names the number being agreed to, so accepting is never
       // a guess about which price is binding.
       expect(find.text('Accept Rs. 2000.00'), findsOneWidget);
+      // A provider with no rating history yet is still told about
+      // explicitly — its absence must read as a fact, not a missing
+      // feature (see fakeProviderParticipant: unrated, no jobs done).
+      expect(find.text('No ratings yet'), findsOneWidget);
+      expect(find.text('No jobs completed yet'), findsOneWidget);
+    });
+
+    testWidgets("shows a rated, experienced provider's stats on their offer", (tester) async {
+      final bids = FakeBidRepository();
+      final ratedProvider = Participant(
+        id: '2',
+        fullName: 'Ram Bahadur',
+        role: 'PROVIDER',
+        ratingAvg: 4.8,
+        ratingCount: 12,
+        jobsCompletedCount: 9,
+        createdAt: DateTime.now().subtract(const Duration(days: 400)),
+      );
+      await pumpDetails(
+        tester,
+        bids,
+        offers: [
+          Bid(
+            id: 'b1',
+            jobId: '1',
+            providerId: '2',
+            amount: '2000.00',
+            status: 'PENDING',
+            provider: ratedProvider,
+          ),
+        ],
+      );
+
+      // The rating renders as a real 5-star row (see SahayogStarRow), not
+      // just a number — this asserts the row exists and carries the right
+      // numeric label, plus the separately-rendered jobs/tenure text.
+      expect(find.byType(SahayogStarRow), findsOneWidget);
+      expect(find.text('4.8 (12)'), findsOneWidget);
+      expect(find.text('9 jobs done · 1 year on Sahayog'), findsOneWidget);
     });
 
     testWidgets('an offer at the asking price is not labelled a counter-offer', (tester) async {

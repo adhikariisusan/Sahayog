@@ -31,9 +31,7 @@ here as items close, same as everywhere else in this file.
    Deployment Target below.
 3. Real object storage bucket (Cloudflare R2 or S3) + 30-day lifecycle
    rule — see Phase 0.
-4. Ratings & reviews backend (Phase 6) — new table, routes, service —
-   **on hold**, scoping discussion deliberately deferred twice
-   (2026-09-22) pending a dedicated session.
+4. ~~Ratings & reviews backend (Phase 6)~~ **Done 2026-09-22** — see Phase 6 below.
 5. Analytics backend — `analytics_service.py` wrapping PostHog Cloud SDK,
    called post-commit from `job_service`/`bid_service`/`payment_service`
    — see Phase 5. Event list proposed and accepted 2026-09-22, PII review
@@ -47,19 +45,16 @@ here as items close, same as everywhere else in this file.
 
 ### Mobile/UI track
 
-1. **Code simplification pass — same priority as backend, not yet
-   started.** `request_details_screen.dart`'s main `build()` method is
-   164 lines despite the file otherwise being well-decomposed (11
-   separate widget classes) — a concrete, scoped extraction target.
-   No code changes yet, discussion only.
-2. Remove the Facebook/Apple placeholder buttons from the sign-in screen
-   (permanent scope exclusion, not "not yet built" — see Next Up).
-   Assigned to the UI developer, not done.
-3. Request-flow draft persistence — leaving `CreateRequestScreen`
-   mid-fill loses everything (see `ui-context.md` → Known UI Gaps).
-4. Refresh-on-app-resume — nothing listens to `AppLifecycleState`.
+1. ~~Code simplification pass — `request_details_screen.dart`'s `build()`~~
+   **Done 2026-09-23** — see Session Notes.
+2. ~~Remove the Facebook/Apple placeholder buttons from the sign-in screen~~
+   **Done 2026-09-23** — see Session Notes.
+3. ~~Request-flow draft persistence — leaving `CreateRequestScreen`
+   mid-fill loses everything~~ **Done 2026-09-23** — see Session Notes.
+4. ~~Refresh-on-app-resume — nothing listens to `AppLifecycleState`~~
+   **Done 2026-09-23** — see Session Notes.
 5. Push notifications (currently in-app/REST-polling only).
-6. Ratings & reviews UI (Phase 6) — on hold, same as the backend side.
+6. ~~Ratings & reviews UI (Phase 6)~~ **Done 2026-09-22** — see Phase 6 below.
 7. Analytics mobile — PostHog Flutter SDK, broadened feature-usage event
    list (see Phase 5) — accepted 2026-09-22, not yet implemented.
 8. iOS Google Sign-In — deprioritized (Play Store only for now), not on
@@ -94,6 +89,7 @@ here as items close, same as everywhere else in this file.
 - Fixed the `Conversation.job_id`/`JobPayment.job_id` model↔migration drift — `alembic check` now passes cleanly (was failing). New migration `e7db12d70e26` replaces each table's hand-written `UniqueConstraint` + separate non-unique index with the single true unique index the models' `unique=True, index=True` actually declares. `models.py` needed no change — the models were already correct; the drift was entirely in how the original migrations were hand-written. `tests/test_migrations.py`'s invariant-index test updated to assert the correct (unique-index) shape for both tables, extended to cover `conversations` too (previously only checked `job_payments`).
 - Mobile: Clean Architecture across auth, client, provider, categories, chat, rewards, notifications, location, profile slices; light + dark theme with animated cross-fade.
 - Mobile attachment upload: real multipart upload from `RequestDetailsScreen` (client, via a new "Add photo" action) with Camera/Photo Library picker and client-side downscaling; read-only thumbnail gallery on `ProviderJobDetailScreen`. Full Phase 0 (backend + mobile) is done.
+- Ratings: the client's one-time 1-5 star rating of the provider, once a job is `CLOSED`, and the provider's cached average showing up everywhere they're already shown to a client (bid cards, chat header, job detail). Backend + mobile both done 2026-09-22 — see Roadmap → Phase 6 for the full writeup.
 - Location/maps (backend + mobile, done 2026-09-14): real GPS, an interactive map picker, address search/autocomplete, reverse geocoding, and a saved-address book, via Geoapify — closes `ui-context.md`'s former Known UI Gap #1 ("the single worst UX problem left"). See `ui-context.md` → Location & Maps for the component map and the security architecture (search/reverse-geocode proxied server-side through new `GET /geocode/autocomplete`/`GET /geocode/reverse`; only a separate, lower-stakes tile-loading key ships to mobile). New backend `SavedAddress` table/routes (`GET/POST /users/me/addresses`, `DELETE /users/me/addresses/{id}`, capped at 15/user) and `app/services/geocoding_service.py`. Wired into `CreateRequestScreen`, the new `EditRequestScreen`, and `ProfileScreen`'s "My location" (now a real picker instead of a manual lat/lng dialog).
 
 ## In Progress
@@ -258,7 +254,7 @@ Still genuinely open:
 
 - `alembic check` as its own CI step (not just `alembic upgrade head`) — would catch model/migration drift automatically. Checked `.github/workflows/` on 2026-09-22: not present. Still just a suggestion, not committed to.
 - iOS side of Google Sign-In (see In Progress above): `GoogleService-Info.plist` isn't wired into the actual Xcode target yet, no URL-scheme redirect registration, and no on-device iOS verification has happened — the Android half of this same feature was verified end-to-end on a real device on 2026-09-22 (see below), but iOS hasn't been started as its own unit yet.
-- **Scope decision, 2026-09-22: Facebook and Apple OAuth are out of scope entirely** (not "not yet built" — not planned at all). `SocialLoginButtons` (`mobile/lib/presentation/common/social_login_buttons.dart`) currently shows both as honest "isn't set up yet" placeholders alongside the now-real Google button — those two buttons need to be **removed from the UI**, leaving only Google. Not implemented this session (assigned to the UI developer to handle).
+- ~~**Scope decision, 2026-09-22: Facebook and Apple OAuth are out of scope entirely**~~ **Done 2026-09-23** — `SocialLoginButtons` (`mobile/lib/presentation/common/social_login_buttons.dart`) now shows only a single full-width "Continue with Google" button. See Session Notes.
 
 ## Deployment Target (decided 2026-09-22)
 
@@ -447,22 +443,107 @@ a self-hosting need emerges later.
    (job/user) should travel, never the private fields those IDs point at.
    Not started — discussion only so far, no code written.
 
-### Phase 6 — Ratings & reviews (new, confirmed in scope 2026-09-22)
+### Phase 6 — Ratings & reviews (backend + mobile done 2026-09-22)
 
 **Not in `project-overview.md`'s original spec at all** — surfaced during
 a 2026-09-22 feature-completeness review (`ui-context.md`'s "Known UI
 Gaps" had flagged it as "the core marketplace trust primitive" as an
 editorial note, not a confirmed requirement; the user confirmed
-2026-09-22 it **is** needed for v1). Zero groundwork exists today: no
-`Rating`/`Review` table, no backend route, no mobile UI, nothing. This is
-a real, undesigned feature unit — not a small gap like the others in this
-file — and needs its own scoping pass before implementation starts:
-who rates whom (client → provider only, or bidirectional?), when
-(only after `CLOSED`, i.e. both sides already confirmed settlement?),
-shape (stars only, or stars + written review?), whether it's visible
-per-user as an aggregate (and where — provider cards? profile?), and
-whether/how it interacts with the still-unbuilt Trust Badge (Phase 3) as
-a second trust signal. Not started.
+2026-09-22 it **is** needed for v1). Scoped down deliberately before
+writing any code: client → provider only (no bidirectional rating —
+nothing has asked for a provider rating a client), stars only, no written
+comment (cuts a whole display/moderation/length-limit surface for a
+feature that was only ever asked to be "viewable," not a reviews system),
+one rating per job, no edit/delete once submitted, no dedicated reviews
+list screen. Trust Badge (Phase 3) interaction still unbuilt/unaddressed —
+that phase itself hasn't started.
+
+1. **Backend.** New `Rating` table (`job_id` unique — one rating per job,
+   `client_id`, `provider_id`, `stars`, `created_at`) — migration
+   `b3f7a1c9d2e4`. `User.rating_sum`/`rating_count` are a cached running
+   total, the exact relationship `CoinWallet.balance` already has to
+   `CoinTransaction` in this codebase — reading a provider's rating never
+   sums the whole `Rating` history; `User.rating_avg` is a Python
+   `@property` computing `rating_sum/rating_count` at read time so it can
+   never drift from stored rounding. Both columns are only ever written in
+   the same transaction as the `Rating` insert that justifies them (see
+   `app/services/rating_service.py`). New `POST /jobs/{id}/ratings`
+   (client-only, only once `job.status == CLOSED`, 400 on a second rating
+   for the same job, `stars` range-validated at the Pydantic boundary via
+   `Field(ge=1, le=5)` rather than in the service). `ParticipantRead`
+   gained `rating_avg`/`rating_count` — since every place a provider is
+   already serialized (bid cards, chat header, job detail's
+   `accepted_provider`) goes through this one schema, no new GET endpoint
+   was needed for "the client can view the provider's rating." `JobRead`
+   gained `rating_stars` (null until this job has been rated) so the
+   client's own UI knows not to ask twice. `tests/test_ratings.py` (7
+   tests) plus one pre-existing test in `test_chat_participants.py`
+   updated for `ParticipantRead`'s new field set. Full suite: 434 passed
+   (up from 427). `alembic check` clean — hit and fixed the same
+   unique-constraint-vs-unique-index drift `e7db12d70e26` fixed once
+   already (see that migration's own note) before `alembic check` passed.
+2. **Mobile.** `Participant`/`ParticipantModel` gained `ratingAvg`/
+   `ratingCount`; new shared `SahayogRatingBadge` ("★ 4.8 (12)", using
+   `context.colors.coin` — the same amber slot the coin-reward icon
+   already uses, not a new theme token) wired into `SahayogPersonLine`
+   (covers the accepted-provider row on `RequestDetailsScreen`, the chat
+   header, and the admin dispute screens for free — one shared widget, not
+   a per-screen change) and into `_OfferTile`'s provider name on the bid
+   list, which is the moment a client actually decides who to hire. New
+   `JobLifecycleRepository.rateProvider(jobId, stars)` — deliberately
+   returns `void`, not a `Job`, since the backend route returns just the
+   rating row and every other action on this screen already works by
+   invalidating `jobDetailProvider` and re-fetching rather than trusting a
+   returned copy. New `_RateProviderAction` on `RequestDetailsScreen`,
+   shown once `job.status == 'CLOSED'`: five tappable stars, submitting
+   immediately on tap (same bare-one-tap spirit `_SettlementActions`
+   already established for "Job done, I've paid") — becomes a read-only
+   "You rated this provider" once `job.ratingStars` is set. 2 new widget
+   tests in `test/settlement_test.dart`. Full suite: 148 passed (up from
+   146), `flutter analyze` clean.
+3. **Bug-fix pass, same day, after live user testing.** Two real issues
+   reported against a running build:
+   - **"Not Found" tapping a star.** Not a code bug — `backend-backend-1`
+     (the Docker container the mobile dev build points at,
+     `mobile/dev.json`'s `API_BASE_URL`) was still running the image built
+     before this session's work, so `/jobs/{id}/ratings` genuinely didn't
+     exist on the running server yet. This is the exact same recurring gap
+     documented in the 2026-09-14 session note above — rebuilt
+     (`docker compose up --build -d backend`) and confirmed the route (and
+     `ParticipantRead`'s new fields) are live via `/openapi.json`. No
+     production risk: a real deploy pipeline wouldn't have this staleness
+     window, but local dev always needs a rebuild after a backend change.
+   - **No rating shown at all when a provider has zero ratings, and no
+     tenure/jobs-done signal anywhere** — reported against the "Offers to
+     review" bid tile (`_OfferTile`), the exact moment a client is deciding
+     whether to accept or counter-offer. `SahayogRatingBadge`'s
+     hide-when-zero behavior (fine for the accepted-provider row, chat
+     header) was wrong here: at the hiring decision, "we don't know yet"
+     has to be said explicitly, not omitted. Added `User.jobs_completed_count`
+     (migration `c4a2e8f1b6d3`) — a third cached counter alongside
+     `rating_sum`/`rating_count`, incremented in
+     `job_service.transition_job_status` the moment a job reaches `CLOSED`
+     (the one choke point every CLOSED transition passes through, whether
+     normal dual-handshake settlement or an admin's dispute `CLOSE` —
+     verified both paths increment it exactly once, never double-counts
+     since `CLOSED` has no outgoing transitions). `ParticipantRead` gained
+     `jobs_completed_count` and `created_at` (harmless to expose, same as
+     `avatar_url`). New `Participant.ratingLabel`/`jobsDoneLabel`/
+     `tenureLabel` getters (domain layer, computed from the raw fields —
+     `tenureLabel` buckets `createdAt` into "New on Sahayog" / "N months on
+     Sahayog" / "N years on Sahayog", null-safe for the handful of
+     locally-built `Participant`s that don't carry a `createdAt`). New
+     `_ProviderStatsLine` on `_OfferTile` — replaces the old
+     hide-when-zero badge with one always-visible line: "No ratings yet ·
+     No jobs completed yet" through "4.8 (12) · 9 jobs done · 1 year on
+     Sahayog". 2 new backend tests (`TestJobsCompletedCount`, covering both
+     the normal-settlement and admin-dispute-CLOSE paths), 1 new backend
+     field-set test update, 2 new mobile tests in `counter_offer_test.dart`
+     (the exact reported scenario — an unrated provider's offer, and a
+     rated/experienced one's). Full backend suite: 436 passed (up from
+     434), `alembic check` clean. Full mobile suite: 149 passed (up from
+     148), `flutter analyze` clean. Docker backend rebuilt again afterward
+     so the running dev server actually serves all of this.
 
 ## Open Questions
 
@@ -979,3 +1060,443 @@ phase, not before starting any of the others:
   `architecture.md` (mobile feature-slice table, Known Limitations, Auth
   and Access Model, Vision vs. current build) and this file's Phase 1b
   section to reflect mobile now being done, not just backend.
+
+- 2026-09-23: Three UI/UX gaps the user identified by hand, all mobile-only
+  (backend untouched, no rebuild needed):
+  1. **A hired provider could never see the client's pinned job location.**
+     `SahayogMapCard` only ever rendered on `ProviderJobDetailScreen` — the
+     pre-hire browsing screen — never on `ProviderJobsScreen`'s
+     `_EngagementCard` (the "My Jobs" view for a job the provider actually
+     has). Added the same map-with-distance-caption block there, gated on
+     `isMine` (hired onward) and the job carrying coordinates, reusing
+     `jobRouteProvider` exactly as the browsing screen already does. New
+     test: `provider_job_lifecycle_test.dart` — "a hired job shows the
+     client's pinned location on a map".
+  2. **Removed the Facebook/Apple placeholder buttons** (`SocialLoginButtons`)
+     per the scope decision already recorded above — Google is now the
+     only option, one full-width outlined button ("Continue with Google")
+     rather than a small centered circle, so it reads as deliberate rather
+     than a row missing two entries. `auth_screen_test.dart`'s existing
+     `find.text('G')` tap still resolves — the letter is still there, now
+     alongside the full label.
+  3. **Redesigned `RoleSelectionScreen`** from two small list-style cards
+     to two big tiles that split the remaining screen height, each with
+     its own accent color so the two paths read as genuinely different at
+     a glance: brand sage for "I Need a Service", the existing coin/amber
+     token for "I'm a Service Provider" (money-adjacent, not a new color).
+     Hit a real overflow bug while building it — the tile's original
+     content (60px icon, `headlineSmall` title) didn't fit inside a
+     `flutter test` run's default 600pt-tall surface, and the same
+     overflow was silently breaking several *unrelated* widget tests
+     (`auth_screen_test.dart`'s Google sign-in tests, `lifecycle_test.dart`,
+     `counter_offer_test.dart`) that happen to pump through this screen —
+     fixed by tightening the tile's sizing (44px icon, `titleMedium`,
+     `bodySmall` description capped at 2 lines), which cleared all of
+     them at once.
+  Full mobile suite: 150 passed (up from 149 — one new test above, the
+  rating-feature suite from the previous session note was already
+  included in that count), `flutter analyze` clean.
+
+- 2026-09-23 (later, same day): The user picked three more items off the
+  Mobile/UI track to close out in one pass — items 1, 3, 4 from that list.
+  Backend untouched throughout.
+  1. **Code simplification — `request_details_screen.dart`.** The
+     165-line `build()` method extracted into three new widget classes:
+     `_JobHeaderRow` (category icon/label + title + status chip),
+     `_PriceSection` (price block + the "you originally offered" note),
+     and `_StatusCard` (the progress rail + `_WhatHappensNext` +
+     accepted-provider row + settlement/rating actions + chat row — the
+     single biggest chunk, already mostly composed of widgets this file
+     had already extracted in earlier units). `build()` is now ~52 lines,
+     a thin orchestration method. Deliberately left the description and
+     location sections inline (7–11 lines each) — extracting those would
+     have added more class-declaration ceremony than they'd save, the
+     same "no unrequested abstraction" call this file's own earlier
+     extractions already made. Behavior-preserving refactor only, no
+     visual or functional change — verified by the full existing test
+     suite passing unmodified.
+  2. **Request-flow draft persistence.** `CreateRequestScreen` now saves
+     everything typed — per-question answers, notes, offered amount,
+     location, and the current step — to `shared_preferences` (already a
+     project dependency, used the same way `ThemeModeController` already
+     does: direct `SharedPreferences.getInstance()` calls, storage errors
+     swallowed as non-fatal since a draft that can't be read is no worse
+     than no draft). Keyed by category slug alone
+     (`requestDraftKey(categorySlug)`, a new top-level function shared
+     with `ReviewRequestScreen`) — not by parentSlug, since a category's
+     own form spec is what determines its questions and a slug is
+     expected to stay stable regardless of which parent it was reached
+     through. Saved on every meaningful change (controller listeners on
+     every text field, plus explicit calls from step transitions, choice
+     selection, and setting a location) rather than only in `dispose()` —
+     `dispose()` never fires when the app is merely backgrounded, which
+     is exactly the case this item was filed for. Restored on
+     `initState()`, landing back on the exact step via
+     `_pageController.jumpToPage()` rather than re-walking the flow.
+     Cleared by `ReviewRequestScreen._post()` on a successful post (not
+     on failure) — deliberately NOT saved-on-dispose in
+     `CreateRequestScreen`, since `dispose()` fires as a side effect of
+     `ReviewRequestScreen`'s own success-path `popUntil`, and a
+     dispose-time save there would have raced the explicit clear and
+     silently resurrected an already-submitted draft; continuous saving
+     made a dispose-time save unnecessary anyway. New
+     `test/create_request_draft_test.dart` (3 tests: a draft survives
+     leaving and re-entering the screen, a different category never sees
+     another category's draft, posting successfully clears the saved
+     draft) — required `SharedPreferences.setMockInitialValues({})`,
+     which no test in this suite had needed before.
+  3. **Refresh-on-app-resume.** `SahayogApp` (`main.dart`) converted from
+     `ConsumerWidget` to `ConsumerStatefulWidget` carrying an
+     `AppLifecycleListener` (over `WidgetsBindingObserver` — no manual
+     add/removeObserver bookkeeping) whose `onResume` re-invalidates every
+     remote-data provider. Rather than duplicate that list,
+     `session_reset.dart`'s existing `resetSessionScopedProviders` — until
+     now the only place this exhaustive list lived — was split into the
+     new `refreshDataProviders` (jobs, offers, chat, notifications,
+     wallet, location; everything except auth state) plus the two
+     `isLoggedInProvider`/`currentUserProvider` invalidations specific to
+     an actual login/logout. `resetSessionScopedProviders` now just calls
+     both, unchanged in effect. The resume hook calls `refreshDataProviders`
+     alone — invalidating auth state on every app-foreground would be
+     wrong, not just redundant. New `test/app_resume_test.dart`: pumps a
+     real authenticated `SahayogApp`, drives
+     `tester.binding.handleAppLifecycleStateChanged` through
+     `inactive → resumed` (the shortest transition pair
+     `AppLifecycleListener` accepts — `resumed` reachable only from
+     `inactive`/`detached`/null, confirmed by hitting its internal
+     assertion first), and confirms the job feed issues a second HTTP
+     request afterward.
+  Full mobile suite: 154 passed (up from 150), `flutter analyze` clean.
+
+- 2026-09-23 (later, same day): A full UI/UX pass — the user asked for an
+  audit of "what needs to be added, removed, or redesigned" across the
+  whole app first (screen-by-screen review: theme system, navigation,
+  home/discovery, chat, wallet, notifications, profile, auth, request
+  flow — most of it already solid: consistent tokens, real empty/error/
+  loading states, accessible nav labels, honest error messages instead of
+  guessed ones). Full punch list given to the user; they picked three
+  items to fix immediately:
+  1. **`AuthGate`'s loading/error states used a bare `Scaffold`**, not
+     `SahayogScaffold` — skipping the themed background and status-bar
+     treatment on the one screen every single app launch passes through
+     (splash → here, while the stored session is checked). Invisible in
+     light mode, a visible flash of the wrong background in dark mode.
+     Fixed all four branches (loading + error, both `AuthGate` and its
+     inner `_RoleGate`).
+  2. **The splash screen's three loading dots never moved** for the full
+     ~2 second minimum display — read as frozen, not loading. `_SplashDots`
+     converted from `StatelessWidget` to a `SingleTickerProviderStateMixin`
+     with one repeating `AnimationController` driving a staggered
+     opacity pulse per dot (phases 0.0/0.15/0.3), a wave passing
+     left-to-right rather than three dots blinking in unison.
+  3. **Three dead settings entries removed**: "Help / Report a Problem",
+     "Privacy Policy", "Terms & Conditions" on `ProfileScreen` every tap
+     just showed "isn't available yet" — a settings row that does
+     nothing reads as broken, not upcoming, so the whole "Support"
+     section was removed until there's real content to link to (same
+     "don't fake features" call already made for the Facebook/Apple
+     buttons). On `AuthScreen`'s registration form, the "Terms &
+     Conditions"/"Privacy Policy" mentions inside the required consent
+     checkbox are a different case — that checkbox genuinely gates
+     registration and had to stay — so only the fake tap targets came
+     out (`GestureDetector` → plain styled `Text.rich`, `_showComingSoon`
+     deleted as now-unused) while the consent requirement itself is
+     untouched.
+  No new tests: all three are either pure visual fixes (AuthGate,
+  splash) or dead-code removal with nothing left to cover. Full mobile
+  suite: 154 passed (unchanged — same count, still green), `flutter
+  analyze` clean.
+  **Still open from the same audit, not done this pass**: a real photo
+  picker for the profile avatar (currently a raw URL field — deliberate,
+  no object-storage pipeline for avatars yet), a reward-redemption
+  confirmation. (Logout confirmation — see below — was picked up later
+  the same day.)
+
+- 2026-09-23 (later, same day): **Forgot-password, backend + mobile done.**
+  The one item from the UI audit flagged as a real functional gap rather
+  than polish — no password-reset flow existed anywhere.
+  1. **Backend.** New outbound-email capability: `app/services/
+     email_service.py`, plain stdlib `smtplib` rather than a provider SDK
+     — any SMTP-capable provider (Gmail for dev, SendGrid/SES/Mailgun's
+     SMTP relay for production) works through the same `SMTP_HOST`/
+     `SMTP_PORT`/`SMTP_USERNAME`/`SMTP_PASSWORD`/`SMTP_FROM_ADDRESS`
+     settings, no new dependency, following the exact `_configured`
+     property + clean-503-when-unset convention every other optional
+     integration in this backend already uses (`geoapify_configured`,
+     `object_storage_configured`, `google_signin_configured`). A code is
+     emailed, not a link — this app has no deep-link/universal-link
+     wiring anywhere (unlike Google Sign-In, which needed real URL-scheme
+     setup), so a typed 6-digit code is the simplest thing that works
+     identically on iOS and Android with zero platform config. New
+     `PasswordResetCode` table (migration `d5b6f3a9c1e7`) — deliberately
+     its own table, not a JWT like `create_google_signup_token`: redeeming
+     a code means the server has to look up "is this code, typed back by
+     a person, still valid" with no token for the client to present, which
+     a stateless JWT can't answer on its own. At most one live code per
+     account (a new request deletes any prior unconsumed one), 15-minute
+     expiry, capped at 5 wrong guesses before the whole code is spent
+     (six digits is only 1,000,000 possibilities). New
+     `app/services/password_reset_service.py`: `request_reset()` checks
+     `email_configured` *before* looking the account up at all, so an
+     unconfigured deployment 503s identically regardless of whether the
+     address is registered — checking only inside the "account exists"
+     branch would have leaked existence through the status code alone.
+     Silently no-ops (still 200) for an unregistered email or a
+     Google-only account (`hashed_password is None`) — same
+     anti-enumeration shape. `confirm_reset()` raises the identical
+     "That code is invalid or has expired" message regardless of which of
+     no-account / no-code / expired / exhausted / wrong-guess it actually
+     was. Two new routes: `POST /auth/password-reset/request` (always
+     200 once past the configured-check), `POST /auth/password-reset/
+     confirm` (returns a `TokenResponse` — same shape as `/login`/
+     `/register`, so resetting a password logs the account straight in
+     rather than requiring a second round trip). `new_password` is
+     `Field(min_length=8)` at the Pydantic boundary — the mobile app
+     already enforced this client-side but the backend never had, for any
+     account-creation path, until this one. `tests/test_password_reset.py`
+     (13 tests: real account gets a code, unregistered/Google-only email
+     is silently skipped, unconfigured 503 identical for both, a new
+     request invalidates the old code, successful reset both changes the
+     password and returns a working token, wrong code / reused code /
+     5-wrong-guesses-exhausts-it / no-outstanding-code / unknown-email all
+     rejected the same way, short new password 422). Full suite: 449
+     passed (up from 436), `alembic check` clean.
+  2. **Mobile.** `AuthRepository` gained `requestPasswordReset(email)` and
+     `confirmPasswordReset({email, code, newPassword})` (the latter saves
+     the returned token, mirroring `login`/`register` exactly).
+     New `ForgotPasswordScreen` — one screen, two steps toggled by local
+     state rather than two routes: email → code sent → code + new
+     password → resets and signs in via the same `resetSessionScopedProviders`
+     + `pushReplacement(AuthGate)` pattern `AuthScreen._completeAuthSuccess`
+     already uses. A new "Forgot password?" link on `AuthScreen`'s login
+     tab only (hidden while registering, where it makes no sense) opens
+     it pre-filled with whatever email was already typed. Hit a real
+     pre-existing test-fragility issue along the way: three
+     `auth_screen_test.dart` tests tapped the "Log in" button directly
+     without scrolling to it first, which happened to work only because
+     nothing on that screen was ever tall enough to push the button
+     off a 600pt test viewport — adding the new link finally did. Fixed
+     by adding `tester.ensureVisible(...)` before each tap, the same
+     pattern this file's own other tests already used for
+     `SocialLoginButtons`; not a regression these tests were protecting
+     against, a latent gap in how they scrolled. New
+     `test/forgot_password_test.dart` (7 tests: the link only shows on
+     the login tab, the email step pre-fills, a successful request
+     advances to the code step, a failed request shows the app's generic
+     5xx message rather than silently doing nothing, a full reset signs
+     the account in, mismatched passwords are caught client-side before
+     any request, an invalid code is shown honestly without losing the
+     step the person is on). Full suite: 161 passed (up from 154),
+     `flutter analyze` clean.
+  `.env.example` documents the new `SMTP_*` vars, unset by default (dev
+  works fine without them — the feature just 503s until configured, same
+  as attachment upload and address search already do). Docker backend
+  rebuilt afterward so the routes are actually live. Real gap found and
+  fixed while setting up a Gmail app password for local testing:
+  `docker-compose.yml` only ever forwarded `DATABASE_URL` and
+  `GEOAPIFY_API_KEY` into the container — `backend/.env` itself is
+  `.dockerignore`d, never copied into the image — so the 5 new `SMTP_*`
+  vars (and, pre-existing and still unfixed, `GOOGLE_WEB_CLIENT_ID` and
+  every `OBJECT_STORAGE_*` var) would have silently kept 503ing under
+  Docker even with real values in `.env`. Fixed for `SMTP_*` by adding the
+  same `${VAR:-}` passthrough `GEOAPIFY_API_KEY` already had; the same gap
+  for Google Sign-In/object storage is still open, noted but not touched.
+
+- 2026-09-23 (later, same day): **Second password-reset path: security
+  questions, backend + mobile done.** The user asked for this specifically
+  as a no-external-dependency alternative to the emailed code — deferring
+  phone/WhatsApp OTP to "when the app is performing a little better" — and
+  chose **optional, set up from Profile** over mandatory-at-signup when
+  asked, after being warned up front that security questions are a
+  weaker mechanism than the emailed code (industry-standard concern:
+  guessable/publicly-findable answers, no NIST backing) and agreeing
+  anyway.
+  1. **Backend.** New `SecurityQuestion` catalog table (mirrors
+     `Category`'s flat/seeded shape) and `UserSecurityAnswer` (a user's two
+     chosen answers, hashed with the same `hash_password`/`verify_password`
+     PBKDF2 utility real passwords use — never plaintext — after
+     lowercasing/trimming the input, since capitalization/whitespace drift
+     is the most common real-world failure of security-question systems).
+     Migration `e8c1a4f7b2d9` seeds 6 starter questions. New
+     `app/services/security_question_service.py`: `questions_for_reset()`
+     is explicit that this path *can't* be made anti-enumeration-safe the
+     way the emailed code is — the client has to be told which questions
+     to prompt for, which itself reveals whether the path is available for
+     a given email; an accepted, inherent limitation, not a shortcut.
+     Failed reset attempts use a **time-windowed lockout**
+     (`User.security_reset_failed_attempts`/`security_reset_locked_until`,
+     5 attempts → 30-minute cooldown), deliberately not
+     `PasswordResetCode`'s hard permanent cap — a wrong answer doesn't come
+     with a fresh code to retry the way an emailed one does, so a
+     permanent lock would brick a legitimate account with no way back in.
+     Four new routes: `GET /security-questions` (the public catalog, for
+     the Profile setup screen), `PUT /users/me/security-questions`
+     (authenticated, replaces the whole pair — mirrors the existing `PUT
+     /users/me/categories` replace-the-set shape exactly),
+     `POST /auth/password-reset/security-questions/start` (email → the
+     account's 2 questions or 404), `POST .../confirm` (answers + new
+     password → `TokenResponse`, same immediate-login shape as every other
+     auth endpoint). `tests/test_security_questions.py` (18 tests: catalog
+     filters inactive questions, setting answers validates count/
+     distinctness/active-status and replaces cleanly, start returns 404 for
+     both no-account and no-questions-set, confirm resets+logs-in, answers
+     are case/whitespace-insensitive, wrong answers rejected, 5 wrong
+     attempts lock the account out and a *correct* attempt resets the
+     counter). Full suite: 467 passed (up from 449), `alembic check` clean.
+  2. **Mobile.** New `SecurityQuestion` entity/model. `UserRepository`
+     gained `fetchSecurityQuestionCatalog()`/`setSecurityAnswers()`
+     (living there, not on `AuthRepository`, since both are only ever
+     called from the authenticated Profile screen — unlike the reset
+     endpoints, which stay on `AuthRepository` since they're pre-login).
+     New `SecurityQuestionsScreen`, reachable from a new "Security" group
+     on `ProfileScreen` ("Account recovery") — two question dropdowns
+     (native `DropdownButtonFormField`, no new dependency) that must be
+     distinct, two answer fields, save. `ForgotPasswordScreen` rebuilt
+     around a `_Method` choice step ("Answer my security questions" /
+     "Email me a code") shown first, with the security-question sub-flow
+     re-using the existing shared new-password fields. New
+     `test/security_questions_screen_test.dart` (4 tests) and
+     `test/forgot_password_security_questions_test.dart` (5 tests) —
+     the latter needed `forgot_password_test.dart`'s existing helper
+     updated to pick the email method explicitly, since the method-choice
+     step now sits in front of what used to be the first screen. Full
+     suite: 170 passed (up from 161), `flutter analyze` clean.
+  Docker backend rebuilt afterward — confirmed the seeded catalog is live
+  via `GET /security-questions`.
+
+- 2026-09-23 (later, same day): **Logout confirmation.** The last item
+  from the original UI audit — every other consequential action in the
+  app (cancel a request, raise a dispute, withdraw an offer) already sat
+  behind a confirm dialog; "Log out" on `ProfileScreen` was the one bare
+  one-tap exception, and the easiest of all of them to hit by accident.
+  Same `AlertDialog` shape those other confirmations already use
+  (`SahayogDestructiveButton` as the confirm action, a plain
+  `TextButton` "Cancel"). No backend change. New
+  `test/logout_confirmation_test.dart` (3 tests: the dialog appears and
+  nothing logs out yet, cancelling leaves the session intact, confirming
+  clears the stored token) — had to disambiguate the confirm tap from
+  the page's own "Log out" button, since both render as an
+  `OutlinedButton` with the same label and are simultaneously in the
+  tree once the dialog is open. Full mobile suite: 173 passed (up from
+  170), `flutter analyze` clean.
+
+- 2026-09-23 (later, same day): **Two visual usability improvements the
+  user picked off the earlier visual-polish suggestions list** — color-
+  coded categories, and real star icons for ratings. Both mobile-only, no
+  backend change.
+  1. **Color-coded category icons.** Every category (20+ across the
+     taxonomy) previously rendered in the exact same
+     `primarySoft`/`primary` tint everywhere it appeared — the icon glyph
+     was the only differentiator in a grid or rail, which made scanning
+     slow. New `categoryAccentColorFor()` in `category_icons.dart` groups
+     related trades onto one of six accents: reuses four colors the app
+     already had for other purposes (`primary` for house help/cleaning,
+     `info` for shifting/appliance/moving — "logistics", `coin` amber for
+     electrical — reads as "energy", `verified` teal for plumbing/pest
+     control — reads as "water") plus two new tokens scoped to this
+     concern alone, `SahayogColors.categoryTerracotta` (carpentry/
+     gardening) and `categoryRose` (beauty/personal care) — added through
+     the full `ThemeExtension` machinery (`light`/`dark` values,
+     `copyWith`, `lerp`) so the light/dark cross-fade still animates them
+     for free, same as every other token. Deliberately six groups, not a
+     unique hue per category — more than that reads as chaotic rather
+     than scannable. Wired into `CategoryGlyph` (the shared tile used by
+     `SahayogCategoryCard` and `SahayogServiceCard` — covers the category
+     grid and home service rails for free) and `SahayogCategoryChip` (the
+     circular home-rail chip). Left single-category detail-screen headers
+     (job detail, request review, provider services) on the plain
+     `primary` tint — those show one category in isolation, not a set
+     being compared, so color-coding buys nothing there.
+  2. **Real star icons for ratings.** The existing `SahayogRatingBadge`
+     (one star glyph + "4.8 (12)") stays as-is for compact inline spots
+     next to a name (chat header, accepted-provider row) — a full 5-star
+     row there would crowd the name it sits beside. New `SahayogStarRow`
+     (`sahayog_avatar.dart`) renders 5 stars with **fractional fill**
+     (4.6 → 4 full stars + a 60%-filled 5th, via a background row of
+     outline-colored stars plus a `ClipRect`-clipped filled-color overlay
+     row) — reads at a glance without the reader doing arithmetic on a
+     bare number. Wired into `_ProviderStatsLine` on
+     `request_details_screen.dart`'s `_OfferTile` — the bid-comparison
+     list, exactly the moment a client is actively deciding who to hire,
+     which is where the original text-only rating lived and where a
+     glanceable row matters most. New `test/star_row_test.dart` (4 tests:
+     background renders regardless of value, out-of-range values clamp
+     instead of crashing, the optional label renders, no label means no
+     trailing text). Updated the two pre-existing
+     `counter_offer_test.dart` assertions that checked the old single
+     combined-string `Text` widget, since the stats line is now composed
+     of separate Text/SahayogStarRow children rather than one string.
+  Full mobile suite: 177 passed (up from 173), `flutter analyze` clean.
+
+- 2026-09-24: Three UI reference-image implementation requests — an
+  empty-state illustration, a full Home page redesign, and a role-
+  selection redesign — all reproduced from screenshots the user supplied
+  (no exportable asset files), so all illustration work here is a
+  from-shapes/icons approximation in the same style `SahayogLogo` and
+  `OnboardingScreen`'s service bubbles already establish, not a literal
+  pixel reproduction of hand-drawn reference art. Mobile-only, no backend
+  change.
+  1. **Jobs empty-state illustration.** New
+     `presentation/common/sahayog_illustrations.dart` →
+     `JobsEmptyIllustration`: a soft rounded backdrop, a circular
+     "person searching" badge with a small briefcase badge overlapping
+     it, and a two-sign "JOBS / THIS WAY" signpost — composed from
+     existing `Icon`s and simple `Container`/`Stack` shapes, no new
+     asset or SVG package. `SahayogEmptyState` gained an optional
+     `illustration` slot (falls back to its existing plain circular
+     glyph when omitted, so none of the other 14+ call sites changed).
+     Wired into the provider job feed's genuine "no open jobs" empty
+     state (`provider_home_screen.dart`) only — not the "no search
+     results" variant of the same screen, and not `ProviderJobsScreen`'s
+     differently-scoped "no jobs to do" tabs — since an illustration
+     earns its place only on a screen's real primary empty state, not
+     every empty list in the app. Title text tightened to "No jobs
+     available" to match the reference; the message and the (contextually
+     accurate) lack of a mismatched CTA button were kept as-is.
+  2. **Role-selection screen**, rebuilt to closely match the supplied
+     reference structure: fixed-height cards (icon-and-chevron header row,
+     description paragraph, a left-aligned "Continue" pill button, a faint
+     large corner-motif icon) stacked in a `SingleChildScrollView`,
+     replacing the previous two-tiles-filling-the-screen layout. Two
+     deliberate departures from the reference, both correctness calls, not
+     style choices: no "Skip" button (this app has no anonymous/browsing
+     mode to skip *to* — a role is required before `AuthScreen` even
+     exists as a destination), and no "you can change this later" note
+     (the reference's exact copy — **false** for this app; role is
+     permanent once an account exists, per `AuthScreen`'s own
+     documentation, so reproducing that line verbatim would have shipped
+     a lie). Kept `SahayogLogo`'s existing wordmark+tagline
+     ("Your Services, Our Priority") rather than inventing the
+     reference's "People • Services • Stronger Communities" — that's not
+     an existing Sahayog tagline, and the ask was to use Sahayog's
+     existing branding.
+  3. **Home page redesign.** The old sparkle-icon "Ask for any
+     service..." tappable card — identified as the "Get Help with AI"
+     section the user asked removed, since no literal "AI" section
+     exists in the codebase and this was the only element on the screen
+     that could plausibly read as one — replaced by a real,
+     larger `SahayogSearchBar` (in its existing but previously-unused
+     `readOnly`+`onTap` mode, purpose-built for exactly this "navigates
+     to the real search" case per its own doc comment) with a trailing
+     arrow button. Category chips enlarged 54px → 64px circles
+     (`SahayogCategoryChip`) with the chip-rail height formula updated to
+     match. `SahayogServiceCard` (the "Popular services" rail) rebuilt
+     from a horizontal icon-plus-text-link layout to a vertical card with
+     a real full-width "Request Now" button (`SahayogPrimaryButton`,
+     compact size) — reference used photo cards, which this app has no
+     image assets or CDN for, so the icon-glyph card style was kept and
+     restyled rather than inventing fake stock photos; `_serviceRailHeight`
+     recomputed for the new taller layout. `_TrustBanner` restyled from a
+     dark brand-gradient card to a lighter mint card with a left icon
+     circle, matching the reference's visual weight relative to the
+     lighter cards around it. New `_HowItWorks` section (3 static steps:
+     post a request / get proposals / get it done) added between
+     "Popular services" and "Recommended for you", matching the
+     reference's informational section — purely additive, no new
+     navigation. Header greeting gained a wave emoji and the headline's
+     hardcoded `\n` line break was removed in favor of natural wrapping.
+     New `test/client_home_redesign_test.dart` (4 tests: the old AI-ish
+     card is gone, the new search bar renders and navigates to category
+     search on tap, the trust strip and "How it works" section render,
+     a popular-services card carries a real "Request Now" button).
+  Full mobile suite: 181 passed (up from 177), `flutter analyze` clean.
