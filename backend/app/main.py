@@ -6,7 +6,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import engine
-from app.routers import auth, categories, conversations, geocode, jobs, notifications, users, wallet
+from app.routers import (
+    auth,
+    categories,
+    conversations,
+    geocode,
+    jobs,
+    notifications,
+    users,
+    wallet,
+)
 from app.schema_check import verify_schema_is_current
 
 

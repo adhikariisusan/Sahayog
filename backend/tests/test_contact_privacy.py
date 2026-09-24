@@ -10,12 +10,17 @@ def _create_accepted_job(client, client_headers, provider_headers):
 
 
 class TestPhonePrivacy:
-    def test_phone_number_is_never_in_users_me(self, client, register) -> None:
-        headers = register("client@example.com", role="CLIENT")
+    def test_own_phone_number_is_in_users_me(self, client, register) -> None:
+        """The one exception to phone-number privacy: an account's own
+        owner reading it back on their own profile. There is no
+        GET /users/{id}, so /users/me is never a path to someone else's
+        number — see the other tests below for the third-party surfaces
+        that must still hide it."""
+        headers = register("client@example.com", role="CLIENT", phone_number="+9779811111111")
 
         response = client.get("/users/me", headers=headers)
 
-        assert "phone_number" not in response.json()
+        assert response.json()["phone_number"] == "+9779811111111"
 
     def test_phone_number_is_never_in_job_or_bid_payloads(self, client, register) -> None:
         client_headers = register("client@example.com", role="CLIENT")

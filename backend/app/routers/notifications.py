@@ -4,10 +4,18 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Conversation, Message, Notification, User
-from app.schemas import NotificationRead, NotificationReadRequest, NotificationSummaryRead
+from app.schemas import (
+    NotificationRead,
+    NotificationReadRequest,
+    NotificationSummaryRead,
+)
 from app.security import get_current_user
 from app.services.chat_service import unread_message_predicates
-from app.services.notification_service import mark_read, unread_count, unread_counts_by_job
+from app.services.notification_service import (
+    mark_read,
+    unread_count,
+    unread_counts_by_job,
+)
 
 router = APIRouter(tags=["notifications"])
 

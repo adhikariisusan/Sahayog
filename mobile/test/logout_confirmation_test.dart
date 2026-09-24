@@ -30,7 +30,7 @@ void main() {
   testWidgets('tapping Log out asks for confirmation first', (tester) async {
     final tokenStorage = await _pumpProfile(tester);
 
-    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Log out'));
+    await tester.scrollUntilVisible(find.widgetWithText(OutlinedButton, 'Log out'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Log out'));
     await tester.pumpAndSettle();
 
@@ -41,7 +41,7 @@ void main() {
 
   testWidgets('cancelling the dialog does not log out', (tester) async {
     final tokenStorage = await _pumpProfile(tester);
-    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Log out'));
+    await tester.scrollUntilVisible(find.widgetWithText(OutlinedButton, 'Log out'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Log out'));
     await tester.pumpAndSettle();
 
@@ -54,7 +54,7 @@ void main() {
 
   testWidgets('confirming clears the stored session', (tester) async {
     final tokenStorage = await _pumpProfile(tester);
-    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Log out'));
+    await tester.scrollUntilVisible(find.widgetWithText(OutlinedButton, 'Log out'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Log out'));
     await tester.pumpAndSettle();
 

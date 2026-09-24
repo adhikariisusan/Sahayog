@@ -22,6 +22,9 @@ class TestGetMe:
         assert body["email"] == "provider@example.com"
         assert body["full_name"] == "Ram Provider"
         assert body["role"] == "PROVIDER"
+        assert body["phone_number"] == "+9779800000000"
+        assert body["jobs_completed_count"] == 0
+        assert body["rating_avg"] is None
         assert "hashed_password" not in body
 
     def test_requires_authentication(self, client) -> None:
@@ -85,5 +88,114 @@ class TestListMyBids:
 
     def test_requires_authentication(self, client) -> None:
         response = client.get("/users/me/bids")
+
+        assert response.status_code == 401
+
+
+class TestChangePassword:
+    def test_wrong_current_password_is_rejected(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT")
+
+        response = client.post(
+            "/users/me/change-password",
+            json={"current_password": "not-the-real-one", "new_password": "brand-new-pass"},
+            headers=headers,
+        )
+
+        assert response.status_code == 400
+
+    def test_correct_current_password_changes_it(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT", password="original-pass")
+
+        response = client.post(
+            "/users/me/change-password",
+            json={"current_password": "original-pass", "new_password": "brand-new-pass"},
+            headers=headers,
+        )
+        assert response.status_code == 204
+
+        # The old password no longer works; the new one logs in fine.
+        assert client.post("/login", json={"email": "client@example.com", "password": "original-pass"}).status_code == 401
+        assert client.post("/login", json={"email": "client@example.com", "password": "brand-new-pass"}).status_code == 200
+
+    def test_requires_authentication(self, client) -> None:
+        response = client.post(
+            "/users/me/change-password",
+            json={"current_password": "x", "new_password": "y"},
+        )
+
+        assert response.status_code == 401
+
+
+class TestUploadAvatar:
+    def test_valid_image_is_uploaded_and_set_as_avatar(self, client, register, s3_bucket) -> None:
+        headers = register("client@example.com", role="CLIENT")
+
+        response = client.post(
+            "/users/me/avatar",
+            files={"file": ("me.jpg", b"fake-avatar-bytes", "image/jpeg")},
+            headers=headers,
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["avatar_url"].startswith("https://test-attachments.example.com/avatars/")
+
+        stored_key = body["avatar_url"].removeprefix("https://test-attachments.example.com/")
+        stored = s3_bucket.get_object(Bucket="sahayog-test-attachments", Key=stored_key)
+        assert stored["Body"].read() == b"fake-avatar-bytes"
+
+    def test_unsupported_mime_type_is_rejected(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT")
+
+        response = client.post(
+            "/users/me/avatar",
+            files={"file": ("me.gif", b"whatever", "image/gif")},
+            headers=headers,
+        )
+
+        assert response.status_code == 400
+
+    def test_requires_authentication(self, client) -> None:
+        response = client.post("/users/me/avatar", files={"file": ("me.jpg", b"x", "image/jpeg")})
+
+        assert response.status_code == 401
+
+
+class TestUserStats:
+    def test_client_stats(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT")
+        _create_published_job(client, headers)
+        _create_published_job(client, headers)
+
+        response = client.get("/users/me/stats", headers=headers)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["role"] == "CLIENT"
+        assert body["jobs_posted_count"] == 2
+        assert body["active_requests_count"] == 2
+        assert body["jobs_closed_count"] == 0
+
+    def test_provider_stats_count_bids_and_accepted_offers(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(
+            f"/jobs/{job['id']}/bids", json={"amount": "1200.00"}, headers=provider_headers
+        ).json()
+        client.post(f"/jobs/{job['id']}/bids/{bid['id']}/accept", headers=client_headers)
+
+        response = client.get("/users/me/stats", headers=provider_headers)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["role"] == "PROVIDER"
+        assert body["jobs_bid_count"] == 1
+        assert body["jobs_accepted_count"] == 1
+        assert body["jobs_completed_count"] == 0
+
+    def test_requires_authentication(self, client) -> None:
+        response = client.get("/users/me/stats")
 
         assert response.status_code == 401

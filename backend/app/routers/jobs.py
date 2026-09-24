@@ -1,9 +1,27 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Bid, BidStatus, Category, Job, JobAttachment, JobStatus, NotificationType, User
+from app.models import (
+    Bid,
+    BidStatus,
+    Category,
+    Job,
+    JobAttachment,
+    JobStatus,
+    NotificationType,
+    User,
+)
 from app.routers.deps import get_job_or_404
 from app.schemas import (
     BidCreate,
@@ -39,7 +57,10 @@ from app.services.bid_service import (
     withdraw_bid,
 )
 from app.services.chat_service import post_system_message
-from app.services.contact_service import ContactNotAvailableError, get_client_contact_for_provider
+from app.services.contact_service import (
+    ContactNotAvailableError,
+    get_client_contact_for_provider,
+)
 from app.services.job_attachment_service import (
     InvalidAttachmentError,
     build_storage_key,
@@ -55,7 +76,10 @@ from app.services.job_service import (
     lock_job,
     transition_job_status,
 )
-from app.services.location_service import estimate_travel_time_minutes, haversine_distance_km
+from app.services.location_service import (
+    estimate_travel_time_minutes,
+    haversine_distance_km,
+)
 from app.services.notification_service import notify
 from app.services.payment_service import (
     DisputeNotAllowedError,
@@ -68,7 +92,11 @@ from app.services.payment_service import (
 )
 from app.services.rating_service import RatingNotAllowedError, rate_provider
 from app.services.reward_service import award_job_completion_coins
-from app.services.storage_service import StorageNotConfiguredError, StorageUploadError, upload_object
+from app.services.storage_service import (
+    StorageNotConfiguredError,
+    StorageUploadError,
+    upload_object,
+)
 
 router = APIRouter(tags=["jobs"])
 

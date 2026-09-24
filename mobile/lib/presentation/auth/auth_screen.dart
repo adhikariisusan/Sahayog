@@ -22,8 +22,8 @@ import 'package:sahayog_mobile/presentation/provider/provider_services_screen.da
 /// [role] is "CLIENT" or "PROVIDER", established by [RoleSelectionScreen]
 /// before this screen is ever shown — there is no in-form role picker.
 /// Login doesn't need it (the account's role is already fixed server-side)
-/// but register sends it, and both use it for the "I Need a Service" /
-/// "I'm a Service Provider" wording.
+/// but register sends it, and both use it for the "Find Help" /
+/// "Offer Services" wording.
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key, required this.role});
 
@@ -47,7 +47,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   String? _errorMessage;
 
   bool get _isProvider => widget.role == 'PROVIDER';
-  String get _roleLabel => _isProvider ? "I'm a Service Provider" : 'I Need a Service';
+  String get _roleLabel => _isProvider ? 'Offer Services' : 'Find Help';
 
   @override
   void dispose() {

@@ -23,6 +23,7 @@ import 'package:sahayog_mobile/domain/entities/reward.dart';
 import 'package:sahayog_mobile/domain/entities/saved_address.dart';
 import 'package:sahayog_mobile/domain/entities/security_question.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
+import 'package:sahayog_mobile/domain/entities/user_stats.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/admin_repository.dart';
 import 'package:sahayog_mobile/domain/repositories/bid_repository.dart';
@@ -82,18 +83,38 @@ class FakeCategoryRepository implements CategoryRepository {
   Future<Category> getCategory(String categoryId) async => fakeCategory;
 }
 
-const fakeClientUser = User(id: '1', email: 'client@example.com', fullName: 'Test Client', role: 'CLIENT');
-const fakeProviderUser = User(id: '2', email: 'provider@example.com', fullName: 'Test Provider', role: 'PROVIDER');
-const fakeAdminUser = User(
+// DateTime has no const constructor, so these fixtures can't be const
+// either — a plain `final` top-level value works exactly the same way for
+// a fixture that's never mutated.
+final fakeClientUser = User(
+  id: '1',
+  email: 'client@example.com',
+  fullName: 'Test Client',
+  phoneNumber: '+9779800000001',
+  role: 'CLIENT',
+  createdAt: _fakeUserCreatedAt,
+);
+final fakeProviderUser = User(
+  id: '2',
+  email: 'provider@example.com',
+  fullName: 'Test Provider',
+  phoneNumber: '+9779800000002',
+  role: 'PROVIDER',
+  createdAt: _fakeUserCreatedAt,
+);
+final _fakeUserCreatedAt = DateTime(2026, 1, 1);
+final fakeAdminUser = User(
   id: '3',
   email: 'admin@example.com',
   fullName: 'Test Admin',
+  phoneNumber: '+9779800000003',
   role: 'CLIENT',
+  createdAt: _fakeUserCreatedAt,
   isAdmin: true,
 );
 
 class FakeUserRepository implements UserRepository {
-  FakeUserRepository([this.user = fakeClientUser]);
+  FakeUserRepository([User? user]) : user = user ?? fakeClientUser;
 
   User user;
 
@@ -112,11 +133,53 @@ class FakeUserRepository implements UserRepository {
       id: user.id,
       email: user.email,
       fullName: fullName ?? user.fullName,
+      phoneNumber: user.phoneNumber,
       role: user.role,
+      createdAt: user.createdAt,
       avatarUrl: clearAvatar ? null : (avatarUrl ?? user.avatarUrl),
       isAdmin: user.isAdmin,
+      ratingAvg: user.ratingAvg,
+      ratingCount: user.ratingCount,
+      jobsCompletedCount: user.jobsCompletedCount,
     );
     return user;
+  }
+
+  /// Set to make the next `changePassword` call fail with any error.
+  Object? changePasswordFailure;
+  ({String currentPassword, String newPassword})? lastChangePasswordArgs;
+
+  @override
+  Future<void> changePassword({required String currentPassword, required String newPassword}) async {
+    if (changePasswordFailure != null) throw changePasswordFailure!;
+    lastChangePasswordArgs = (currentPassword: currentPassword, newPassword: newPassword);
+  }
+
+  @override
+  Future<User> uploadAvatar({required List<int> bytes, required String fileName, required String mimeType}) async {
+    if (failure != null) throw failure!;
+    user = User(
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      phoneNumber: user.phoneNumber,
+      role: user.role,
+      createdAt: user.createdAt,
+      avatarUrl: 'https://example.com/avatars/${user.id}.jpg',
+      isAdmin: user.isAdmin,
+      ratingAvg: user.ratingAvg,
+      ratingCount: user.ratingCount,
+      jobsCompletedCount: user.jobsCompletedCount,
+    );
+    return user;
+  }
+
+  UserStats stats = const UserStats(role: 'CLIENT');
+
+  @override
+  Future<UserStats> getMyStats() async {
+    if (failure != null) throw failure!;
+    return stats;
   }
 
   List<({String questionId, String answer})>? lastSetSecurityAnswers;
@@ -757,6 +820,17 @@ class FailingUserRepository implements UserRepository {
   @override
   Future<User> updateMe({String? fullName, String? avatarUrl, bool clearAvatar = false}) async =>
       throw const AppFailure.offline();
+
+  @override
+  Future<void> changePassword({required String currentPassword, required String newPassword}) async =>
+      throw const AppFailure.offline();
+
+  @override
+  Future<User> uploadAvatar({required List<int> bytes, required String fileName, required String mimeType}) async =>
+      throw const AppFailure.offline();
+
+  @override
+  Future<UserStats> getMyStats() async => throw const AppFailure.offline();
 
   @override
   Future<List<SecurityQuestion>> fetchSecurityQuestionCatalog() async =>

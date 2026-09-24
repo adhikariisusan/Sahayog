@@ -4,7 +4,10 @@ from app.models import User
 from app.schemas import GeocodeSuggestion
 from app.security import get_current_user
 from app.services import geocoding_service
-from app.services.geocoding_service import GeocodingNotConfiguredError, GeocodingUpstreamError
+from app.services.geocoding_service import (
+    GeocodingNotConfiguredError,
+    GeocodingUpstreamError,
+)
 
 router = APIRouter(tags=["geocode"])
 

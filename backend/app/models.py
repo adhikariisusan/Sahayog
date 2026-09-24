@@ -141,9 +141,10 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(unique=True, index=True)
     full_name: Mapped[str]
-    # Private by default — never returned by /users/me or any job/bid
-    # payload. Only GET /jobs/{id}/contact exposes it, and only once that
-    # job is COMPLETED (see app/services/contact_service.py).
+    # Private to everyone except the account's own owner (returned by
+    # GET /users/me) and, once a job is COMPLETED, its accepted provider
+    # (see app/services/contact_service.py). Never in ParticipantRead,
+    # /jobs, or /jobs/{id}/bids.
     phone_number: Mapped[str]
     # Nullable: a Google sign-in-only account has no password at all —
     # represented honestly here rather than filling this with an unusable

@@ -7,8 +7,8 @@ import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 
 /// Shown once, right after "Get Started" — establishes which of the two
 /// account types the user is creating/signing into, so AuthScreen never
-/// needs a hidden role dropdown. "I Need a Service" == CLIENT,
-/// "I'm a Service Provider" == PROVIDER; those exact labels are used
+/// needs a hidden role dropdown. "Find Help" == CLIENT,
+/// "Offer Services" == PROVIDER; those exact labels are used
 /// consistently through registration too.
 ///
 /// Redesigned 2026-09-24 to match a supplied reference layout: a fixed-
@@ -53,7 +53,7 @@ class RoleSelectionScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xxl),
               _RoleCard(
                 icon: Icons.home_rounded,
-                title: 'I Need a Service',
+                title: 'Find Help',
                 description:
                     'Find trusted people to help with your everyday needs — from home '
                     'repairs to cleaning, moving and more.',
@@ -68,7 +68,7 @@ class RoleSelectionScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               _RoleCard(
                 icon: Icons.handyman_rounded,
-                title: "I'm a Service Provider",
+                title: 'Offer Services',
                 description:
                     'Find local work, grow your skills and build your business with Sahayog.',
                 accent: context.colors.coin,

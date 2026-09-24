@@ -1,17 +1,31 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import SavedAddress, User
 from app.schemas import (
+    ChangePasswordRequest,
     SavedAddressCreate,
     SavedAddressRead,
     UserLocationUpdate,
     UserProfileUpdate,
     UserRead,
+    UserStatsRead,
 )
-from app.security import get_current_user
+from app.security import get_current_user, hash_password, verify_password
+from app.services.avatar_service import (
+    InvalidAvatarError,
+    build_avatar_storage_key,
+    validate_avatar,
+)
+from app.services.storage_service import (
+    StorageNotConfiguredError,
+    StorageUploadError,
+    public_url,
+    upload_object,
+)
+from app.services.user_stats_service import compute_stats
 
 router = APIRouter(tags=["users"])
 
@@ -41,6 +55,65 @@ def update_me(
     db.commit()
     db.refresh(current_user)
     return current_user
+
+
+@router.post("/users/me/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_my_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Requires the current password — unlike /auth/password-reset/*, which
+    exists precisely for someone who no longer has it. A Google-only account
+    (no `hashed_password` at all) can't use this path; `verify_password`
+    already treats a None hash as "wrong password", so it fails the same
+    way a mistyped one would rather than needing a special case here."""
+    if not verify_password(payload.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+
+
+@router.post("/users/me/avatar", response_model=UserRead)
+async def upload_my_avatar(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Replaces the picture other people see next to this account's name.
+    A single slot, not a gallery — unlike job attachments, a new upload
+    here replaces the old one rather than adding to it."""
+    content = await file.read()
+    mime_type = file.content_type or "application/octet-stream"
+    try:
+        validate_avatar(mime_type=mime_type, file_size_bytes=len(content))
+    except InvalidAvatarError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    storage_key = build_avatar_storage_key(user_id=current_user.id, mime_type=mime_type)
+    try:
+        upload_object(storage_key=storage_key, content=content, content_type=mime_type)
+    except StorageNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except StorageUploadError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    current_user.avatar_url = public_url(storage_key)
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.get("/users/me/stats", response_model=UserStatsRead)
+def get_my_stats(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> UserStatsRead:
+    """A role-shaped activity summary for the caller's own profile — a
+    provider's bid/hire/complete funnel, or a client's request history.
+    See app/services/user_stats_service.py."""
+    return UserStatsRead(**compute_stats(db, current_user))
 
 
 @router.put("/users/me/location", response_model=UserRead)

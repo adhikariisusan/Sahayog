@@ -8,22 +8,27 @@ import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/domain/entities/participant.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_attachment_gallery.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_avatar.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_text_field.dart';
 import 'package:sahayog_mobile/presentation/location/location_picker_screen.dart';
 import 'package:sahayog_mobile/presentation/location/location_providers.dart';
 import 'package:sahayog_mobile/presentation/location/saved_addresses_screen.dart';
+import 'package:sahayog_mobile/presentation/profile/profile_stats_section.dart';
 import 'package:sahayog_mobile/presentation/profile/security_questions_screen.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_services_screen.dart';
 import 'package:sahayog_mobile/presentation/rewards/wallet_screen.dart';
-import 'package:sahayog_mobile/presentation/settings/appearance_tile.dart';
 import 'package:sahayog_mobile/presentation/settings/settings_group.dart';
+import 'package:sahayog_mobile/presentation/settings/settings_screen.dart';
 
 /// Profile, organised as grouped sections rather than one long list, so
 /// account details, provider tools and support stay visually separate.
+///
+/// "Who you are and what you've done" — how the app *behaves* (password,
+/// notifications, theme, permissions) lives one level down, on
+/// [SettingsScreen], reached from the tile below.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -48,62 +53,21 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
-  /// Sets the picture other people see next to your name.
-  ///
-  /// A URL rather than a file picker: there is no object-storage upload
-  /// pipeline yet (the same reason job photo uploads are inert), and
-  /// pretending otherwise would be a control that looks like it works and
-  /// doesn't. The field it writes is real and is what the chat header reads.
-  Future<void> _showEditPictureDialog(
-    BuildContext context,
-    WidgetRef ref,
-    String? currentUrl,
-  ) async {
-    final controller = TextEditingController(text: currentUrl ?? '');
+  /// Sets the picture other people see next to your name — a real upload
+  /// (camera/gallery, via the same picker Job attachments use) rather than
+  /// pasting a URL, now that a real object-storage pipeline exists for it.
+  Future<void> _pickAndUploadAvatar(BuildContext context, WidgetRef ref) async {
+    final picked = await pickAttachmentSource(context);
+    if (picked == null || !context.mounted) return;
 
-    final result = await showDialog<String?>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Your profile picture'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'This is what clients and providers see next to your name in chat. '
-                'Leave it empty to show your initials instead.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              SahayogTextField(
-                labelText: 'Link to a picture',
-                hintText: 'https://...',
-                controller: controller,
-                keyboardType: TextInputType.url,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          SahayogPrimaryButton(
-            label: 'Save',
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-          ),
-        ],
-      ),
-    );
-
-    if (result == null) return;
     try {
-      await ref.read(userRepositoryProvider).updateMe(
-            avatarUrl: result.isEmpty ? null : result,
-            clearAvatar: result.isEmpty,
+      final bytes = await picked.readAsBytes();
+      await ref.read(userRepositoryProvider).uploadAvatar(
+            bytes: bytes,
+            fileName: picked.name,
+            mimeType: picked.mimeType ?? 'image/jpeg',
           );
       ref.invalidate(currentUserProvider);
-      // Anywhere the other side sees this person is served by the backend,
-      // so those refetch on their own next time they load.
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Profile picture updated.')));
@@ -169,86 +133,104 @@ class ProfileScreen extends ConsumerWidget {
                   children: [
                     AppSurface(
                       padding: const EdgeInsets.all(AppSpacing.xl),
-                      child: Row(
+                      child: Column(
                         children: [
-                          // The same avatar the other party sees in a chat
-                          // header, shown here so a person can tell what they
-                          // look like to the people they work with.
-                          InkWell(
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: () => _showEditPictureDialog(context, ref, user.avatarUrl),
-                            child: Stack(
-                              clipBehavior: Clip.none,
+                          Row(
+                            children: [
+                              // The same avatar the other party sees in a chat
+                              // header, shown here so a person can tell what
+                              // they look like to the people they work with.
+                              InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => _pickAndUploadAvatar(context, ref),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    SahayogAvatar(
+                                      participant: Participant(
+                                        id: user.id,
+                                        fullName: user.fullName,
+                                        role: user.role,
+                                        avatarUrl: user.avatarUrl,
+                                      ),
+                                      size: 60,
+                                    ),
+                                    Positioned(
+                                      right: -2,
+                                      bottom: -2,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: context.colors.primary,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: context.colors.surface, width: 2),
+                                        ),
+                                        child: Icon(
+                                          Icons.camera_alt_rounded,
+                                          size: 11,
+                                          color: context.colors.onPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.lg),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      user.fullName,
+                                      style: Theme.of(context).textTheme.titleLarge,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      user.email,
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: context.colors.primarySoft,
+                                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                                      ),
+                                      child: Text(
+                                        user.isProvider ? 'Provider' : 'Client',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: context.colors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (user.phoneNumber.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.lg),
+                            Divider(height: 1, color: context.colors.borderSoft),
+                            const SizedBox(height: AppSpacing.md),
+                            Row(
                               children: [
-                                SahayogAvatar(
-                                  participant: Participant(
-                                    id: user.id,
-                                    fullName: user.fullName,
-                                    role: user.role,
-                                    avatarUrl: user.avatarUrl,
-                                  ),
-                                  size: 60,
-                                ),
-                                Positioned(
-                                  right: -2,
-                                  bottom: -2,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: context.colors.primary,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: context.colors.surface, width: 2),
-                                    ),
-                                    child: Icon(
-                                      Icons.edit_rounded,
-                                      size: 11,
-                                      color: context.colors.onPrimary,
-                                    ),
-                                  ),
-                                ),
+                                Icon(Icons.phone_outlined, size: 16, color: context.colors.textMuted),
+                                const SizedBox(width: AppSpacing.sm),
+                                Text(user.phoneNumber, style: Theme.of(context).textTheme.bodyMedium),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: AppSpacing.lg),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  user.fullName,
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  user.email,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: context.colors.primarySoft,
-                                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                                  ),
-                                  child: Text(
-                                    user.isProvider ? 'Provider' : 'Client',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: context.colors.primary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
+                    const SettingsGroupLabel('Your activity'),
+                    const ProfileStatsSection(),
                     if (user.isProvider) ...[
                       const SettingsGroupLabel('Your work'),
                       SettingsGroup(
@@ -316,8 +298,18 @@ class ProfileScreen extends ConsumerWidget {
                         ],
                       ),
                     ],
-                    const SettingsGroupLabel('Appearance'),
-                    const SettingsGroup(children: [AppearanceTile()]),
+                    const SettingsGroupLabel('App'),
+                    SettingsGroup(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.settings_outlined,
+                          title: 'Settings',
+                          subtitle: 'Password, notifications, permissions, theme',
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                        ),
+                      ],
+                    ),
                     // Help/Privacy/Terms deliberately removed (2026-09-23):
                     // none had real content behind them — every tap just
                     // showed "isn't available yet." A settings row that

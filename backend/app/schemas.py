@@ -22,14 +22,24 @@ class UserRead(BaseModel):
     id: int
     email: str
     full_name: str
+    # Safe here specifically because this is the account's own owner
+    # reading their own field back — contact_service's gating is about
+    # exposing it to someone ELSE (a hired provider, only once a job is
+    # done). It is still never included in ParticipantRead, /jobs, or
+    # /jobs/{id}/bids.
+    phone_number: str
     role: UserRole
     avatar_url: str | None = None
     # So the client can decide whether to show admin-only screens/entry
     # points. Every admin route still checks this server-side too — this
     # is a UI hint, never itself a grant of access.
     is_admin: bool = False
-    # Deliberately no phone_number here — see app/services/contact_service.py
-    # for the only path that ever returns it.
+    # Only ever non-null/non-zero for a PROVIDER — see User.rating_avg.
+    rating_avg: float | None = None
+    rating_count: int = 0
+    # Only ever non-zero for a PROVIDER — see User.jobs_completed_count.
+    jobs_completed_count: int = 0
+    created_at: datetime.datetime
 
 
 class ParticipantRead(BaseModel):
@@ -62,6 +72,32 @@ class UserProfileUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)
     # Null clears the picture; omitting the field leaves it alone.
     avatar_url: str | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    # No min_length here — RegisterRequest.password has none either; the
+    # mobile form is where password strength is actually enforced today.
+    new_password: str
+
+
+class UserStatsRead(BaseModel):
+    """A role-shaped activity summary for the caller's own profile — never
+    fields that don't apply to their role (kept at their zero/null default
+    instead), same convention ParticipantRead already uses for
+    provider-only fields."""
+
+    role: UserRole
+    # Provider-only.
+    jobs_bid_count: int = 0
+    jobs_accepted_count: int = 0
+    jobs_completed_count: int = 0
+    rating_avg: float | None = None
+    rating_count: int = 0
+    # Client-only.
+    jobs_posted_count: int = 0
+    jobs_closed_count: int = 0
+    active_requests_count: int = 0
 
 
 class UserLocationUpdate(BaseModel):
