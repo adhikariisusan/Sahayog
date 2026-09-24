@@ -121,6 +121,7 @@ from app.services.contact_service import (
     ContactNotAvailableError,
     get_client_contact_for_provider,
 )
+from app.services.email_service import EmailNotConfiguredError, EmailSendError
 from app.services.geocoding_service import (
     GeocodingNotConfiguredError,
     GeocodingUpstreamError,
@@ -155,6 +156,11 @@ from app.services.notification_service import (
     unread_count,
     unread_counts_by_job,
 )
+from app.services.password_reset_service import (
+    PasswordResetNotAllowedError,
+    confirm_reset,
+    request_reset,
+)
 from app.services.payment_service import (
     DisputeNotAllowedError,
     PaymentNotAllowedError,
@@ -163,12 +169,6 @@ from app.services.payment_service import (
     get_payment,
     raise_dispute,
     resolve_dispute,
-)
-from app.services.email_service import EmailNotConfiguredError, EmailSendError
-from app.services.password_reset_service import (
-    PasswordResetNotAllowedError,
-    confirm_reset,
-    request_reset,
 )
 from app.services.rating_service import RatingNotAllowedError, rate_provider
 from app.services.reward_service import (
