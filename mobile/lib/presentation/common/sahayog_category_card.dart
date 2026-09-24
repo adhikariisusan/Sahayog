@@ -58,6 +58,157 @@ class SahayogCategoryCard extends StatelessWidget {
   }
 }
 
+/// A compact, scannable row card for a dense "browse all services" list —
+/// icon tile, name, one-line subtitle, trailing chevron. Two of these sit
+/// side by side per row (see `Responsive`'s 2-column grids), which is why
+/// it stays a tight horizontal row rather than `SahayogCategoryCard`'s
+/// taller stacked layout.
+class SahayogCompactCategoryCard extends StatelessWidget {
+  const SahayogCompactCategoryCard({super.key, required this.category, required this.onTap});
+
+  final Category category;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final accent = categoryAccentColorFor(context, category.slug);
+
+    return AppSurface(
+      onTap: onTap,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      border: Border.all(color: c.borderSoft),
+      child: Row(
+        children: [
+          CategoryGlyph(slug: category.slug, size: 40),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  category.name,
+                  style: Theme.of(context).textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (category.description != null) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    category.description!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(color: accent.withValues(alpha: 0.14), shape: BoxShape.circle),
+            child: Icon(Icons.chevron_right_rounded, color: accent, size: 16),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A section header above a group of [SahayogCompactCategoryCard]s in the
+/// "All Services" list — a leading glyph plus a title/subtitle pair, the
+/// same shape `SahayogSectionHeader` uses without its "View all" action
+/// (there is nothing to page to; the whole group is already on screen).
+class SahayogCategoryGroupHeader extends StatelessWidget {
+  const SahayogCategoryGroupHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return Row(
+      children: [
+        Icon(icon, color: c.primary, size: 20),
+        const SizedBox(width: AppSpacing.sm),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A large hero card for the "Popular Services" rail — a bigger glyph over
+/// a tinted panel, name and subtitle. Vector-only (no photographic
+/// background), matching this codebase's existing illustration approach —
+/// see `sahayog_illustrations.dart`'s docstring on why.
+class SahayogFeaturedServiceCard extends StatelessWidget {
+  const SahayogFeaturedServiceCard({super.key, required this.category, required this.onTap});
+
+  final Category category;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = categoryAccentColorFor(context, category.slug);
+
+    return Expanded(
+      child: AppSurface(
+        onTap: onTap,
+        radius: AppRadius.lg,
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        color: accent.withValues(alpha: 0.1),
+        border: Border.all(color: accent.withValues(alpha: 0.22)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: AppRadius.mdAll),
+              child: Icon(iconForCategorySlug(category.slug), color: accent, size: 24),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              category.name,
+              style: Theme.of(context).textTheme.titleSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (category.description != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                category.description!,
+                style: Theme.of(context).textTheme.bodySmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A surface that dips slightly on press, so a tap feels acknowledged before
 /// the next screen arrives.
 class _PressableSurface extends StatefulWidget {

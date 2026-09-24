@@ -109,7 +109,7 @@ class SahayogDestructiveButton extends StatelessWidget {
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         backgroundColor: filled ? c.error : c.error.withValues(alpha: 0.06),
-        foregroundColor: filled ? Colors.white : c.error,
+        foregroundColor: filled ? c.onError : c.error,
         side: BorderSide(color: c.error.withValues(alpha: filled ? 1 : 0.35)),
         minimumSize: Size.fromHeight(compact ? 44 : 52),
         padding: EdgeInsets.symmetric(horizontal: compact ? AppSpacing.lg : AppSpacing.xl),
@@ -124,7 +124,7 @@ class SahayogDestructiveButton extends StatelessWidget {
         label: label,
         icon: icon,
         isLoading: false,
-        color: filled ? Colors.white : c.error,
+        color: filled ? c.onError : c.error,
       ),
     );
   }

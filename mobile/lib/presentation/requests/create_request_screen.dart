@@ -723,7 +723,7 @@ class _ChoicePill extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : context.colors.textSecondary,
+            color: selected ? context.colors.onPrimary : context.colors.textSecondary,
             fontSize: 13.5,
             fontWeight: FontWeight.w500,
           ),

@@ -104,5 +104,11 @@ void main() {
         expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
       }
     });
+
+    test('a filled destructive button label is readable on its own fill', () {
+      for (final c in [SahayogColors.light, SahayogColors.dark]) {
+        expect(contrast(c.onError, c.error), greaterThanOrEqualTo(4.5));
+      }
+    });
   });
 }

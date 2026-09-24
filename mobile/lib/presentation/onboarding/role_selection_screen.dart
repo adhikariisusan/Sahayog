@@ -58,6 +58,7 @@ class RoleSelectionScreen extends StatelessWidget {
                     'Find trusted people to help with your everyday needs — from home '
                     'repairs to cleaning, moving and more.',
                 accent: context.colors.primary,
+                onAccent: context.colors.onPrimary,
                 tint: context.colors.primarySoft,
                 cornerMotif: Icons.home_rounded,
                 onTap: () => Navigator.of(context).push(
@@ -71,6 +72,7 @@ class RoleSelectionScreen extends StatelessWidget {
                 description:
                     'Find local work, grow your skills and build your business with Sahayog.',
                 accent: context.colors.coin,
+                onAccent: Colors.white,
                 tint: context.colors.coin.withValues(alpha: 0.14),
                 cornerMotif: Icons.engineering_rounded,
                 onTap: () => Navigator.of(context).push(
@@ -91,6 +93,7 @@ class _RoleCard extends StatelessWidget {
     required this.title,
     required this.description,
     required this.accent,
+    required this.onAccent,
     required this.tint,
     required this.cornerMotif,
     required this.onTap,
@@ -100,6 +103,9 @@ class _RoleCard extends StatelessWidget {
   final String title;
   final String description;
   final Color accent;
+
+  /// Text/icon color for content sitting directly on [accent].
+  final Color onAccent;
   final Color tint;
   final IconData cornerMotif;
   final VoidCallback onTap;
@@ -169,7 +175,7 @@ class _RoleCard extends StatelessWidget {
                       onPressed: onTap,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: accent,
-                        foregroundColor: Colors.white,
+                        foregroundColor: onAccent,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
                         shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),

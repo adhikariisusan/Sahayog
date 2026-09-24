@@ -21,6 +21,10 @@ abstract class Responsive {
   /// Fixed cell height, so a card can never grow with the window.
   static const double categoryCellHeight = 142;
 
+  /// Fixed cell height for a dense row-style card (icon + name + chevron)
+  /// rather than the taller stacked [categoryCellHeight] card.
+  static const double compactCellHeight = 76;
+
   /// Constrains and centres a phone-shaped column on wide screens.
   static Widget constrain(Widget child, {double? maxWidth}) => Center(
         child: ConstrainedBox(
@@ -49,5 +53,15 @@ abstract class Responsive {
         mainAxisSpacing: spacing,
         crossAxisSpacing: spacing,
         mainAxisExtent: categoryCellHeight,
+      );
+
+  /// Same column-fitting rule as [categoryGrid], for the shorter row-style
+  /// compact cards.
+  static SliverGridDelegate compactGrid({double spacing = 12}) =>
+      SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: gridCellExtent,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
+        mainAxisExtent: compactCellHeight,
       );
 }
