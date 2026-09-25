@@ -575,6 +575,14 @@ phase, not before starting any of the others:
 
 ## Session Notes
 
+- 2026-09-24: Fixed a CI failure in GitHub Actions run `35954686681`,
+  job `Backend (pytest)` (`107490374515`). Root cause was a Ruff
+  `I001` import-order violation in `backend/app/main.py` introduced by
+  newly added service imports. Applied the minimal fix by reordering the
+  affected imports to Ruff's expected grouping/order (no logic changes),
+  then re-ran backend checks (`ruff`, `mypy`, and targeted `pytest`) to
+  confirm the pipeline-critical backend steps are green again.
+
 - 2026-09-14 (earliest item this day): User reported "No internet
   connection. Check your network and try again." on login, despite the
   backend being up. Traced the real login/network path first rather than
