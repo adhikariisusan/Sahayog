@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.models import (
     BidStatus,
     CoinTransactionType,
+    DevicePlatform,
     DisputeResolution,
     JobStatus,
     NotificationType,
@@ -79,6 +80,23 @@ class ChangePasswordRequest(BaseModel):
     # No min_length here — RegisterRequest.password has none either; the
     # mobile form is where password strength is actually enforced today.
     new_password: str
+
+
+class DeviceTokenRegister(BaseModel):
+    token: str
+    platform: DevicePlatform
+
+
+class DeviceTokenUnregister(BaseModel):
+    token: str
+
+
+class DeleteAccountRequest(BaseModel):
+    # Optional: a Google-only account (no hashed_password at all) has
+    # nothing to confirm with — the route treats that case as already
+    # confirmed by the session token itself, same reasoning login() already
+    # applies to a None hash.
+    password: str | None = None
 
 
 class UserStatsRead(BaseModel):

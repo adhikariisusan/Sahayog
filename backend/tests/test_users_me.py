@@ -199,3 +199,155 @@ class TestUserStats:
         response = client.get("/users/me/stats")
 
         assert response.status_code == 401
+
+
+class TestDeleteAccount:
+    def test_wrong_password_is_rejected(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT", password="real-pass")
+
+        response = client.post("/users/me/delete", json={"password": "wrong"}, headers=headers)
+
+        assert response.status_code == 400
+        # The account is untouched — still reachable with the real password.
+        assert client.post("/login", json={"email": "client@example.com", "password": "real-pass"}).status_code == 200
+
+    def test_correct_password_deletes_the_account(self, client, register) -> None:
+        headers = register("client@example.com", role="CLIENT", password="real-pass", full_name="Real Name")
+
+        response = client.post("/users/me/delete", json={"password": "real-pass"}, headers=headers)
+        assert response.status_code == 204
+
+        # The old token is dead — decode_access_token looks up by email, and
+        # the email is gone.
+        assert client.get("/users/me", headers=headers).status_code == 401
+        # Can't log back in with the old email/password either.
+        assert client.post("/login", json={"email": "client@example.com", "password": "real-pass"}).status_code == 401
+
+    def test_anonymizes_the_row_rather_than_deleting_it(self, client, register, db_session) -> None:
+        from sqlalchemy import text as sql_text
+
+        headers = register("client@example.com", role="CLIENT", password="real-pass", full_name="Real Name")
+        client.post("/users/me/delete", json={"password": "real-pass"}, headers=headers)
+
+        row = db_session.execute(
+            sql_text("SELECT full_name, email, phone_number, is_deleted, hashed_password FROM users WHERE full_name = 'Deleted User'")
+        ).mappings().one()
+        assert row["email"] != "client@example.com"
+        assert row["email"].startswith("deleted-")
+        assert row["phone_number"] == ""
+        assert row["is_deleted"] is True
+        assert row["hashed_password"] is None
+
+    def test_cancels_the_clients_open_jobs(self, client, register, db_session) -> None:
+        from sqlalchemy import text as sql_text
+
+        headers = register("client@example.com", role="CLIENT", password="real-pass")
+        job = _create_published_job(client, headers)
+
+        client.post("/users/me/delete", json={"password": "real-pass"}, headers=headers)
+
+        # The old token is dead once the account is deleted (see the other
+        # tests), so read the result straight from the database rather than
+        # through a route gated by "am I this job's client".
+        status_after = db_session.execute(
+            sql_text("SELECT status FROM jobs WHERE id = :id"), {"id": job["id"]}
+        ).scalar_one()
+        assert status_after == "CANCELLED"
+
+    def test_withdraws_the_providers_pending_bids(self, client, register) -> None:
+        client_headers = register("client@example.com", role="CLIENT")
+        provider_headers = register("provider@example.com", role="PROVIDER", password="real-pass")
+        job = _create_published_job(client, client_headers)
+        bid = client.post(f"/jobs/{job['id']}/bids", json={"amount": "1200.00"}, headers=provider_headers).json()
+
+        client.post("/users/me/delete", json={"password": "real-pass"}, headers=provider_headers)
+
+        bids_after = client.get(f"/jobs/{job['id']}/bids", headers=client_headers).json()
+        assert bids_after[0]["status"] == "WITHDRAWN"
+
+    def test_google_only_account_needs_no_password(self, client, register, db_session) -> None:
+        from sqlalchemy import text as sql_text
+
+        headers = register("google-only@example.com", role="CLIENT")
+        db_session.execute(
+            sql_text("UPDATE users SET hashed_password = NULL WHERE email = 'google-only@example.com'")
+        )
+        db_session.commit()
+
+        response = client.post("/users/me/delete", json={}, headers=headers)
+
+        assert response.status_code == 204
+
+    def test_requires_authentication(self, client) -> None:
+        response = client.post("/users/me/delete", json={"password": "x"})
+
+        assert response.status_code == 401
+
+
+class TestDeviceTokens:
+    def test_registers_a_new_token(self, client, register, db_session) -> None:
+        from sqlalchemy import text as sql_text
+
+        headers = register("client@example.com", role="CLIENT")
+
+        response = client.post(
+            "/users/me/device-tokens", json={"token": "abc123", "platform": "ANDROID"}, headers=headers
+        )
+
+        assert response.status_code == 204
+        row = db_session.execute(
+            sql_text("SELECT platform FROM device_tokens WHERE token = 'abc123'")
+        ).scalar_one()
+        assert row == "ANDROID"
+
+    def test_reregistering_the_same_token_for_a_different_user_reassigns_it(
+        self, client, register, db_session
+    ) -> None:
+        from sqlalchemy import text as sql_text
+
+        first_headers = register("first@example.com", role="CLIENT")
+        second_headers = register("second@example.com", role="CLIENT")
+
+        client.post("/users/me/device-tokens", json={"token": "shared-device", "platform": "ANDROID"}, headers=first_headers)
+        response = client.post(
+            "/users/me/device-tokens", json={"token": "shared-device", "platform": "ANDROID"}, headers=second_headers
+        )
+
+        assert response.status_code == 204
+        count = db_session.execute(
+            sql_text("SELECT count(*) FROM device_tokens WHERE token = 'shared-device'")
+        ).scalar_one()
+        assert count == 1  # reassigned, not duplicated
+
+    def test_unregister_removes_the_token(self, client, register, db_session) -> None:
+        from sqlalchemy import text as sql_text
+
+        headers = register("client@example.com", role="CLIENT")
+        client.post("/users/me/device-tokens", json={"token": "abc123", "platform": "IOS"}, headers=headers)
+
+        response = client.post("/users/me/device-tokens/unregister", json={"token": "abc123"}, headers=headers)
+
+        assert response.status_code == 204
+        count = db_session.execute(
+            sql_text("SELECT count(*) FROM device_tokens WHERE token = 'abc123'")
+        ).scalar_one()
+        assert count == 0
+
+    def test_unregister_cannot_remove_someone_elses_token(self, client, register, db_session) -> None:
+        from sqlalchemy import text as sql_text
+
+        owner_headers = register("owner@example.com", role="CLIENT")
+        other_headers = register("other@example.com", role="CLIENT")
+        client.post("/users/me/device-tokens", json={"token": "abc123", "platform": "IOS"}, headers=owner_headers)
+
+        client.post("/users/me/device-tokens/unregister", json={"token": "abc123"}, headers=other_headers)
+
+        count = db_session.execute(
+            sql_text("SELECT count(*) FROM device_tokens WHERE token = 'abc123'")
+        ).scalar_one()
+        assert count == 1  # untouched
+
+    def test_requires_authentication(self, client) -> None:
+        response = client.post("/users/me/device-tokens", json={"token": "x", "platform": "ANDROID"})
+
+        assert response.status_code == 401

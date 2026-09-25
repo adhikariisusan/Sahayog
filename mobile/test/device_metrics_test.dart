@@ -168,7 +168,7 @@ void main() {
       // test's actual subject is the keyboard/picker interaction below, not
       // how the tap that opens it was delivered.
       await tester.scrollUntilVisible(find.text('My location'), 300, scrollable: find.byType(Scrollable).first);
-      tester.widget<SettingsTile>(find.widgetWithText(SettingsTile, 'My location')).onTap();
+      tester.widget<SettingsTile>(find.widgetWithText(SettingsTile, 'My location')).onTap!();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 

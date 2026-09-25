@@ -32,6 +32,16 @@ class UserRepositoryImpl implements UserRepository {
   Future<UserStats> getMyStats() => _remoteDataSource.fetchStats();
 
   @override
+  Future<void> deleteAccount({String? password}) => _remoteDataSource.deleteAccount(password: password);
+
+  @override
+  Future<void> registerDeviceToken({required String token, required String platform}) =>
+      _remoteDataSource.registerDeviceToken(token: token, platform: platform);
+
+  @override
+  Future<void> unregisterDeviceToken(String token) => _remoteDataSource.unregisterDeviceToken(token);
+
+  @override
   Future<List<SecurityQuestion>> fetchSecurityQuestionCatalog() =>
       _remoteDataSource.fetchSecurityQuestionCatalog();
 

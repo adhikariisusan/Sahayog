@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/push_notification_service.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
@@ -146,6 +147,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   /// AuthGate's reactive tree.
   void _completeAuthSuccess({required bool isNewProviderAccount}) {
     resetSessionScopedProviders(ref.container);
+    // Best-effort, fire-and-forget: registering this device for push
+    // shouldn't delay landing on the home screen, and a failure here must
+    // never block a successful sign-in.
+    ref.read(pushNotificationServiceProvider).registerCurrentToken(ref);
     if (!mounted) return;
     if (isNewProviderAccount) {
       // A new provider chooses their services as part of signing up, so

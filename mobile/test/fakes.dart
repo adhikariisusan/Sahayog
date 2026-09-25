@@ -182,6 +182,31 @@ class FakeUserRepository implements UserRepository {
     return stats;
   }
 
+  /// Set to make the next `deleteAccount` call fail with any error.
+  Object? deleteAccountFailure;
+  String? lastDeleteAccountPassword;
+  bool accountWasDeleted = false;
+
+  @override
+  Future<void> deleteAccount({String? password}) async {
+    if (deleteAccountFailure != null) throw deleteAccountFailure!;
+    lastDeleteAccountPassword = password;
+    accountWasDeleted = true;
+  }
+
+  String? lastRegisteredDeviceToken;
+  String? lastUnregisteredDeviceToken;
+
+  @override
+  Future<void> registerDeviceToken({required String token, required String platform}) async {
+    lastRegisteredDeviceToken = token;
+  }
+
+  @override
+  Future<void> unregisterDeviceToken(String token) async {
+    lastUnregisteredDeviceToken = token;
+  }
+
   List<({String questionId, String answer})>? lastSetSecurityAnswers;
 
   @override
@@ -831,6 +856,16 @@ class FailingUserRepository implements UserRepository {
 
   @override
   Future<UserStats> getMyStats() async => throw const AppFailure.offline();
+
+  @override
+  Future<void> deleteAccount({String? password}) async => throw const AppFailure.offline();
+
+  @override
+  Future<void> registerDeviceToken({required String token, required String platform}) async =>
+      throw const AppFailure.offline();
+
+  @override
+  Future<void> unregisterDeviceToken(String token) async => throw const AppFailure.offline();
 
   @override
   Future<List<SecurityQuestion>> fetchSecurityQuestionCatalog() async =>

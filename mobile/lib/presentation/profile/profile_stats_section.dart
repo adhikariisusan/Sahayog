@@ -87,14 +87,20 @@ class _StatsGrid extends StatelessWidget {
             ),
           ];
 
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: AppSpacing.md,
-      crossAxisSpacing: AppSpacing.md,
-      childAspectRatio: 1.15,
-      children: [for (final tile in tiles) _StatTile(data: tile)],
+    return AppSurface(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg, horizontal: AppSpacing.sm),
+      child: Row(
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i != 0)
+              SizedBox(
+                height: 40,
+                child: VerticalDivider(width: 1, thickness: 1, color: context.colors.borderSoft),
+              ),
+            Expanded(child: _StatTile(data: tiles[i])),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -115,34 +121,32 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSurface(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: data.color.withValues(alpha: 0.14), borderRadius: AppRadius.smAll),
-            child: Icon(data.icon, color: data.color, size: 17),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            data.value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            data.label,
-            style: Theme.of(context).textTheme.bodySmall,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: data.color.withValues(alpha: 0.14), shape: BoxShape.circle),
+          child: Icon(data.icon, color: data.color, size: 18),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          data.value,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          data.label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }
@@ -153,27 +157,22 @@ class _StatsGridSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SahayogShimmerScope(
-      child: GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: AppSpacing.md,
-        crossAxisSpacing: AppSpacing.md,
-        childAspectRatio: 1.15,
-        children: List.generate(
-          4,
-          (index) => AppSurface(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: const [
-                SahayogSkeletonBox(width: 32, height: 32, radius: AppRadius.sm),
-                SizedBox(height: AppSpacing.sm),
-                SahayogSkeletonBox(width: 40, height: 20),
-                SizedBox(height: 4),
-                SahayogSkeletonBox(width: 70, height: 12),
-              ],
+      child: AppSurface(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg, horizontal: AppSpacing.sm),
+        child: Row(
+          children: List.generate(
+            3,
+            (index) => Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  SahayogSkeletonBox(width: 36, height: 36, radius: 18),
+                  SizedBox(height: AppSpacing.sm),
+                  SahayogSkeletonBox(width: 40, height: 20),
+                  SizedBox(height: 4),
+                  SahayogSkeletonBox(width: 60, height: 12),
+                ],
+              ),
             ),
           ),
         ),

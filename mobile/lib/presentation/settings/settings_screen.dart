@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/user.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
+import 'package:sahayog_mobile/presentation/auth/auth_providers.dart';
+import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_attachment_gallery.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_button.dart';
@@ -93,6 +96,72 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  /// Permanently deletes the account. A single dialog carries both the
+  /// warning and the password confirmation — the app's other destructive
+  /// actions (log out, cancel a job) are already a single confirm dialog,
+  /// not a multi-step wizard, so this matches that rather than adding
+  /// extra friction the app doesn't use anywhere else.
+  Future<void> _confirmAndDeleteAccount(BuildContext context, WidgetRef ref) async {
+    final passwordController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'This permanently deletes your account and cannot be undone. '
+                  'Any requests you have open will be cancelled, or any open offers '
+                  'you have made will be withdrawn.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                SahayogTextField(
+                  labelText: 'Password',
+                  hintText: 'Leave blank if you signed in with Google',
+                  controller: passwordController,
+                  icon: Icons.lock_outline,
+                  obscureText: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          SahayogDestructiveButton(
+            label: 'Delete My Account',
+            filled: true,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      final password = passwordController.text;
+      await ref.read(userRepositoryProvider).deleteAccount(password: password.isEmpty ? null : password);
+      if (!context.mounted) return;
+      // The account no longer exists server-side — same session teardown
+      // as a normal logout, so AuthGate swaps back to the sign-in screen.
+      await ref.read(authRepositoryProvider).logout();
+      resetSessionScopedProviders(ref.container);
+    } catch (error) {
+      if (context.mounted) {
+        final message = error is AppFailure ? error.message : 'Unable to delete your account. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final userAsync = ref.watch(currentUserProvider);
@@ -123,6 +192,16 @@ class SettingsScreen extends ConsumerWidget {
                           onTap: () => _showEditNameDialog(context, ref, user),
                         ),
                         SettingsTile(
+                          icon: Icons.email_outlined,
+                          title: 'Email',
+                          subtitle: user.email,
+                        ),
+                        SettingsTile(
+                          icon: Icons.phone_outlined,
+                          title: 'Phone number',
+                          subtitle: user.phoneNumber.isEmpty ? 'Not set' : user.phoneNumber,
+                        ),
+                        SettingsTile(
                           icon: Icons.image_outlined,
                           title: 'Change profile picture',
                           subtitle: 'Update the picture others see',
@@ -143,6 +222,33 @@ class SettingsScreen extends ConsumerWidget {
                     const SettingsGroup(children: [LocationPermissionTile()]),
                     const SettingsGroupLabel('Appearance'),
                     const SettingsGroup(children: [AppearanceTile()]),
+                    const SizedBox(height: AppSpacing.xxl),
+                    // Deliberately set apart from every other group above —
+                    // its own red-tinted card, not just a red row inside a
+                    // normal SettingsGroup — so it reads as a different
+                    // kind of action, not one more setting to tap through.
+                    Text('DANGER ZONE', style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                      color: context.colors.error,
+                    )),
+                    const SizedBox(height: AppSpacing.sm),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: context.colors.error.withValues(alpha: 0.06),
+                        borderRadius: AppRadius.cardAll,
+                        border: Border.all(color: context.colors.error.withValues(alpha: 0.3)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: SettingsTile(
+                        icon: Icons.delete_forever_outlined,
+                        title: 'Delete Account',
+                        subtitle: 'Permanently delete your account and data',
+                        destructive: true,
+                        onTap: () => _confirmAndDeleteAccount(context, ref),
+                      ),
+                    ),
                   ],
                 ),
                 loading: () => const SahayogLoadingState(),

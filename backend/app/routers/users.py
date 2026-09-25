@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import SavedAddress, User
+from app.models import DeviceToken, SavedAddress, User
 from app.schemas import (
     ChangePasswordRequest,
+    DeleteAccountRequest,
+    DeviceTokenRegister,
+    DeviceTokenUnregister,
     SavedAddressCreate,
     SavedAddressRead,
     UserLocationUpdate,
@@ -14,6 +17,7 @@ from app.schemas import (
     UserStatsRead,
 )
 from app.security import get_current_user, hash_password, verify_password
+from app.services.account_deletion_service import delete_account
 from app.services.avatar_service import (
     InvalidAvatarError,
     build_avatar_storage_key,
@@ -75,6 +79,26 @@ def change_my_password(
     db.commit()
 
 
+@router.post("/users/me/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    payload: DeleteAccountRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Permanently deletes (anonymizes) the caller's account — see
+    app/services/account_deletion_service.py for exactly what that means
+    and why it isn't a hard row delete. Irreversible: once committed, there
+    is no "undo" and no way back into this account."""
+    needs_password = current_user.hashed_password is not None
+    if needs_password and (
+        payload.password is None or not verify_password(payload.password, current_user.hashed_password)
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Incorrect password")
+
+    delete_account(db, current_user)
+    db.commit()
+
+
 @router.post("/users/me/avatar", response_model=UserRead)
 async def upload_my_avatar(
     file: UploadFile = File(...),
@@ -114,6 +138,39 @@ def get_my_stats(
     provider's bid/hire/complete funnel, or a client's request history.
     See app/services/user_stats_service.py."""
     return UserStatsRead(**compute_stats(db, current_user))
+
+
+@router.post("/users/me/device-tokens", status_code=status.HTTP_204_NO_CONTENT)
+def register_my_device_token(
+    payload: DeviceTokenRegister,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Registers this install for push notifications. `token` is globally
+    unique (see DeviceToken's docstring) — re-registering a token already
+    on file, for this account or a different one, just repoints it rather
+    than erroring, so a re-login or a shared device reassigns it cleanly."""
+    existing = db.scalar(select(DeviceToken).where(DeviceToken.token == payload.token))
+    if existing is not None:
+        existing.user_id = current_user.id
+        existing.platform = payload.platform
+    else:
+        db.add(DeviceToken(user_id=current_user.id, token=payload.token, platform=payload.platform))
+    db.commit()
+
+
+@router.post("/users/me/device-tokens/unregister", status_code=status.HTTP_204_NO_CONTENT)
+def unregister_my_device_token(
+    payload: DeviceTokenUnregister,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Called on logout, so a device that signs into a different account
+    next doesn't keep receiving this one's pushes in the meantime."""
+    db.execute(
+        delete(DeviceToken).where(DeviceToken.token == payload.token, DeviceToken.user_id == current_user.id)
+    )
+    db.commit()
 
 
 @router.put("/users/me/location", response_model=UserRead)

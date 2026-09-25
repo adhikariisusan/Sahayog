@@ -85,5 +85,15 @@
 	<string>Sahayog needs access to your camera so you can take a picture to attach to your job.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Sahayog uses your location so you can set a job's location with one tap instead of searching for it.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<!-- Push notifications: without this, iOS never wakes the app to
+		     hand off a push while it's backgrounded or terminated. See
+		     Runner.entitlements for the other required half
+		     (aps-environment) — still not sufficient on its own without an
+		     APNs key uploaded to the Firebase console (see
+		     PushNotificationService's docstring). -->
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

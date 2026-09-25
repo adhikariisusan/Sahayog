@@ -68,7 +68,7 @@ class SettingsTile extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.onTap,
+    this.onTap,
     this.subtitle,
     this.trailing,
     this.destructive = false,
@@ -77,7 +77,10 @@ class SettingsTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  final VoidCallback onTap;
+
+  /// Null for a plain informational row (e.g. a read-only Email/Phone
+  /// display) — no chevron, no ink response, since there's nothing to tap.
+  final VoidCallback? onTap;
   final Widget? trailing;
   final bool destructive;
 
@@ -86,49 +89,50 @@ class SettingsTile extends StatelessWidget {
     final c = context.colors;
     final tint = destructive ? c.error : c.primary;
 
+    final content = Padding(
+      // 44pt minimum target comes from the vertical padding plus the
+      // 36pt glyph, so it holds even at larger text sizes.
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.1),
+              borderRadius: AppRadius.smAll,
+            ),
+            child: Icon(icon, color: tint, size: 18),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyLarge
+                      ?.copyWith(color: destructive ? c.error : c.textPrimary),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 1),
+                  Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ],
+            ),
+          ),
+          trailing ?? (onTap != null ? Icon(Icons.chevron_right_rounded, color: c.textMuted, size: 20) : const SizedBox.shrink()),
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+
     return Material(
       type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          // 44pt minimum target comes from the vertical padding plus the
-          // 36pt glyph, so it holds even at larger text sizes.
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.1),
-                  borderRadius: AppRadius.smAll,
-                ),
-                child: Icon(icon, color: tint, size: 18),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyLarge
-                          ?.copyWith(color: destructive ? c.error : c.textPrimary),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 1),
-                      Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ],
-                ),
-              ),
-              trailing ?? Icon(Icons.chevron_right_rounded, color: c.textMuted, size: 20),
-            ],
-          ),
-        ),
-      ),
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }

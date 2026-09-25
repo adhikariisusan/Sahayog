@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/push_notification_service.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/presentation/admin/admin_disputes_screen.dart';
@@ -102,6 +103,8 @@ class ProfileScreen extends ConsumerWidget {
     );
     if (confirmed != true) return;
 
+    // Before the auth token is cleared below — unregistering needs it.
+    await ref.read(pushNotificationServiceProvider).unregisterCurrentToken(ref);
     await ref.read(authRepositoryProvider).logout();
     // The token is gone, but most of these providers are plain
     // (non-autoDispose) and would happily keep serving this account's
@@ -122,7 +125,18 @@ class ProfileScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            SahayogAppBar(title: 'Profile', showBack: !isRoot),
+            SahayogAppBar(
+              title: 'Profile',
+              showBack: !isRoot,
+              actions: [
+                SahayogCircleButton(
+                  icon: Icons.settings_outlined,
+                  semanticLabel: 'Settings',
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                ),
+              ],
+            ),
             Expanded(
               child: userAsync.when(
                 data: (user) => ListView(
@@ -153,7 +167,7 @@ class ProfileScreen extends ConsumerWidget {
                                         role: user.role,
                                         avatarUrl: user.avatarUrl,
                                       ),
-                                      size: 60,
+                                      size: 72,
                                     ),
                                     Positioned(
                                       right: -2,
@@ -186,14 +200,7 @@ class ProfileScreen extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      user.email,
-                                      style: Theme.of(context).textTheme.bodySmall,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: AppSpacing.sm),
+                                    const SizedBox(height: AppSpacing.xs),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
                                       decoration: BoxDecoration(
@@ -214,10 +221,25 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
+                          const SizedBox(height: AppSpacing.lg),
+                          Divider(height: 1, color: context.colors.borderSoft),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: [
+                              Icon(Icons.email_outlined, size: 16, color: context.colors.textMuted),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  user.email,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                           if (user.phoneNumber.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            Divider(height: 1, color: context.colors.borderSoft),
-                            const SizedBox(height: AppSpacing.md),
+                            const SizedBox(height: AppSpacing.sm),
                             Row(
                               children: [
                                 Icon(Icons.phone_outlined, size: 16, color: context.colors.textMuted),

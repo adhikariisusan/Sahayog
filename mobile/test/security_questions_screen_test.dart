@@ -7,6 +7,7 @@ import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/presentation/auth/user_providers.dart';
 import 'package:sahayog_mobile/presentation/profile/profile_screen.dart';
 import 'package:sahayog_mobile/presentation/profile/security_questions_screen.dart';
+import 'package:sahayog_mobile/presentation/settings/settings_group.dart';
 
 import 'fakes.dart';
 
@@ -40,7 +41,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Account recovery'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Account recovery'));
+    tester.widget<SettingsTile>(find.widgetWithText(SettingsTile, 'Account recovery')).onTap!();
     await tester.pumpAndSettle();
 
     expect(find.byType(SecurityQuestionsScreen), findsOneWidget);

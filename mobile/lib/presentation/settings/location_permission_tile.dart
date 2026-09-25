@@ -41,6 +41,7 @@ class _LocationPermissionTileState extends ConsumerState<LocationPermissionTile>
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    final allowed = status == LocationPermission.always || status == LocationPermission.whileInUse;
     return SettingsTile(
       icon: Icons.location_on_outlined,
       title: 'Location access',
@@ -51,6 +52,7 @@ class _LocationPermissionTileState extends ConsumerState<LocationPermissionTile>
         _ => 'Turned off — tap to allow',
       },
       onTap: _onTap,
+      trailing: status == null ? null : Switch(value: allowed, onChanged: (_) => _onTap()),
     );
   }
 }

@@ -19,6 +19,20 @@ abstract class UserRepository {
   /// A role-shaped activity summary for the caller's own profile.
   Future<UserStats> getMyStats();
 
+  /// Permanently deletes (anonymizes) the caller's account. Irreversible —
+  /// there is no undo once this succeeds. `password` confirms intent for
+  /// an account that has one; null for a Google-only account.
+  Future<void> deleteAccount({String? password});
+
+  /// Registers this install for push notifications. Idempotent — the
+  /// backend upserts by token, so calling this again (e.g. on every app
+  /// start) is always safe.
+  Future<void> registerDeviceToken({required String token, required String platform});
+
+  /// Called on logout, so a device signing into a different account next
+  /// doesn't keep receiving this one's pushes in the meantime.
+  Future<void> unregisterDeviceToken(String token);
+
   /// The fixed catalog to pick from when setting up (or changing) account
   /// recovery — see [setSecurityAnswers]. No auth required by the backend,
   /// but only ever shown from the signed-in Profile screen.

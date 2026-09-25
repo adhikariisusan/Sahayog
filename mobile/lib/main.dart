@@ -1,6 +1,8 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/push_notification_service.dart';
 import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/presentation/auth/session_reset.dart';
 import 'package:sahayog_mobile/presentation/onboarding/splash_screen.dart';
@@ -39,6 +41,20 @@ class _SahayogAppState extends ConsumerState<SahayogApp> {
   void initState() {
     super.initState();
     _lifecycleListener = AppLifecycleListener(onResume: () => refreshDataProviders(ref.container));
+    _initializePush();
+  }
+
+  Future<void> _initializePush() async {
+    // Never fatal — a device/config that can't do Firebase (no
+    // google-services.json in a stripped-down build, an unreachable
+    // Firebase backend, an iOS build before its APNs key exists) must not
+    // block the app from starting. See PushNotificationService's docstring.
+    try {
+      await Firebase.initializeApp();
+      await ref.read(pushNotificationServiceProvider).initialize(ref);
+    } catch (_) {
+      // Deliberately swallowed.
+    }
   }
 
   @override

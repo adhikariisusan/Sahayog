@@ -92,6 +92,54 @@ class UserRemoteDataSource {
     return UserModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
+  /// Irreversible: the backend anonymizes the row and the token stops
+  /// working immediately (see account_deletion_service.py). `password` is
+  /// null for a Google-only account, which has none to confirm with.
+  Future<void> deleteAccount({String? password}) async {
+    final token = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/users/me/delete'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'password': ?password}),
+    );
+    if (response.statusCode != 204) {
+      throwFailure(response);
+    }
+  }
+
+  Future<void> registerDeviceToken({required String token, required String platform}) async {
+    final authToken = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/users/me/device-tokens'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (authToken != null) 'Authorization': 'Bearer $authToken',
+      },
+      body: jsonEncode({'token': token, 'platform': platform}),
+    );
+    if (response.statusCode != 204) {
+      throwFailure(response);
+    }
+  }
+
+  Future<void> unregisterDeviceToken(String token) async {
+    final authToken = await _tokenStorage.read();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/users/me/device-tokens/unregister'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (authToken != null) 'Authorization': 'Bearer $authToken',
+      },
+      body: jsonEncode({'token': token}),
+    );
+    if (response.statusCode != 204) {
+      throwFailure(response);
+    }
+  }
+
   Future<UserStatsModel> fetchStats() async {
     final token = await _tokenStorage.read();
     final response = await _client.get(

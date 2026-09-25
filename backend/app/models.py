@@ -201,6 +201,16 @@ class User(Base):
     security_reset_failed_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     security_reset_locked_until: Mapped[datetime.datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
+    # Account deletion is a soft delete, never a hard row delete — a client's
+    # posted jobs and a provider's completed-work history are the OTHER
+    # party's record too (payment/dispute evidence, chat history), so the
+    # row has to survive. Deleting instead anonymizes it (see
+    # app/services/account_deletion_service.py) and changes `email` to a
+    # value nothing can log in as — decode_access_token looks users up by
+    # email, so the rename alone invalidates every outstanding token for
+    # this account, before this flag is ever consulted.
+    is_deleted: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    deleted_at: Mapped[datetime.datetime | None] = mapped_column(default=None)
 
     @property
     def rating_avg(self) -> float | None:
@@ -602,6 +612,34 @@ class Notification(Base):
     reference_id: Mapped[int | None] = mapped_column(default=None)
     is_read: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now(), index=True)
+
+    user: Mapped[User] = relationship()
+
+
+class DevicePlatform(str, enum.Enum):
+    ANDROID = "ANDROID"
+    IOS = "IOS"
+
+
+class DeviceToken(Base):
+    """A Firebase Cloud Messaging registration token for one installed app
+    — what app/services/push_service.py sends real OS pushes to for
+    notify()'s events. A user can have several (multiple devices); the
+    same physical install can belong to different users over its lifetime
+    (logout, a different account logs in), which is exactly why `token`
+    itself is the unique key, not (user_id, token) — registering a token
+    already assigned to somebody else reassigns it rather than duplicating
+    it, so a shared/handed-down phone only ever pushes to whoever is
+    currently signed in on it.
+    """
+
+    __tablename__ = "device_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token: Mapped[str] = mapped_column(unique=True, index=True)
+    platform: Mapped[DevicePlatform]
+    created_at: Mapped[datetime.datetime] = mapped_column(server_default=func.now())
 
     user: Mapped[User] = relationship()
 

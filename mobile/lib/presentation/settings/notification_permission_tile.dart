@@ -42,6 +42,7 @@ class _NotificationPermissionTileState extends ConsumerState<NotificationPermiss
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    final allowed = status == PermissionStatus.granted || status == PermissionStatus.provisional;
     return SettingsTile(
       icon: Icons.notifications_outlined,
       title: 'Push notifications',
@@ -52,6 +53,7 @@ class _NotificationPermissionTileState extends ConsumerState<NotificationPermiss
         _ => 'Turned off — tap to allow',
       },
       onTap: _onTap,
+      trailing: status == null ? null : Switch(value: allowed, onChanged: (_) => _onTap()),
     );
   }
 }
