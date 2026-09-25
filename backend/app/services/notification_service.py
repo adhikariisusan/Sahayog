@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Notification, NotificationType
+from app.services.push_service import queue_push
 
 # Notification types that are *about a job's progress*, as opposed to chat
 # traffic. The job-level dot in the UI counts these; the Messages tab's
@@ -46,6 +47,9 @@ def notify(
     )
     db.add(notification)
     db.flush()
+    # Staged, not sent — see push_service.queue_push's docstring for why a
+    # real OS push waits for this transaction to actually commit.
+    queue_push(db, user_id=user_id, title=title, body=body, reference_id=reference_id)
     return notification
 
 

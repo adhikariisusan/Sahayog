@@ -80,6 +80,16 @@ class Settings(BaseSettings):
     def email_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from_address)
 
+    # Push notifications (Firebase Cloud Messaging) — the full service
+    # account JSON as one line, downloaded from the same "Sahayog" Firebase
+    # project already used for Google Sign-In (Project settings → Service
+    # accounts → Generate new private key). See app/services/push_service.py.
+    firebase_service_account_json: str = ""
+
+    @property
+    def push_configured(self) -> bool:
+        return bool(self.firebase_service_account_json)
+
     @property
     def allowed_attachment_mime_types_list(self) -> list[str]:
         return [t.strip() for t in self.allowed_attachment_mime_types.split(",") if t.strip()]

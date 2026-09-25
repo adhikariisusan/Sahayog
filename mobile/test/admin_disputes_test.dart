@@ -146,6 +146,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(find.text('Disputed jobs'), 300, scrollable: find.byType(Scrollable).first);
       expect(find.text('Disputed jobs'), findsOneWidget);
     });
 

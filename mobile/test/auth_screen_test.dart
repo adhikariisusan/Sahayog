@@ -44,13 +44,13 @@ Future<void> _pumpApp(
 
   // A logged-out user lands on the onboarding screen after the splash;
   // skip past it, then past role selection, to reach AuthScreen — same as
-  // tapping "Get Started" then "I Need a Service" would.
+  // tapping "Get Started" then "Find Help" would.
   final getStarted = find.text('Get Started');
   if (getStarted.evaluate().isNotEmpty) {
     await tester.tap(getStarted);
     await tester.pumpAndSettle();
   }
-  final needAService = find.text('I Need a Service');
+  final needAService = find.text('Find Help');
   if (needAService.evaluate().isNotEmpty) {
     await tester.tap(needAService);
     await tester.pumpAndSettle();

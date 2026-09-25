@@ -82,6 +82,7 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     required this.success,
     required this.warning,
     required this.error,
+    required this.onError,
     required this.info,
     required this.coin,
     required this.coinText,
@@ -127,6 +128,11 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
   final Color success;
   final Color warning;
   final Color error;
+
+  /// Text/icon color on a filled [error] surface — needed because, like
+  /// [primary], [error] flips from dark (light mode) to light (dark mode),
+  /// so a single hardcoded white would fail contrast in dark mode.
+  final Color onError;
   final Color info;
 
   /// Sahayog Coins and earnings. Amber, never the brand green — money and
@@ -168,6 +174,7 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     success: AppPalette.sage,
     warning: Color(0xFFB4700E),
     error: Color(0xFFC0453F),
+    onError: Colors.white,
     info: Color(0xFF3B6CB0),
     coin: AppPalette.amber,
     coinText: Color(0xFF8A5A08),
@@ -200,6 +207,7 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     success: AppPalette.sageDark,
     warning: Color(0xFFE0A44A),
     error: Color(0xFFE87B7B),
+    onError: Color(0xFF06170E),
     info: Color(0xFF7BA7E8),
     coin: AppPalette.amber,
     coinText: Color(0xFFF2C578),
@@ -230,6 +238,7 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
     Color? success,
     Color? warning,
     Color? error,
+    Color? onError,
     Color? info,
     Color? coin,
     Color? coinText,
@@ -258,6 +267,7 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
       success: success ?? this.success,
       warning: warning ?? this.warning,
       error: error ?? this.error,
+      onError: onError ?? this.onError,
       info: info ?? this.info,
       coin: coin ?? this.coin,
       coinText: coinText ?? this.coinText,
@@ -296,6 +306,7 @@ class SahayogColors extends ThemeExtension<SahayogColors> {
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
       error: Color.lerp(error, other.error, t)!,
+      onError: Color.lerp(onError, other.onError, t)!,
       info: Color.lerp(info, other.info, t)!,
       coin: Color.lerp(coin, other.coin, t)!,
       coinText: Color.lerp(coinText, other.coinText, t)!,

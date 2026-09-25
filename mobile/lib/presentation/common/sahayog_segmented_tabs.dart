@@ -13,11 +13,17 @@ class SahayogSegmentedTabs extends StatelessWidget {
     required this.labels,
     required this.selectedIndex,
     required this.onSelected,
+    this.counts,
   });
 
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// An optional count badge per tab (e.g. how many requests sit in that
+  /// group) — same length as [labels] when provided. Null for every
+  /// existing caller that has nothing to count.
+  final List<int>? counts;
 
   @override
   Widget build(BuildContext context) {
@@ -48,13 +54,36 @@ class SahayogSegmentedTabs extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                   border: Border.all(color: selected ? c.primary : c.border),
                 ),
-                child: Text(
-                  labels[index],
-                  style: TextStyle(
-                    color: selected ? c.onPrimary : c.textSecondary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      labels[index],
+                      style: TextStyle(
+                        color: selected ? c.onPrimary : c.textSecondary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (counts != null) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: selected ? c.onPrimary.withValues(alpha: 0.2) : c.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text(
+                          '${counts![index]}',
+                          style: TextStyle(
+                            color: selected ? c.onPrimary : c.textMuted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

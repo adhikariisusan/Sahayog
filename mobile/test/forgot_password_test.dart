@@ -40,7 +40,7 @@ Future<void> _pumpToLogin(WidgetTester tester, http.Client authClient) async {
     await tester.tap(getStarted);
     await tester.pumpAndSettle();
   }
-  final needAService = find.text('I Need a Service');
+  final needAService = find.text('Find Help');
   if (needAService.evaluate().isNotEmpty) {
     await tester.tap(needAService);
     await tester.pumpAndSettle();

@@ -77,4 +77,10 @@ class LocationAccess {
   }
 
   Future<void> openAppSettings() => Geolocator.openAppSettings();
+
+  /// Reads the current permission without requesting it or fetching a
+  /// position — for a settings row that just reports status.
+  Future<LocationPermission> checkPermission() => Geolocator.checkPermission();
+
+  Future<LocationPermission> requestPermission() => Geolocator.requestPermission();
 }

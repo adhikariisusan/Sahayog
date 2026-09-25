@@ -45,6 +45,15 @@ dependencies:
   http_parser: ^4.1.2
   geolocator: ^13.0.2
   google_sign_in: ^7.2.0
+  # Settings > push-notification permission status tile, and the actual
+  # push transport below — both read the same OS permission.
+  permission_handler: ^11.3.1
+  # Real push notifications (works app-closed/locked/backgrounded), via the
+  # same "Sahayog" Firebase project google_sign_in already uses —
+  # google-services.json / GoogleService-Info.plist are already in place.
+  # See core/push_notification_service.dart.
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.6
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +71,12 @@ dev_dependencies:
   # (which publicly exposes its StreamChannelMixin), declared directly here
   # rather than relied on transitively.
   stream_channel: ^2.1.4
+
+  # Only used by profile_avatar_test.dart, to fake the OS image picker via
+  # ImagePickerPlatform.instance — already an indirect dependency via
+  # image_picker, declared directly here for the same reason as
+  # stream_channel above.
+  image_picker_platform_interface: ^2.11.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -85,6 +100,9 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+
+  assets:
+    - assets/illustrations/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

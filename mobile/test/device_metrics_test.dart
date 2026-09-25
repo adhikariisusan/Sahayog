@@ -23,6 +23,7 @@ import 'package:sahayog_mobile/presentation/jobs/bid_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/provider/provider_shell.dart';
+import 'package:sahayog_mobile/presentation/settings/settings_group.dart';
 
 import 'fakes.dart';
 
@@ -158,7 +159,16 @@ void main() {
       // Profile is the last tab in the provider shell.
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('My location'));
+      // "My location" now sits further down the page (Profile grew a new
+      // activity-stats section above it), which puts it right behind the
+      // floating bottom nav bar once scrolled minimally into view — precise
+      // pixel-scrolling to dodge that overlay proved flaky (a real drag's
+      // fling overshoots, and even a plain jumpTo landed inconsistently).
+      // Invoking the tile's own onTap sidesteps the geometry entirely; this
+      // test's actual subject is the keyboard/picker interaction below, not
+      // how the tap that opens it was delivered.
+      await tester.scrollUntilVisible(find.text('My location'), 300, scrollable: find.byType(Scrollable).first);
+      tester.widget<SettingsTile>(find.widgetWithText(SettingsTile, 'My location')).onTap!();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 

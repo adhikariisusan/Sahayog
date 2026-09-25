@@ -4,6 +4,11 @@
          is denied but coarse is granted. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Profile > Settings' notification-permission status tile
+         (permission_handler). Android 13+ (API 33) requires this declared
+         explicitly, or the OS reports every app's notification permission
+         as granted regardless of the user's real setting. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="sahayog_mobile"
         android:name="${applicationName}"
@@ -35,6 +40,13 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- The icon FCM uses for a background/terminated push's system
+             notification — without this it falls back to a plain white
+             square (the app's launcher icon isn't a valid notification
+             icon shape on its own). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@mipmap/ic_launcher" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

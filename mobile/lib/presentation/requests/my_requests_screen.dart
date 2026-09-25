@@ -3,14 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
 import 'package:sahayog_mobile/domain/entities/category.dart';
 import 'package:sahayog_mobile/domain/entities/job.dart';
+import 'package:sahayog_mobile/presentation/categories/categories_screen.dart';
 import 'package:sahayog_mobile/presentation/categories/category_providers.dart';
-import 'package:sahayog_mobile/presentation/common/sahayog_job_card.dart';
+import 'package:sahayog_mobile/presentation/common/sahayog_illustrations.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_segmented_tabs.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_state_views.dart';
 import 'package:sahayog_mobile/presentation/common/sahayog_unread_dot.dart';
 import 'package:sahayog_mobile/presentation/notifications/notification_providers.dart';
 import 'package:sahayog_mobile/presentation/jobs/job_providers.dart';
+import 'package:sahayog_mobile/presentation/requests/request_card.dart';
 import 'package:sahayog_mobile/presentation/requests/request_details_screen.dart';
 
 /// Grouped by what the client has to do next, not by backend status.
@@ -52,6 +54,8 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
   Widget build(BuildContext context) {
     final jobsAsync = ref.watch(myJobsProvider);
     final isRoot = !Navigator.of(context).canPop();
+    final jobs = jobsAsync.maybeWhen(data: (jobs) => jobs, orElse: () => null);
+    final counts = jobs == null ? null : [for (final statuses in _statusGroups) jobs.where((j) => statuses.contains(j.status)).length];
 
     return SahayogScaffold(
       gradient: true,
@@ -64,6 +68,7 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
               padding: AppSpacing.page.copyWith(top: AppSpacing.sm, bottom: AppSpacing.sm),
               child: SahayogSegmentedTabs(
                 labels: _tabLabels,
+                counts: counts,
                 selectedIndex: _tab,
                 onSelected: (index) => setState(() => _tab = index),
               ),
@@ -110,10 +115,23 @@ class _RequestList extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider).maybeWhen(data: (c) => c, orElse: () => null);
 
     if (filtered.isEmpty) {
+      // The overall "you have never posted anything" case reads differently
+      // from "this particular tab is empty" — only the very first tab, with
+      // no requests anywhere, earns the bigger illustrated state; the other
+      // two stay the plain icon state, since "finished" being empty when
+      // "waiting" has 3 open requests isn't the same feeling as a blank app.
+      final hasNoRequestsAtAll = jobs.isEmpty;
       return SahayogEmptyState(
         icon: Icons.receipt_long_outlined,
-        title: emptyTitle,
-        message: emptyMessage,
+        title: hasNoRequestsAtAll ? 'No requests yet' : emptyTitle,
+        message: hasNoRequestsAtAll
+            ? 'You haven\'t requested any services. Find trusted people to help you.'
+            : emptyMessage,
+        illustration: hasNoRequestsAtAll ? const JobsEmptyIllustration() : null,
+        actionLabel: hasNoRequestsAtAll ? 'Browse Services' : null,
+        onAction: hasNoRequestsAtAll
+            ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoriesScreen()))
+            : null,
       );
     }
 
@@ -132,24 +150,12 @@ class _RequestList extends ConsumerWidget {
           for (final c in categories ?? const <Category>[]) {
             if (c.id == job.categoryId) match = c;
           }
-          // Says what the client is waiting on, in a phrase rather than a
-          // status word, plus a real unread badge when something changed.
-          final metaLine = job.isSettled
-              ? (job.acceptedProvider == null
-                    ? null
-                    : '${job.acceptedProvider!.fullName} · Rs. ${job.effectiveAmount}')
-              : (job.openOfferCount == 0
-                    ? 'No offers yet'
-                    : job.openOfferCount == 1
-                          ? '1 offer to review'
-                          : '${job.openOfferCount} offers to review');
 
           return RepaintBoundary(
-            child: SahayogJobCard(
+            child: SahayogRequestCard(
               job: job,
               categoryName: match?.name,
               categorySlug: match?.slug,
-              metaLine: metaLine,
               trailingActions: SahayogUnreadBadge(jobId: job.id),
               onTap: () async {
                 await Navigator.of(context)

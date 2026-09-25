@@ -7,8 +7,8 @@ import 'package:sahayog_mobile/presentation/common/sahayog_scaffold.dart';
 
 /// Shown once, right after "Get Started" — establishes which of the two
 /// account types the user is creating/signing into, so AuthScreen never
-/// needs a hidden role dropdown. "I Need a Service" == CLIENT,
-/// "I'm a Service Provider" == PROVIDER; those exact labels are used
+/// needs a hidden role dropdown. "Find Help" == CLIENT,
+/// "Offer Services" == PROVIDER; those exact labels are used
 /// consistently through registration too.
 ///
 /// Redesigned 2026-09-24 to match a supplied reference layout: a fixed-
@@ -53,11 +53,12 @@ class RoleSelectionScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xxl),
               _RoleCard(
                 icon: Icons.home_rounded,
-                title: 'I Need a Service',
+                title: 'Find Help',
                 description:
                     'Find trusted people to help with your everyday needs — from home '
                     'repairs to cleaning, moving and more.',
                 accent: context.colors.primary,
+                onAccent: context.colors.onPrimary,
                 tint: context.colors.primarySoft,
                 cornerMotif: Icons.home_rounded,
                 onTap: () => Navigator.of(context).push(
@@ -67,10 +68,11 @@ class RoleSelectionScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               _RoleCard(
                 icon: Icons.handyman_rounded,
-                title: "I'm a Service Provider",
+                title: 'Offer Services',
                 description:
                     'Find local work, grow your skills and build your business with Sahayog.',
                 accent: context.colors.coin,
+                onAccent: Colors.white,
                 tint: context.colors.coin.withValues(alpha: 0.14),
                 cornerMotif: Icons.engineering_rounded,
                 onTap: () => Navigator.of(context).push(
@@ -91,6 +93,7 @@ class _RoleCard extends StatelessWidget {
     required this.title,
     required this.description,
     required this.accent,
+    required this.onAccent,
     required this.tint,
     required this.cornerMotif,
     required this.onTap,
@@ -100,6 +103,9 @@ class _RoleCard extends StatelessWidget {
   final String title;
   final String description;
   final Color accent;
+
+  /// Text/icon color for content sitting directly on [accent].
+  final Color onAccent;
   final Color tint;
   final IconData cornerMotif;
   final VoidCallback onTap;
@@ -169,7 +175,7 @@ class _RoleCard extends StatelessWidget {
                       onPressed: onTap,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: accent,
-                        foregroundColor: Colors.white,
+                        foregroundColor: onAccent,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
                         shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),

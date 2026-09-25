@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Not yet wired into the Xcode build (no CODE_SIGN_ENTITLEMENTS build
+  setting references it in project.pbxproj) — that wiring only happens
+  through Xcode itself: open ios/Runner.xcworkspace, select the Runner
+  target, Signing & Capabilities → "+ Capability" → "Push Notifications".
+  Xcode will create/link an entitlements file at that point; this file's
+  content is what it should end up containing either way, kept here so
+  the intent is documented and ready rather than left to be reinvented.
+  See PushNotificationService's docstring for the remaining Firebase
+  console step (an APNs key) this still doesn't cover on its own.
+-->
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

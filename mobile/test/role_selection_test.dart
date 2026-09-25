@@ -4,27 +4,27 @@ import 'package:sahayog_mobile/presentation/auth/auth_screen.dart';
 import 'package:sahayog_mobile/presentation/onboarding/role_selection_screen.dart';
 
 void main() {
-  testWidgets('selecting "I Need a Service" opens AuthScreen for CLIENT', (WidgetTester tester) async {
+  testWidgets('selecting "Find Help" opens AuthScreen for CLIENT', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: RoleSelectionScreen()));
 
-    await tester.tap(find.text('I Need a Service'));
+    await tester.tap(find.text('Find Help'));
     await tester.pumpAndSettle();
 
     final authScreen = tester.widget<AuthScreen>(find.byType(AuthScreen));
     expect(authScreen.role, 'CLIENT');
-    expect(find.text('I Need a Service'), findsOneWidget);
+    expect(find.text('Find Help'), findsOneWidget);
   });
 
-  testWidgets("selecting \"I'm a Service Provider\" opens AuthScreen for PROVIDER", (
+  testWidgets("selecting \"Offer Services\" opens AuthScreen for PROVIDER", (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: RoleSelectionScreen()));
 
-    await tester.tap(find.text("I'm a Service Provider"));
+    await tester.tap(find.text("Offer Services"));
     await tester.pumpAndSettle();
 
     final authScreen = tester.widget<AuthScreen>(find.byType(AuthScreen));
     expect(authScreen.role, 'PROVIDER');
-    expect(find.text("I'm a Service Provider"), findsOneWidget);
+    expect(find.text("Offer Services"), findsOneWidget);
   });
 }

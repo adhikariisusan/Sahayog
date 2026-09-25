@@ -340,7 +340,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
                             onTap: _isSending ? null : _send,
-                            child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                            child: Icon(Icons.send_rounded, color: context.colors.onPrimary, size: 19),
                           ),
                         ),
                       ),
@@ -496,7 +496,7 @@ class _MessageBubble extends StatelessWidget {
           Text(
             message.body,
             style: TextStyle(
-              color: isFailed ? c.error : isMine ? Colors.white : c.textPrimary,
+              color: isFailed ? c.error : isMine ? c.onPrimary : c.textPrimary,
               fontSize: 14,
               height: 1.4,
             ),
@@ -518,7 +518,7 @@ class _MessageBubble extends StatelessWidget {
                     _formatMessageTime(message.createdAt!),
                     style: TextStyle(
                       fontSize: 10.5,
-                      color: isMine ? Colors.white.withValues(alpha: 0.75) : c.textMuted,
+                      color: isMine ? c.onPrimary.withValues(alpha: 0.75) : c.textMuted,
                     ),
                   ),
                 if (isSending) ...[
@@ -528,7 +528,7 @@ class _MessageBubble extends StatelessWidget {
                     height: 9,
                     child: CircularProgressIndicator(
                       strokeWidth: 1.5,
-                      color: isMine ? Colors.white.withValues(alpha: 0.75) : c.textMuted,
+                      color: isMine ? c.onPrimary.withValues(alpha: 0.75) : c.textMuted,
                     ),
                   ),
                 ],

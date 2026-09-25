@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sahayog_mobile/core/push_notification_service.dart';
 import 'package:sahayog_mobile/core/theme/app_colors.dart';
 import 'package:sahayog_mobile/core/theme/app_dimens.dart';
+import 'package:sahayog_mobile/core/theme/app_theme.dart';
 import 'package:sahayog_mobile/domain/failures/app_failure.dart';
 import 'package:sahayog_mobile/domain/repositories/auth_repository.dart';
 import 'package:sahayog_mobile/presentation/auth/auth_gate.dart';
@@ -21,8 +23,8 @@ import 'package:sahayog_mobile/presentation/provider/provider_services_screen.da
 /// [role] is "CLIENT" or "PROVIDER", established by [RoleSelectionScreen]
 /// before this screen is ever shown — there is no in-form role picker.
 /// Login doesn't need it (the account's role is already fixed server-side)
-/// but register sends it, and both use it for the "I Need a Service" /
-/// "I'm a Service Provider" wording.
+/// but register sends it, and both use it for the "Find Help" /
+/// "Offer Services" wording.
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key, required this.role});
 
@@ -46,7 +48,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   String? _errorMessage;
 
   bool get _isProvider => widget.role == 'PROVIDER';
-  String get _roleLabel => _isProvider ? "I'm a Service Provider" : 'I Need a Service';
+  String get _roleLabel => _isProvider ? 'Offer Services' : 'Find Help';
 
   @override
   void dispose() {
@@ -145,6 +147,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   /// AuthGate's reactive tree.
   void _completeAuthSuccess({required bool isNewProviderAccount}) {
     resetSessionScopedProviders(ref.container);
+    // Best-effort, fire-and-forget: registering this device for push
+    // shouldn't delay landing on the home screen, and a failure here must
+    // never block a successful sign-in.
+    ref.read(pushNotificationServiceProvider).registerCurrentToken(ref);
     if (!mounted) return;
     if (isNewProviderAccount) {
       // A new provider chooses their services as part of signing up, so
@@ -195,53 +201,94 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
+  /// What the role pill's subtitle line says — the one bit of copy on this
+  /// screen that actually changes with state, so it earns being computed
+  /// rather than hardcoded like the rest of the hero text.
+  String get _modeSubtitle {
+    if (_isRegistering) {
+      return _isProvider
+          ? 'Sign up to start finding work near you.'
+          : 'Sign up to get help with everyday tasks.';
+    }
+    return _isProvider
+        ? 'Log in to manage your jobs, bids and profile.'
+        : 'Log in to manage your requests and profile.';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SahayogScaffold(
-      gradient: true,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppSpacing.page.add(const EdgeInsets.symmetric(vertical: AppSpacing.lg)),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _isSubmitting ? null : _changeAccountType,
-                    icon: const Icon(Icons.arrow_back, size: 18),
-                    label: const Text('Change Account Type'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.colors.textMuted,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                    ),
-                  ),
-                ),
-                const Center(child: SahayogLogo(size: 68)),
-                const SizedBox(height: 16),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: context.colors.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(color: context.colors.borderSoft),
-                    ),
-                    child: Text(
-                      _roleLabel,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: context.colors.primary,
+    // This screen keeps its dark-green brand look regardless of the app's
+    // light/dark setting — a fixed entry-point identity, same idea as a
+    // splash screen. Forcing the theme (rather than hand-picking colours)
+    // keeps every descendant reading through the normal `context.colors`
+    // token path; nothing below has to know it's pinned.
+    return Theme(
+      data: AppTheme.dark,
+      child: Builder(
+        builder: (context) => SahayogScaffold(
+          gradient: true,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: AppSpacing.page.add(const EdgeInsets.symmetric(vertical: AppSpacing.lg)),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _isSubmitting ? null : _changeAccountType,
+                        icon: const Icon(Icons.arrow_back, size: 18),
+                        label: const Text('Change Account Type'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.colors.textMuted,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                AuthTabs(isRegistering: _isRegistering, onChanged: _setRegistering),
-                const SizedBox(height: 24),
+                    const SizedBox(height: AppSpacing.lg),
+                    _AuthHero(isProvider: _isProvider),
+                    const SizedBox(height: AppSpacing.xl),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.only(left: 6, right: AppSpacing.md, top: 6, bottom: 6),
+                        decoration: BoxDecoration(
+                          color: context.colors.primarySoft,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(color: context.colors.primary.withValues(alpha: 0.25)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              radius: 11,
+                              backgroundColor: context.colors.surface,
+                              child: Icon(
+                                _isProvider ? Icons.engineering_rounded : Icons.person_rounded,
+                                size: 13,
+                                color: context.colors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              _roleLabel,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: context.colors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(_modeSubtitle, style: TextStyle(fontSize: 12.5, color: context.colors.textSecondary)),
+                    const SizedBox(height: AppSpacing.xl),
+                    AuthTabs(isRegistering: _isRegistering, onChanged: _setRegistering),
+                    const SizedBox(height: 24),
                 if (_isRegistering) ...[
                   SahayogTextField(
                     labelText: 'Full name',
@@ -395,11 +442,70 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ),
                   ),
                 ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Logo mark + wordmark on the left, the reference illustration on the
+/// right — hidden below a width where it would otherwise crowd the text,
+/// so the hero still reads cleanly on a small phone.
+class _AuthHero extends StatelessWidget {
+  const _AuthHero({required this.isProvider});
+
+  final bool isProvider;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showIllustration = constraints.maxWidth > 320;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SahayogLogo(size: 48, showWordmark: false),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Sahayog',
+                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: c.textPrimary, letterSpacing: -0.5),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Your Services, Our Priority',
+                    style: TextStyle(fontSize: 12.5, color: c.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            if (showIllustration) ...[
+              const SizedBox(width: AppSpacing.md),
+              ClipRRect(
+                borderRadius: AppRadius.lgAll,
+                child: Image.asset(
+                  'assets/illustrations/auth_hero.png',
+                  height: 128,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topRight,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
